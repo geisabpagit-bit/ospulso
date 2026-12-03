@@ -94,3 +94,18 @@ Dado que el padrón fuente evoluciona constantemente, ambos porcentajes se recal
 ### 5.5 Depuración Administrativa del Padrón Fuente
 - Todas las anomalías detectadas en `empleadosmun_QTSMP000116.dat` (registros en `BAJA`, líneas truncadas/desplazadas, números `0000`, ramas sin titular o con múltiples titulares, nombres duplicados o con caracteres no alfabéticos) fueron movidas a [inconsistencias.md](file:///c:/xampp/htdocs/ospulso/docs/02_data_and_rules/inconsistencias.md) para revisión administrativa y re-alta controlada.
 
+---
+
+## 6. DataTable Inteligente del Directorio Clínico (`views/pacientes.pl` y `api/pacientes_dt_api.pl`)
+
+El listado principal se adapta dinámicamente a la capacidad SaaS `PACIENTES_ESTADO` de la organización autenticada:
+
+- **Organizaciones privadas (`PACIENTES_ESTADO = 0`)**: Mantienen el esquema compacto de 5 columnas (`ID | NOMBRE COMPLETO | CONTACTO | F. NAC / SEXO | ACCIONES`) sin filtros ni badges de municipio.
+- **Organizaciones con convenio (`PACIENTES_ESTADO = 1`)**:
+  1. **Header y Tarjeta Estándar Finanzas**: Encabezado `.diamond-header-compact`, tarjeta con borde teal institucional (`.pacientes-table-card`), barra de exportación (`Copiar / Excel / PDF / Imprimir`) y buscador local en píldora sincronizado con `#globalSearch`.
+  2. **Barra de Filtros Ejecutivos**: Píldoras con contadores en vivo (`Todos`, `Privados`, `Municipio / Estado`, `Ficha incompleta`), selector de **Dependencia** (desde `dependencia_<CLUES>.dat`) y botón toggle **`Agrupar por Rama`**.
+  3. **Columna Condicional `ORIGEN / ADSCRIPCIÓN`**: Muestra `Privado` o bien `No. #EMP`, relación (`Titular` / `Beneficiario`) y `Dependencia`. En `F. NAC / SEXO`, los registros sin datos completos muestran el acceso directo **`Completar ficha`**.
+  4. **Búsqueda Server-Side Ampliada**: `api/pacientes_dt_api.pl` cruza `pacientes_antecedentes.dat` y permite buscar por nombre (insensible a acentos), CURP, teléfono, correo, **número de empleado**, **dependencia** y **relación**, devolviendo `recordsTotal`, `recordsFiltered` y `counts` exactos.
+  5. **Agrupación Visual por Rama Familiar (`RowGroup`)**: Al activar `Agrupar por Rama` o pulsar el botón `Ver rama` en una fila, el backend ordena por número de empleado (Titular primero) y renderiza una cabecera por familia con acceso rápido para aislar esa rama. Las exportaciones incluyen automáticamente la columna `Origen / Adscripción`.
+
+

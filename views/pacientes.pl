@@ -200,6 +200,7 @@ if (!$found_pacientes_estado && ($id_empresa eq '0' || $id_empresa eq '') && len
 
 print <<HTML;
 <link rel="stylesheet" href="../css/ospulso_master_v2.css">
+<link rel="stylesheet" href="../css/expediente_completo.css?v=3">
 <link rel="stylesheet" href="../css/tabla_pacientes.css?v=$^T">
 <link rel="stylesheet" href="../css/sdm_mobile_standards.css?v=1.1">
 HTML
@@ -211,7 +212,34 @@ utils::sub_sidebar::render_sidebar(
     pagina_actual => 'pacientes'
 );
 
+# Cargar catálogo de dependencias para el filtro (solo si PACIENTES_ESTADO = 1)
+my $options_dep_html = qq{<option value="">Todas las Dependencias</option>\n};
+if ($has_pacientes_estado && $org_clues ne '') {
+    require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'catalogo_org_utils.pl');
+    my $dep_file = catalogo_org_utils::obtener_rutas_por_clue($org_clues)->{dependencia};
+    my %deps_unicas;
+    if ($dep_file && -e $dep_file && open(my $dfh, '<:encoding(UTF-8)', $dep_file)) {
+        while (my $dl = <$dfh>) {
+            $dl =~ s/\r?\n$//;
+            next if $dl =~ /^\s*$/;
+            my @df = split /!/, $dl, -1;
+            my $dn = $df[1] // '';
+            $dn =~ s/^\s+|\s+$//g;
+            $deps_unicas{$dn} = 1 if $dn ne '' && $dn !~ /^\$/;
+        }
+        close($dfh);
+    }
+    foreach my $dn (sort { lc($a) cmp lc($b) } keys %deps_unicas) {
+        (my $dn_esc = $dn) =~ s/&/&amp;/g;
+        $dn_esc =~ s/</&lt;/g; $dn_esc =~ s/>/&gt;/g; $dn_esc =~ s/"/&quot;/g;
+        $options_dep_html .= qq{<option value="$dn_esc">$dn_esc</option>\n};
+    }
+}
+
 my $kpi_avance_html = '';
+my $toolbar_filtros_html = '';
+my $thead_cols_html = '';
+
 if ($has_pacientes_estado) {
     $kpi_avance_html = qq{
     <!-- MINI-TARJETA KPI AVANCE DE IMPORTACIÓN MUNICIPAL (ESTÁNDAR FINANZAS) -->
@@ -268,52 +296,132 @@ if ($has_pacientes_estado) {
         </div>
     </div>
     };
-}
 
-print <<HTML;
-<div id="pacientesConfig" class="d-none" data-user-role="$role" data-has-pacientes-estado="$has_pacientes_estado" data-org-clues="$org_clues"></div>
-        <!-- TOPBAR / HEADER CORPORATIVO (ESTÁNDAR IMAGEN 2: Oculto en móvil al existir menú inferior/global) -->
-        <header id="pacientesHeroHeader" class="bg-medentia-gradient text-white p-4 shadow-sm mb-4 d-none d-md-block" style="border-radius: 1.5rem;">
-            <div class="d-flex justify-content-between align-items-center flex-wrap gap-3">
-                <div class="d-flex align-items-center gap-3">
-                    <div class="bg-white bg-opacity-10 p-3 rounded-circle d-flex align-items-center justify-content-center" style="width: 54px; height: 54px;">
-                        <i class="bi bi-people-fill fs-3 text-white"></i>
-                    </div>
-                    <div>
-                        <h2 class="fw-black mb-0 text-white" style="letter-spacing: -0.5px;">Directorio de Pacientes</h2>
-                        <p class="text-white-50 small mb-0 mt-1">Gestión integral de expedientes clínicos</p>
-                    </div>
+    $toolbar_filtros_html = qq{
+    <!-- BARRA DE FILTROS EJECUTIVOS (ESTÁNDAR FINANZAS - SOLO SI PACIENTES_ESTADO = 1) -->
+    <div class="card card-mobile-flush shadow-sm mb-3 pacientes-filter-toolbar">
+        <div class="card-body p-2.5 p-md-3">
+            <div class="d-flex flex-column flex-xl-row justify-content-between align-items-stretch align-items-xl-center gap-2.5">
+                <div class="pacientes-pill-group" role="group" id="pacientesOrigenPills">
+                    <button type="button" class="btn btn-pac-filter-pill active" data-origen="todos" onclick="seleccionarFiltroOrigen('todos', this)">Todos <span class="pill-count" id="pillCntTodos">0</span></button>
+                    <button type="button" class="btn btn-pac-filter-pill" data-origen="privado" onclick="seleccionarFiltroOrigen('privado', this)">Privados <span class="pill-count" id="pillCntPrivados">0</span></button>
+                    <button type="button" class="btn btn-pac-filter-pill" data-origen="municipio" onclick="seleccionarFiltroOrigen('municipio', this)">Municipio / Estado <span class="pill-count" id="pillCntMunicipio">0</span></button>
+                    <button type="button" class="btn btn-pac-filter-pill" data-origen="incompleta" onclick="seleccionarFiltroOrigen('incompleta', this)">Ficha incompleta <span class="pill-count" id="pillCntIncompletas">0</span></button>
                 </div>
-                <div>
-                    <button type="button" class="btn text-white fw-bold rounded-pill px-4 py-2 shadow-sm d-flex align-items-center gap-2" style="background: #082050; border: 1px solid rgba(255,255,255,0.2);" onclick="iniciarAltaPaciente()">
-                        <i class="bi bi-person-plus-fill text-white"></i><span>Agregar nuevo paciente</span>
+                <div class="d-flex flex-column flex-sm-row align-items-stretch align-items-sm-center gap-2">
+                    <div class="pacientes-dep-select-wrap">
+                        <i class="bi bi-building text-muted small"></i>
+                        <select id="selFiltroDependencia" class="form-select form-select-sm py-1" onchange="aplicarFiltroDependencia()">
+                            $options_dep_html
+                        </select>
+                    </div>
+                    <button type="button" id="btnToggleAgruparRama" class="btn btn-sm btn-rama-toggle d-inline-flex align-items-center gap-1.5" onclick="toggleAgruparPorRama()" title="Agrupar tabla por Rama Familiar (Titular y Beneficiarios)">
+                        <i class="bi bi-diagram-3-fill"></i><span>Agrupar por Rama</span>
                     </button>
                 </div>
             </div>
-        </header>
+            <div id="chipFiltroRamaActivo" class="mt-2 pt-2 border-top border-light d-none align-items-center justify-content-between flex-wrap gap-2">
+                <span class="small fw-bold" style="color: var(--md-blue-deep, #0A2A66);">
+                    <i class="bi bi-funnel-fill me-1" style="color: var(--md-teal-clinical, #19B7A5);"></i>
+                    Filtrando Rama Familiar <span id="chipRamaNumLabel" class="badge rounded-pill text-white ms-1" style="background: var(--md-blue-deep, #0A2A66);"></span>
+                </span>
+                <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3 py-0.5 fw-semibold" style="font-size:0.74rem;" onclick="limpiarFiltroRama()">
+                    <i class="bi bi-x-lg me-1"></i>Ver todo el directorio
+                </button>
+            </div>
+        </div>
+    </div>
+    };
 
-<div class="container-fluid p-0 p-md-3 container-mobile-flush">
-$kpi_avance_html
-    <!-- Tabla / Lista de Pacientes -->
-    <div class="rounded-4 shadow-sm bg-white mb-4 card-mobile-flush">
-        <div class="table-responsive">
-            <table id="tablaPacientes" class="table table-diamond w-100 m-0 border-0">
-                <thead>
-                    <tr>
+    $thead_cols_html = qq{
+                        <th class="ps-4 py-3 border-top-0">ID</th>
+                        <th class="py-3 border-top-0">NOMBRE COMPLETO</th>
+                        <th class="py-3 border-top-0">ORIGEN / ADSCRIPCI&Oacute;N</th>
+                        <th class="py-3 border-top-0">CONTACTO</th>
+                        <th class="py-3 border-top-0">F. NAC / SEXO</th>
+                        <th class="text-end pe-4 py-3 border-top-0">ACCIONES</th>
+                        <th class="d-none">RAMA_GROUP</th>
+    };
+} else {
+    $thead_cols_html = qq{
                         <th class="ps-4 py-3 border-top-0">ID</th>
                         <th class="py-3 border-top-0">NOMBRE COMPLETO</th>
                         <th class="py-3 border-top-0">CONTACTO</th>
                         <th class="py-3 border-top-0">F. NAC / SEXO</th>
                         <th class="text-end pe-4 py-3 border-top-0">ACCIONES</th>
-                    </tr>
-                </thead>
-                <tbody class="border-0">
-                <!-- Los datos se inyectarán vía AJAX por DataTables -->
+    };
+}
+
+my $search_placeholder = $has_pacientes_estado
+    ? "Nombre, CURP, tel., No. empleado o dependencia..."
+    : "Buscar por nombre, CURP o teléfono...";
+my $badge_tabla_label = $has_pacientes_estado ? "Privados + Padrón Municipal" : "Padrón Clínico";
+
+print <<HTML;
+<div id="pacientesConfig" class="d-none" data-user-role="$role" data-has-pacientes-estado="$has_pacientes_estado" data-org-clues="$org_clues"></div>
+<div class="content-wrapper container-mobile-flush p-1 p-md-3">
+    <!-- HEADER COMPACTO CORPORATIVO (ESTÁNDAR FINANZAS IMÁGENES 1 Y 2) -->
+    <div id="pacientesHeroHeader" class="diamond-header-compact d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+        <div class="d-flex align-items-center gap-2 gap-sm-3">
+            <div class="profile-hero text-start">
+                <h4 class="text-truncate m-0 text-white fw-bold d-flex align-items-center gap-2" style="max-width: 75vw; letter-spacing: -0.5px;">
+                    <i class="bi bi-people-fill" style="color: var(--md-teal-clinical, #19B7A5);"></i>Directorio de Pacientes
+                </h4>
+                <p class="text-white-50 small m-0" style="font-size: 0.8rem;">Gesti&oacute;n integral de expedientes cl&iacute;nicos</p>
+            </div>
+        </div>
+        <div class="d-flex gap-2 align-items-center">
+            <button type="button" class="btn text-white fw-bold rounded-pill px-3 px-md-4 py-1.5 shadow-sm d-flex align-items-center gap-2 small btn-mobile-standard" style="background: var(--md-teal-clinical, #19B7A5); border: none;" onclick="iniciarAltaPaciente()">
+                <i class="bi bi-person-plus-fill text-white"></i><span>Agregar nuevo paciente</span>
+            </button>
+        </div>
+    </div>
+
+    $kpi_avance_html
+    $toolbar_filtros_html
+
+    <!-- TARJETA PRINCIPAL DE TABLA (ESTÁNDAR FINANZAS IMAGEN 2) -->
+    <div class="card card-mobile-flush shadow-sm mb-4 pacientes-table-card">
+        <div class="card-body p-2.5 p-md-4">
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3 pb-2 border-bottom border-light">
+                <div class="d-flex align-items-center gap-2">
+                    <div class="rounded-circle d-flex align-items-center justify-content-center" style="width: 36px; height: 36px; background: rgba(25, 183, 165, 0.12);">
+                        <i class="bi bi-person-lines-fill fs-5" style="color: var(--md-teal-clinical, #19B7A5);"></i>
+                    </div>
+                    <div>
+                        <h6 class="fw-bold plus-jakarta m-0" style="color: var(--md-blue-deep, #0A2A66); font-size: 0.98rem;">Expedientes Registrados</h6>
+                        <span class="text-muted small" style="font-size: 0.74rem;">Consulta, resumen cl&iacute;nico y gesti&oacute;n de pacientes</span>
+                    </div>
+                </div>
+                <span class="badge rounded-pill px-3 py-1 small fw-semibold" style="background: rgba(25, 183, 165, 0.12); color: #0f766e;">$badge_tabla_label</span>
+            </div>
+
+            <div class="d-flex flex-column flex-md-row justify-content-between align-items-stretch align-items-md-center gap-2 mb-3">
+                <div id="pacientesExportSlot" class="d-flex justify-content-center justify-content-md-start"></div>
+                <div class="d-flex align-items-center gap-2">
+                    <label for="pacientesBuscadorLocal" class="small fw-semibold text-muted mb-0 d-none d-sm-inline">Buscar:</label>
+                    <div class="input-group input-group-sm" style="max-width: 320px;">
+                        <span class="input-group-text bg-white border-end-0 ps-3" style="border-top-left-radius: 99px; border-bottom-left-radius: 99px; border-color: #cbd5e1;"><i class="bi bi-search text-muted"></i></span>
+                        <input type="search" id="pacientesBuscadorLocal" class="form-control border-start-0 pe-3" placeholder="$search_placeholder" style="border-top-right-radius: 99px; border-bottom-right-radius: 99px; border-color: #cbd5e1;">
+                    </div>
+                </div>
+            </div>
+
+            <div class="table-responsive">
+                <table id="tablaPacientes" class="table table-diamond w-100 m-0 border-0">
+                    <thead>
+                        <tr>
+                            $thead_cols_html
+                        </tr>
+                    </thead>
+                    <tbody class="border-0">
+                    <!-- Los datos se inyectarán vía AJAX por DataTables -->
 HTML
 
 print <<'HTML';
-                </tbody>
-            </table>
+                    </tbody>
+                </table>
+            </div>
         </div>
     </div>
 </div>
@@ -325,9 +433,11 @@ print <<'HTML';
 <!-- Scripts y Librerías de Exportación (Regla 4.3) -->
 <link rel="stylesheet" href="https://cdn.datatables.net/1.13.7/css/dataTables.bootstrap5.min.css">
 <link rel="stylesheet" href="https://cdn.datatables.net/buttons/2.4.2/css/buttons.bootstrap5.min.css">
+<link rel="stylesheet" href="https://cdn.datatables.net/rowgroup/1.4.1/css/rowGroup.bootstrap5.min.css">
 
 <script src="https://cdn.datatables.net/1.13.7/js/jquery.dataTables.min.js"></script>
 <script src="https://cdn.datatables.net/1.13.7/js/dataTables.bootstrap5.min.js"></script>
+<script src="https://cdn.datatables.net/rowgroup/1.4.1/js/dataTables.rowGroup.min.js"></script>
 
 <!-- Librerías de exportación -->
 <script src="https://cdn.datatables.net/buttons/2.4.2/js/dataTables.buttons.min.js"></script>
@@ -392,18 +502,122 @@ print <<'HTML';
 <script src="../js/cotizaciones_spa.js?v=20260711_0001"></script>
 
 <script>
+    window.PACIENTES_FILTROS = {
+        origen: 'todos',
+        dep: '',
+        emp: '',
+        agruparRama: false
+    };
+    window.tablaPacientesDT = null;
+
+    function actualizarContadoresPills(counts) {
+        if (!counts) return;
+        const setTxt = (id, v) => { const e = document.getElementById(id); if (e) e.textContent = Number(v || 0).toLocaleString('es-MX'); };
+        setTxt('pillCntTodos', counts.todos);
+        setTxt('pillCntPrivados', counts.privados);
+        setTxt('pillCntMunicipio', counts.municipio);
+        setTxt('pillCntIncompletas', counts.incompletas);
+    }
+
+    function seleccionarFiltroOrigen(origen, btnEl) {
+        window.PACIENTES_FILTROS.origen = origen;
+        window.PACIENTES_FILTROS.emp = '';
+        const chip = document.getElementById('chipFiltroRamaActivo');
+        if (chip) { chip.classList.add('d-none'); chip.classList.remove('d-flex'); }
+
+        document.querySelectorAll('#pacientesOrigenPills .btn-pac-filter-pill').forEach(b => b.classList.remove('active'));
+        if (btnEl) btnEl.classList.add('active');
+
+        if (origen === 'privado') {
+            const selDep = document.getElementById('selFiltroDependencia');
+            if (selDep) selDep.value = '';
+            window.PACIENTES_FILTROS.dep = '';
+        }
+
+        if (window.tablaPacientesDT) window.tablaPacientesDT.ajax.reload();
+    }
+
+    function aplicarFiltroDependencia() {
+        const selDep = document.getElementById('selFiltroDependencia');
+        window.PACIENTES_FILTROS.dep = selDep ? selDep.value : '';
+        if (window.PACIENTES_FILTROS.dep && window.PACIENTES_FILTROS.origen === 'privado') {
+            const btnMuni = document.querySelector('#pacientesOrigenPills .btn-pac-filter-pill[data-origen="municipio"]');
+            seleccionarFiltroOrigen('municipio', btnMuni);
+            return;
+        }
+        if (window.tablaPacientesDT) window.tablaPacientesDT.ajax.reload();
+    }
+
+    function toggleAgruparPorRama(forzarEstado) {
+        if (!window.HAS_PACIENTES_ESTADO) return;
+        const nuevo = (typeof forzarEstado === 'boolean') ? forzarEstado : !window.PACIENTES_FILTROS.agruparRama;
+        window.PACIENTES_FILTROS.agruparRama = nuevo;
+        const btn = document.getElementById('btnToggleAgruparRama');
+        if (btn) btn.classList.toggle('active', nuevo);
+
+        if (window.tablaPacientesDT && window.tablaPacientesDT.rowGroup) {
+            window.tablaPacientesDT.rowGroup().enable(nuevo);
+            window.tablaPacientesDT.ajax.reload();
+        }
+    }
+
+    function filtrarPorRama(numEmp) {
+        if (!numEmp || !window.HAS_PACIENTES_ESTADO) return;
+        window.PACIENTES_FILTROS.emp = String(numEmp);
+        window.PACIENTES_FILTROS.origen = 'municipio';
+        window.PACIENTES_FILTROS.dep = '';
+        const selDep = document.getElementById('selFiltroDependencia');
+        if (selDep) selDep.value = '';
+
+        document.querySelectorAll('#pacientesOrigenPills .btn-pac-filter-pill').forEach(b => b.classList.remove('active'));
+        const btnMuni = document.querySelector('#pacientesOrigenPills .btn-pac-filter-pill[data-origen="municipio"]');
+        if (btnMuni) btnMuni.classList.add('active');
+
+        const chip = document.getElementById('chipFiltroRamaActivo');
+        const lbl  = document.getElementById('chipRamaNumLabel');
+        if (lbl) lbl.textContent = 'No. #' + numEmp;
+        if (chip) { chip.classList.remove('d-none'); chip.classList.add('d-flex'); }
+
+        toggleAgruparPorRama(true);
+    }
+
+    function limpiarFiltroRama() {
+        window.PACIENTES_FILTROS.emp = '';
+        const chip = document.getElementById('chipFiltroRamaActivo');
+        if (chip) { chip.classList.add('d-none'); chip.classList.remove('d-flex'); }
+        const btnTodos = document.querySelector('#pacientesOrigenPills .btn-pac-filter-pill[data-origen="todos"]');
+        seleccionarFiltroOrigen('todos', btnTodos);
+    }
+
     $(document).ready(function() {
         if ($('#tablaPacientes').length) {
-            var table = $('#tablaPacientes').DataTable({
+            var hasEstado = (window.HAS_PACIENTES_ESTADO === 1);
+            var exportCols = hasEstado ? [0, 1, 2, 3, 4] : [0, 1, 2, 3];
+            var pdfWidths  = hasEstado ? ['8%', '28%', '24%', '22%', '18%'] : ['10%', '35%', '30%', '25%'];
+
+            var dtConfig = {
                 serverSide: true,
                 processing: true,
+                ordering: false,
                 ajax: {
                     url: '../api/pacientes_dt_api.pl',
-                    type: 'POST'
+                    type: 'POST',
+                    data: function(d) {
+                        d.filtro_origen = window.PACIENTES_FILTROS.origen || 'todos';
+                        d.filtro_dep    = window.PACIENTES_FILTROS.dep || '';
+                        d.filtro_emp    = window.PACIENTES_FILTROS.emp || '';
+                        d.agrupar_rama  = window.PACIENTES_FILTROS.agruparRama ? '1' : '0';
+                    },
+                    dataSrc: function(json) {
+                        if (json && json.counts) {
+                            actualizarContadoresPills(json.counts);
+                        }
+                        return (json && json.data) ? json.data : [];
+                    }
                 },
                 language: { url: '//cdn.datatables.net/plug-ins/1.13.7/i18n/es-ES.json' },
-                // dom: B=Botones, t=Tabla, i=Info, p=Paginas. (Se quita 'f' de buscador interno)
-                dom: '<"pacientes-dt-header p-2 p-md-3 d-flex justify-content-center justify-content-md-start align-items-center"B>rt<"pacientes-dt-footer p-2 p-md-3 d-flex flex-column flex-md-row justify-content-between align-items-center gap-2"i p>',
+                // dom: B se mueve a #pacientesExportSlot; t=Tabla, i=Info, p=Paginas
+                dom: 'Brt<"pacientes-dt-footer p-2 p-md-3 d-flex flex-column flex-md-row justify-content-between align-items-center gap-2"i p>',
                 buttons: {
                     dom: {
                         container: {
@@ -418,7 +632,7 @@ print <<'HTML';
                             extend: 'copy', 
                             text: '<i class="bi bi-clipboard"></i><span class="export-label d-none d-md-inline ms-1">Copiar</span>',
                             titleAttr: 'Copiar al portapapeles',
-                            exportOptions: { columns: [0, 1, 2, 3] }
+                            exportOptions: { columns: exportCols }
                         },
                         { 
                             extend: 'excel', 
@@ -427,7 +641,7 @@ print <<'HTML';
                             title: 'Hospital SDM',
                             messageTop: 'Módulo: Directorio de Pacientes',
                             messageBottom: 'Aviso de confidencialidad: Este documento contiene información confidencial destinada únicamente al receptor autorizado.\r\nCódigo interno: SDM-DIR-PAC',
-                            exportOptions: { columns: [0, 1, 2, 3] },
+                            exportOptions: { columns: exportCols },
                             customize: function(xlsx) {
                                 var sheet = xlsx.xl.worksheets['sheet1.xml'];
                                 $('row c[r^="A1"]', sheet).attr('s', '2');
@@ -439,11 +653,10 @@ print <<'HTML';
                             titleAttr: 'Exportar a PDF',
                             title: 'Hospital SDM',
                             messageTop: 'Módulo: Directorio de Pacientes',
-                            exportOptions: { columns: [0, 1, 2, 3] },
+                            exportOptions: { columns: exportCols },
                             customize: function (doc) {
                                 doc.styles.tableHeader = { fillColor: '#0d1e3d', color: 'white', alignment: 'center', bold: true, fontSize: 10 };
                                 
-                                // Buscar el índice exacto donde está la tabla
                                 var tableIndex = -1;
                                 for (var i = 0; i < doc.content.length; i++) {
                                     if (doc.content[i].table) {
@@ -453,11 +666,8 @@ print <<'HTML';
                                 }
 
                                 if (tableIndex > -1) {
-                                    // Ajustar anchos y márgenes para las 4 columnas exportadas
-                                    doc.content[tableIndex].table.widths = ['10%', '35%', '30%', '25%'];
+                                    doc.content[tableIndex].table.widths = pdfWidths;
                                     doc.content[tableIndex].margin = [0, 10, 0, 10];
-                                    
-                                    // Remover todo lo inyectado por defecto antes de la tabla (title, messageTop)
                                     if (tableIndex > 0) {
                                         doc.content.splice(0, tableIndex);
                                     }
@@ -492,7 +702,7 @@ print <<'HTML';
                             text: '<i class="bi bi-printer"></i><span class="export-label d-none d-md-inline ms-1">Imprimir</span>',
                             titleAttr: 'Imprimir listado',
                             title: '',
-                            exportOptions: { columns: [0, 1, 2, 3] },
+                            exportOptions: { columns: exportCols },
                             customize: function (win) {
                                 var now = new Date();
                                 var jsDate = now.getDate().toString().padStart(2, '0') + '/' + (now.getMonth() + 1).toString().padStart(2, '0') + '/' + now.getFullYear();
@@ -516,6 +726,11 @@ print <<'HTML';
                     ]
                 },
                 initComplete: function() {
+                    var api = this.api();
+                    var slot = document.getElementById('pacientesExportSlot');
+                    if (slot) {
+                        api.buttons().container().appendTo(slot);
+                    }
                     if (typeof bootstrap !== 'undefined' && bootstrap.Tooltip) {
                         var tooltipTriggerList = [].slice.call(document.querySelectorAll('#tablaPacientes_wrapper [title]'));
                         tooltipTriggerList.map(function (tooltipTriggerEl) {
@@ -525,19 +740,73 @@ print <<'HTML';
                 },
                 pageLength: 10,
                 responsive: true
+            };
+
+            if (hasEstado) {
+                dtConfig.columnDefs = [
+                    { targets: 6, visible: false, searchable: false }
+                ];
+                dtConfig.rowGroup = {
+                    enable: false,
+                    dataSrc: 6,
+                    startRender: function(rows, group) {
+                        var parts = String(group || '').split('|');
+                        var tipo  = parts[0] || 'PRIV';
+                        if (tipo === 'EMP') {
+                            var numEmp = escapeHtmlSafe(parts[1] || '');
+                            var titNom = escapeHtmlSafe(parts[2] || 'Titular');
+                            var depNom = escapeHtmlSafe(parts[3] || '');
+                            var cntDir = escapeHtmlSafe(parts[4] || rows.count());
+                            var depBadge = depNom ? ' <span class="text-muted fw-normal small ms-1">&middot; <i class="bi bi-building me-1"></i>' + depNom + '</span>' : '';
+                            var html = '<div class="d-flex justify-content-between align-items-center flex-wrap gap-2">'
+                                + '<div class="d-flex align-items-center flex-wrap gap-1.5">'
+                                + '<span class="badge rounded-pill text-white fw-bold px-2.5" style="background: var(--md-blue-deep, #0A2A66); font-size:0.72rem;"><i class="bi bi-diagram-3-fill me-1"></i>Rama #' + numEmp + '</span>'
+                                + '<span class="fw-bold small" style="color: var(--md-blue-deep, #0A2A66);">' + titNom + '</span>'
+                                + depBadge
+                                + '</div>'
+                                + '<div class="d-flex align-items-center gap-2">'
+                                + '<span class="badge rounded-pill fw-semibold" style="background: rgba(25, 183, 165, 0.16); color: #0f766e; font-size:0.7rem;">' + cntDir + ' integrante(s)</span>'
+                                + '<button type="button" class="btn btn-sm btn-link p-0 text-decoration-none fw-bold" style="font-size:0.73rem; color: var(--md-blue-deep, #0A2A66);" onclick="filtrarPorRama(\'' + numEmp + '\')">Solo esta rama</button>'
+                                + '</div></div>';
+                            return $('<tr/>').append('<td colspan="6">' + html + '</td>');
+                        }
+                        var cntPriv = escapeHtmlSafe(parts[4] || rows.count());
+                        var htmlPriv = '<div class="d-flex justify-content-between align-items-center">'
+                            + '<span class="fw-bold small"><i class="bi bi-person-check me-1"></i>Pacientes Privados</span>'
+                            + '<span class="badge bg-secondary-subtle text-secondary rounded-pill">' + cntPriv + ' expediente(s)</span>'
+                            + '</div>';
+                        return $('<tr class="rama-group-privado"/>').append('<td colspan="6">' + htmlPriv + '</td>');
+                    }
+                };
+            }
+
+            var table = $('#tablaPacientes').DataTable(dtConfig);
+            window.tablaPacientesDT = table;
+
+            var searchTimer = null;
+            function dispararBusquedaPacientes(val) {
+                clearTimeout(searchTimer);
+                searchTimer = setTimeout(function() {
+                    table.search(val).draw();
+                }, 250);
+            }
+
+            // Buscador inline en la tarjeta del DataTable (estándar Finanzas Imagen 2)
+            $('#pacientesBuscadorLocal').on('input', function() {
+                var val = this.value;
+                if ($('#globalSearch').length && $('#globalSearch').val() !== val) {
+                    $('#globalSearch').val(val);
+                }
+                dispararBusquedaPacientes(val);
             });
 
-            // Sincronización con el Buscador Global del Header (Regla 4.3 Adaptada)
-            $('#globalSearch').on('keyup', function() {
-                table.search(this.value).draw();
-                
-                // Experiencia Premium: Ocultar paginador durante la búsqueda
-                // Experiencia Premium: Fade Effect
-                if (this.value.length > 0) {
-                    $('.dataTables_info').fadeOut(200);
-                } else {
-                    $('.dataTables_info').fadeIn(200);
+            // Sincronización con el Buscador Global del Header
+            $('#globalSearch').on('keyup input', function() {
+                var val = this.value;
+                if ($('#pacientesBuscadorLocal').length && $('#pacientesBuscadorLocal').val() !== val) {
+                    $('#pacientesBuscadorLocal').val(val);
                 }
+                dispararBusquedaPacientes(val);
             });
         }
     });

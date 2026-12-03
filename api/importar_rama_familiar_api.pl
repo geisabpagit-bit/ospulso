@@ -210,18 +210,20 @@ sub cargar_estado_importacion {
             next unless @av >= 3;
             my $pid = $av[0] // '';
             next unless exists $vivos_tenant_ids{$pid};
-            my $obj = eval { JSON::PP->new->decode($av[2]) } || eval { JSON::PP->new->utf8(1)->decode($av[2]) };
+            my $json_raw = (@av >= 4) ? join('|', @av[2 .. $#av - 1]) : $av[2];
+            my $obj = eval { JSON::PP->new->decode($json_raw) } || eval { JSON::PP->new->utf8(1)->decode($json_raw) };
             next unless ref $obj eq 'HASH';
 
             my $num_est = $obj->{num_empleado_estado} // '';
             $num_est =~ s/^\s+|\s+$//g;
             my $src_key = $obj->{emp_source_key} // '';
             if ($src_key ne '') {
+                $src_key =~ s/\|/::/g;
                 $imported_source_keys{$src_key} = $pid;
             }
             if ($num_est ne '') {
                 my $nk = $vivos_tenant_ids{$pid}->{norm};
-                $imported_source_keys{"$num_est|$nk"} = $pid if $nk ne '';
+                $imported_source_keys{"${num_est}::${nk}"} = $pid if $nk ne '';
                 if (($obj->{relacion_municipio} // '') =~ /^Empleado$/i) {
                     $titular_id_por_emp{$num_est} = $pid;
                 }
@@ -264,7 +266,7 @@ sub cargar_estado_importacion {
             $correo =~ s/^\s+|\s+$//g;
 
             my $nk      = norm_key_nombre($nombre_limpio);
-            my $src_key = "$num_emp|$nk";
+            my $src_key = "${num_emp}::${nk}";
 
             if (!exists $ramas{$num_emp}) {
                 $ramas{$num_emp} = {
