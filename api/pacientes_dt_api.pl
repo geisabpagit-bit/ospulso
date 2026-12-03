@@ -324,13 +324,10 @@ if ($length > 0) {
     @page_items = @filtered_items;
 }
 
-# --- FORMATEAR FILAS DE SALIDA ---
+# --- FORMATEAR FILAS DE SALIDA (SIN COLUMNA ID, DISTRIBUCIÓN COMPACTA ANTI-DESBORDAMIENTO) ---
 my @data = ();
 foreach my $it (@page_items) {
     my $id = $it->{id};
-    my $display_id = $id;
-    $display_id =~ s/^PAC-TEST-//;
-    $display_id =~ s/^PAC-//;
 
     my $nom_esc  = esc_html($it->{nombre});
     my $curp_esc = esc_html($it->{curp});
@@ -339,31 +336,53 @@ foreach my $it (@page_items) {
     my $fnac_esc = esc_html($it->{fecha_nac});
     my $sexo_esc = esc_html($it->{sexo});
 
-    # Contacto limpio (sin íconos vacíos innecesarios)
+    # Contacto limpio y compacto (sin desbordar correos largos)
     my @contacto_parts;
-    push @contacto_parts, "<span class='text-muted'><i class='bi bi-telephone me-2'></i>$tel_esc</span>" if $tel_esc ne '';
-    push @contacto_parts, "<span class='text-muted'><i class='bi bi-envelope me-2'></i>$cor_esc</span>"  if $cor_esc ne '';
+    push @contacto_parts, "<span class='pac-meta-line'><i class='bi bi-telephone me-1 text-teal-muted'></i>$tel_esc</span>" if $tel_esc ne '';
+    push @contacto_parts, "<span class='pac-meta-line pac-email-trunc' title='$cor_esc'><i class='bi bi-envelope me-1 text-teal-muted'></i>$cor_esc</span>" if $cor_esc ne '';
     my $contacto_html = @contacto_parts
-        ? "<div class='patient-info-sub d-flex flex-column gap-1'>" . join('', @contacto_parts) . "</div>"
-        : "<span class='text-muted small opacity-75'><i class='bi bi-dash-circle me-1'></i>Sin contacto</span>";
+        ? "<div class='pac-stack'>" . join('', @contacto_parts) . "</div>"
+        : "<span class='pac-meta-empty'><i class='bi bi-dash-circle me-1'></i>Sin contacto</span>";
+
+    # Bloque F. Nac / Sexo o badge compacto "Completar ficha"
+    my $fnac_html = '';
+    if ($it->{ficha_inc}) {
+        my $parcial = '';
+        $parcial .= "<span class='pac-meta-line'><i class='bi bi-calendar3 me-1'></i>$fnac_esc</span>" if $fnac_esc ne '';
+        $parcial .= "<span class='pac-meta-line text-uppercase'><i class='bi bi-gender-ambiguous me-1'></i>$sexo_esc</span>" if $sexo_esc ne '';
+        $fnac_html = "<div class='pac-stack'>"
+            . $parcial
+            . "<a href='crud_paciente.pl?id=$id&from=directorio' class='badge rounded-pill text-decoration-none badge-completar-ficha' title='Completar fecha de nacimiento, género y CURP'>"
+            . "<i class='bi bi-pencil-fill me-1'></i>Completar</a></div>";
+    } else {
+        $fnac_html = "<div class='pac-stack'><span class='pac-meta-line'><i class='bi bi-calendar3 me-1'></i>$fnac_esc</span><span class='pac-meta-line text-uppercase'><i class='bi bi-gender-ambiguous me-1'></i>$sexo_esc</span></div>";
+    }
 
     if (!$has_pacientes_estado) {
-        # Esquema clásico 5 columnas (organizaciones privadas sin PACIENTES_ESTADO)
+        # Esquema privado: 4 columnas compactas (PACIENTE, CONTACTO, F. NAC / SEXO, ACCIONES)
+        my $sub_priv = $curp_esc ne ''
+            ? "<span class='pac-sub-line'><i class='bi bi-person-badge me-1'></i>$curp_esc</span>"
+            : "";
+        my $acciones_priv = "<div class='pac-actions-wrap'>"
+            . "<button type='button' class='pac-act-btn btn-expediente' data-id='$id' title='Resumen'><i class='bi bi-eye'></i></button>"
+            . "<a href='crud_paciente.pl?id=$id&from=directorio' class='pac-act-btn pac-act-edit' title='Editar ficha'><i class='bi bi-pencil-square'></i></a>"
+            . "<button type='button' onclick=\"confirmBorrar('$id')\" class='pac-act-btn pac-act-del' title='Eliminar'><i class='bi bi-trash'></i></button>"
+            . "</div>";
+
         push @data, [
-            "<span class='fw-bold text-muted ps-4'>$display_id</span>",
-            "<div><span class='patient-name fw-bold text-navy'>$nom_esc</span><span class='patient-info-sub d-block mt-1 text-muted'><i class='bi bi-person-badge me-1'></i>$curp_esc</span></div>",
+            "<div class='pac-identity'><span class='pac-name'>$nom_esc</span>$sub_priv</div>",
             $contacto_html,
-            "<div class='patient-info-sub d-flex flex-column gap-1'><span class='text-muted'><i class='bi bi-calendar3 me-2'></i>$fnac_esc</span><span class='text-uppercase text-muted'><i class='bi bi-gender-ambiguous me-2'></i>$sexo_esc</span></div>",
-            "<div class='d-flex justify-content-end gap-2 pe-4'><button class='btn p-0 border-0 btn-expediente' data-id='$id' title='Resumen'><div class='icon-container-acrylic'><i class='bi bi-eye'></i></div></button><button onclick=\"confirmBorrar('$id')\" class='btn p-0 border-0 action-btn-delete' title='Eliminar'><div class='icon-container-acrylic text-danger border-danger border-opacity-25' style='background: rgba(220, 53, 69, 0.05);'><i class='bi bi-trash'></i></div></button></div>"
+            $fnac_html,
+            $acciones_priv
         ];
     } else {
-        # Esquema enriquecido 6 columnas + [6] clave de grupo RowGroup
+        # Esquema con PACIENTES_ESTADO: 5 columnas visibles + [5] clave RowGroup oculta
         my $sub_nombre_html = '';
         if ($curp_esc ne '') {
-            $sub_nombre_html = "<span class='patient-info-sub d-block mt-1 text-muted'><i class='bi bi-person-badge me-1'></i>$curp_esc</span>";
+            $sub_nombre_html = "<span class='pac-sub-line'><i class='bi bi-person-badge me-1'></i>$curp_esc</span>";
         } elsif ($it->{es_muni} && !$it->{es_tit} && $it->{tutor} ne '') {
             my $tit_esc = esc_html($it->{tutor});
-            $sub_nombre_html = "<span class='patient-info-sub d-block mt-1 text-muted' style='font-size:0.74rem;'><i class='bi bi-diagram-2 me-1'></i>Titular: $tit_esc</span>";
+            $sub_nombre_html = "<span class='pac-sub-line' title='Titular: $tit_esc'><i class='bi bi-diagram-2 me-1'></i>Titular: $tit_esc</span>";
         }
 
         my $origen_html = '';
@@ -374,12 +393,12 @@ foreach my $it (@page_items) {
             my $rel_badge = $it->{es_tit}
                 ? "<span class='badge rounded-pill badge-muni-titular'>Titular</span>"
                 : "<span class='badge rounded-pill badge-muni-benef'>" . esc_html($it->{rel} || 'Beneficiario') . "</span>";
-            $origen_html = "<div class='d-flex flex-column gap-1'>"
+            $origen_html = "<div class='pac-stack'>"
                 . "<div class='d-flex align-items-center gap-1 flex-wrap'>"
-                . "<span class='badge rounded-pill badge-muni-num'>No. #$num_esc</span>"
+                . "<span class='badge rounded-pill badge-muni-num'>#$num_esc</span>"
                 . $rel_badge
                 . "</div>"
-                . "<span class='text-muted text-truncate d-block' style='font-size:0.72rem; max-width:210px;' title='$dep_esc'><i class='bi bi-building me-1'></i>$dep_esc</span>"
+                . "<span class='pac-dep-line' title='$dep_esc'><i class='bi bi-building me-1'></i>$dep_esc</span>"
                 . "</div>";
 
             my $rs = $rama_stats{$it->{num_emp}} || { count => 1, titular => $it->{nombre}, dep => $it->{dep} };
@@ -391,35 +410,21 @@ foreach my $it (@page_items) {
             $group_meta  = "PRIV|0|Pacientes Privados|Consulta Privada|" . $counts{privados};
         }
 
-        my $fnac_html = '';
-        if ($it->{ficha_inc}) {
-            my $parcial = '';
-            $parcial .= "<span class='text-muted d-block'><i class='bi bi-calendar3 me-1'></i>$fnac_esc</span>" if $fnac_esc ne '';
-            $parcial .= "<span class='text-uppercase text-muted d-block'><i class='bi bi-gender-ambiguous me-1'></i>$sexo_esc</span>" if $sexo_esc ne '';
-            $fnac_html = "<div class='patient-info-sub d-flex flex-column gap-1'>"
-                . $parcial
-                . "<a href='crud_paciente.pl?id=$id&from=directorio' class='badge rounded-pill text-decoration-none badge-completar-ficha' title='Completar fecha de nacimiento, género y CURP'>"
-                . "<i class='bi bi-pencil-fill me-1'></i>Completar ficha</a></div>";
-        } else {
-            $fnac_html = "<div class='patient-info-sub d-flex flex-column gap-1'><span class='text-muted'><i class='bi bi-calendar3 me-2'></i>$fnac_esc</span><span class='text-uppercase text-muted'><i class='bi bi-gender-ambiguous me-2'></i>$sexo_esc</span></div>";
-        }
-
         my $btn_rama = '';
         if ($it->{es_muni}) {
             my $num_esc = esc_html($it->{num_emp});
-            $btn_rama = "<button type='button' onclick=\"filtrarPorRama('$num_esc')\" class='btn p-0 border-0' title='Ver rama familiar #$num_esc'><div class='icon-container-acrylic' style='color:#0f766e; border-color: rgba(25,183,165,0.35); background: rgba(25,183,165,0.08);'><i class='bi bi-diagram-3'></i></div></button>";
+            $btn_rama = "<button type='button' onclick=\"filtrarPorRama('$num_esc')\" class='pac-act-btn pac-act-rama' title='Ver rama familiar #$num_esc'><i class='bi bi-diagram-3'></i></button>";
         }
 
-        my $acciones_html = "<div class='d-flex justify-content-end gap-2 pe-4'>"
-            . "<button class='btn p-0 border-0 btn-expediente' data-id='$id' title='Resumen'><div class='icon-container-acrylic'><i class='bi bi-eye'></i></div></button>"
+        my $acciones_html = "<div class='pac-actions-wrap'>"
+            . "<button type='button' class='pac-act-btn btn-expediente' data-id='$id' title='Resumen'><i class='bi bi-eye'></i></button>"
             . $btn_rama
-            . "<a href='crud_paciente.pl?id=$id&from=directorio' class='btn p-0 border-0' title='Editar ficha'><div class='icon-container-acrylic text-primary'><i class='bi bi-pencil-square'></i></div></a>"
-            . "<button onclick=\"confirmBorrar('$id')\" class='btn p-0 border-0 action-btn-delete' title='Eliminar'><div class='icon-container-acrylic text-danger border-danger border-opacity-25' style='background: rgba(220, 53, 69, 0.05);'><i class='bi bi-trash'></i></div></button>"
+            . "<a href='crud_paciente.pl?id=$id&from=directorio' class='pac-act-btn pac-act-edit' title='Editar ficha'><i class='bi bi-pencil-square'></i></a>"
+            . "<button type='button' onclick=\"confirmBorrar('$id')\" class='pac-act-btn pac-act-del' title='Eliminar'><i class='bi bi-trash'></i></button>"
             . "</div>";
 
         push @data, [
-            "<span class='fw-bold text-muted ps-4'>$display_id</span>",
-            "<div><span class='patient-name fw-bold text-navy'>$nom_esc</span>$sub_nombre_html</div>",
+            "<div class='pac-identity'><span class='pac-name'>$nom_esc</span>$sub_nombre_html</div>",
             $origen_html,
             $contacto_html,
             $fnac_html,

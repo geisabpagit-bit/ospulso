@@ -334,21 +334,19 @@ if ($has_pacientes_estado) {
     };
 
     $thead_cols_html = qq{
-                        <th class="ps-4 py-3 border-top-0">ID</th>
-                        <th class="py-3 border-top-0">NOMBRE COMPLETO</th>
-                        <th class="py-3 border-top-0">ORIGEN / ADSCRIPCI&Oacute;N</th>
-                        <th class="py-3 border-top-0">CONTACTO</th>
-                        <th class="py-3 border-top-0">F. NAC / SEXO</th>
-                        <th class="text-end pe-4 py-3 border-top-0">ACCIONES</th>
+                        <th class="py-2.5 border-top-0" style="width: 30%;">PACIENTE</th>
+                        <th class="py-2.5 border-top-0" style="width: 24%;">ORIGEN / ADSCRIPCI&Oacute;N</th>
+                        <th class="py-2.5 border-top-0" style="width: 19%;">CONTACTO</th>
+                        <th class="py-2.5 border-top-0" style="width: 13%;">F. NAC / SEXO</th>
+                        <th class="text-end py-2.5 border-top-0" style="width: 14%;">ACCIONES</th>
                         <th class="d-none">RAMA_GROUP</th>
     };
 } else {
     $thead_cols_html = qq{
-                        <th class="ps-4 py-3 border-top-0">ID</th>
-                        <th class="py-3 border-top-0">NOMBRE COMPLETO</th>
-                        <th class="py-3 border-top-0">CONTACTO</th>
-                        <th class="py-3 border-top-0">F. NAC / SEXO</th>
-                        <th class="text-end pe-4 py-3 border-top-0">ACCIONES</th>
+                        <th class="py-2.5 border-top-0" style="width: 38%;">PACIENTE</th>
+                        <th class="py-2.5 border-top-0" style="width: 28%;">CONTACTO</th>
+                        <th class="py-2.5 border-top-0" style="width: 18%;">F. NAC / SEXO</th>
+                        <th class="text-end py-2.5 border-top-0" style="width: 16%;">ACCIONES</th>
     };
 }
 
@@ -591,14 +589,18 @@ print <<'HTML';
 
     $(document).ready(function() {
         if ($('#tablaPacientes').length) {
-            var hasEstado = (window.HAS_PACIENTES_ESTADO === 1);
-            var exportCols = hasEstado ? [0, 1, 2, 3, 4] : [0, 1, 2, 3];
-            var pdfWidths  = hasEstado ? ['8%', '28%', '24%', '22%', '18%'] : ['10%', '35%', '30%', '25%'];
+            var hasEstado  = (window.HAS_PACIENTES_ESTADO === 1);
+            var exportCols = hasEstado ? [0, 1, 2, 3] : [0, 1, 2];
+            var pdfWidths  = hasEstado ? ['30%', '26%', '24%', '20%'] : ['42%', '34%', '24%'];
+            var colLabels  = hasEstado
+                ? ['PACIENTE', 'ORIGEN / ADSCRIPCIÓN', 'CONTACTO', 'F. NAC / SEXO', 'ACCIONES']
+                : ['PACIENTE', 'CONTACTO', 'F. NAC / SEXO', 'ACCIONES'];
 
             var dtConfig = {
                 serverSide: true,
                 processing: true,
                 ordering: false,
+                autoWidth: false,
                 ajax: {
                     url: '../api/pacientes_dt_api.pl',
                     type: 'POST',
@@ -613,6 +615,12 @@ print <<'HTML';
                             actualizarContadoresPills(json.counts);
                         }
                         return (json && json.data) ? json.data : [];
+                    }
+                },
+                createdRow: function(row) {
+                    var cells = row.querySelectorAll('td');
+                    for (var idx = 0; idx < cells.length && idx < colLabels.length; idx++) {
+                        cells[idx].setAttribute('data-label', colLabels[idx]);
                     }
                 },
                 language: { url: '//cdn.datatables.net/plug-ins/1.13.7/i18n/es-ES.json' },
@@ -738,17 +746,16 @@ print <<'HTML';
                         });
                     }
                 },
-                pageLength: 10,
-                responsive: true
+                pageLength: 10
             };
 
             if (hasEstado) {
                 dtConfig.columnDefs = [
-                    { targets: 6, visible: false, searchable: false }
+                    { targets: 5, visible: false, searchable: false }
                 ];
                 dtConfig.rowGroup = {
                     enable: false,
-                    dataSrc: 6,
+                    dataSrc: 5,
                     startRender: function(rows, group) {
                         var parts = String(group || '').split('|');
                         var tipo  = parts[0] || 'PRIV';
@@ -760,22 +767,22 @@ print <<'HTML';
                             var depBadge = depNom ? ' <span class="text-muted fw-normal small ms-1">&middot; <i class="bi bi-building me-1"></i>' + depNom + '</span>' : '';
                             var html = '<div class="d-flex justify-content-between align-items-center flex-wrap gap-2">'
                                 + '<div class="d-flex align-items-center flex-wrap gap-1.5">'
-                                + '<span class="badge rounded-pill text-white fw-bold px-2.5" style="background: var(--md-blue-deep, #0A2A66); font-size:0.72rem;"><i class="bi bi-diagram-3-fill me-1"></i>Rama #' + numEmp + '</span>'
-                                + '<span class="fw-bold small" style="color: var(--md-blue-deep, #0A2A66);">' + titNom + '</span>'
+                                + '<span class="badge rounded-pill text-white fw-bold px-2.5" style="background: var(--md-blue-deep, #0A2A66); font-size:0.70rem;"><i class="bi bi-diagram-3-fill me-1"></i>Rama #' + numEmp + '</span>'
+                                + '<span class="fw-bold small" style="color: var(--md-blue-deep, #0A2A66); font-size:0.78rem;">' + titNom + '</span>'
                                 + depBadge
                                 + '</div>'
                                 + '<div class="d-flex align-items-center gap-2">'
-                                + '<span class="badge rounded-pill fw-semibold" style="background: rgba(25, 183, 165, 0.16); color: #0f766e; font-size:0.7rem;">' + cntDir + ' integrante(s)</span>'
-                                + '<button type="button" class="btn btn-sm btn-link p-0 text-decoration-none fw-bold" style="font-size:0.73rem; color: var(--md-blue-deep, #0A2A66);" onclick="filtrarPorRama(\'' + numEmp + '\')">Solo esta rama</button>'
+                                + '<span class="badge rounded-pill fw-semibold" style="background: rgba(25, 183, 165, 0.16); color: #0f766e; font-size:0.68rem;">' + cntDir + ' integrante(s)</span>'
+                                + `<button type="button" class="btn btn-sm btn-link p-0 text-decoration-none fw-bold" style="font-size:0.72rem; color: var(--md-blue-deep, #0A2A66);" onclick="filtrarPorRama('${numEmp}')">Solo esta rama</button>`
                                 + '</div></div>';
-                            return $('<tr/>').append('<td colspan="6">' + html + '</td>');
+                            return $('<tr/>').append('<td colspan="5">' + html + '</td>');
                         }
                         var cntPriv = escapeHtmlSafe(parts[4] || rows.count());
                         var htmlPriv = '<div class="d-flex justify-content-between align-items-center">'
                             + '<span class="fw-bold small"><i class="bi bi-person-check me-1"></i>Pacientes Privados</span>'
                             + '<span class="badge bg-secondary-subtle text-secondary rounded-pill">' + cntPriv + ' expediente(s)</span>'
                             + '</div>';
-                        return $('<tr class="rama-group-privado"/>').append('<td colspan="6">' + htmlPriv + '</td>');
+                        return $('<tr class="rama-group-privado"/>').append('<td colspan="5">' + htmlPriv + '</td>');
                     }
                 };
             }

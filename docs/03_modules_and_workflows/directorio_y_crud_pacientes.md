@@ -100,11 +100,11 @@ Dado que el padrón fuente evoluciona constantemente, ambos porcentajes se recal
 
 El listado principal se adapta dinámicamente a la capacidad SaaS `PACIENTES_ESTADO` de la organización autenticada:
 
-- **Organizaciones privadas (`PACIENTES_ESTADO = 0`)**: Mantienen el esquema compacto de 5 columnas (`ID | NOMBRE COMPLETO | CONTACTO | F. NAC / SEXO | ACCIONES`) sin filtros ni badges de municipio.
+- **Organizaciones privadas (`PACIENTES_ESTADO = 0`)**: Mantienen el esquema compacto anti-desbordamiento (`table-layout: fixed`) de **4 columnas** (`PACIENTE | CONTACTO | F. NAC / SEXO | ACCIONES`), omitiendo la columna de ID interno.
 - **Organizaciones con convenio (`PACIENTES_ESTADO = 1`)**:
   1. **Header y Tarjeta Estándar Finanzas**: Encabezado `.diamond-header-compact`, tarjeta con borde teal institucional (`.pacientes-table-card`), barra de exportación (`Copiar / Excel / PDF / Imprimir`) y buscador local en píldora sincronizado con `#globalSearch`.
   2. **Barra de Filtros Ejecutivos**: Píldoras con contadores en vivo (`Todos`, `Privados`, `Municipio / Estado`, `Ficha incompleta`), selector de **Dependencia** (desde `dependencia_<CLUES>.dat`) y botón toggle **`Agrupar por Rama`**.
-  3. **Columna Condicional `ORIGEN / ADSCRIPCIÓN`**: Muestra `Privado` o bien `No. #EMP`, relación (`Titular` / `Beneficiario`) y `Dependencia`. En `F. NAC / SEXO`, los registros sin datos completos muestran el acceso directo **`Completar ficha`**.
+  3. **Esquema Anti-Desbordamiento de 5 Columnas Visibles**: `PACIENTE (30%) | ORIGEN / ADSCRIPCIÓN (24%) | CONTACTO (19%) | F. NAC / SEXO (13%) | ACCIONES (14%)` + columna oculta de `RowGroup`. Usa tipografía compacta (`Plus Jakarta Sans` / `Inter`), truncado con tooltip, botones compactos de `30×30px` (`.pac-act-btn`) y `data-label` automático para tarjetas móviles.
   4. **Búsqueda Server-Side Ampliada**: `api/pacientes_dt_api.pl` cruza `pacientes_antecedentes.dat` y permite buscar por nombre (insensible a acentos), CURP, teléfono, correo, **número de empleado**, **dependencia** y **relación**, devolviendo `recordsTotal`, `recordsFiltered` y `counts` exactos.
   5. **Agrupación Visual por Rama Familiar (`RowGroup`)**: Al activar `Agrupar por Rama` o pulsar el botón `Ver rama` en una fila, el backend ordena por número de empleado (Titular primero) y renderiza una cabecera por familia con acceso rápido para aislar esa rama. Las exportaciones incluyen automáticamente la columna `Origen / Adscripción`.
 

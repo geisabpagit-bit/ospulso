@@ -981,3 +981,207 @@ tr.dtrg-group.dtrg-start.rama-group-privado td {
         justify-content: center;
     }
 }
+
+/* =========================================================================
+   REFACTOR ANTI-DESBORDAMIENTO Y TIPOGRAFÍA COMPACTA DE #tablaPacientes
+   ========================================================================= */
+.pacientes-table-card .table-responsive {
+    overflow-x: hidden;
+    width: 100%;
+}
+
+#tablaPacientes_wrapper {
+    width: 100%;
+    max-width: 100%;
+    overflow-x: hidden;
+}
+
+#tablaPacientes.table-diamond {
+    table-layout: fixed !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    border-collapse: collapse;
+    font-family: 'Inter', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+#tablaPacientes.table-diamond thead th {
+    font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+    font-size: 0.68rem !important;
+    font-weight: 700 !important;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    padding: 0.65rem 0.65rem !important;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+#tablaPacientes.table-diamond tbody td {
+    padding: 0.58rem 0.65rem !important;
+    vertical-align: middle !important;
+    overflow: hidden;
+    word-wrap: break-word;
+    overflow-wrap: break-word;
+}
+
+.pac-identity,
+.pac-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    max-width: 100%;
+}
+
+.pac-name {
+    font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+    font-size: 0.81rem;
+    font-weight: 700;
+    color: var(--md-blue-deep, #0A2A66);
+    line-height: 1.25;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+.pac-sub-line {
+    font-size: 0.69rem;
+    color: #64748b;
+    line-height: 1.2;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    display: block;
+}
+
+.pac-dep-line {
+    font-size: 0.70rem;
+    color: #475569;
+    line-height: 1.2;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    display: block;
+    max-width: 100%;
+}
+
+.pac-meta-line {
+    font-size: 0.72rem;
+    color: #475569;
+    line-height: 1.25;
+    display: block;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.pac-email-trunc {
+    font-size: 0.69rem;
+    color: #64748b;
+}
+
+.pac-meta-empty {
+    font-size: 0.70rem;
+    color: #94a3b8;
+    font-style: italic;
+}
+
+.text-teal-muted {
+    color: var(--md-teal-clinical, #19B7A5);
+    opacity: 0.85;
+}
+
+/* Botones de Acción Compactos Anti-Desbordamiento */
+.pac-actions-wrap {
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 4px;
+    flex-wrap: nowrap;
+}
+
+.pac-act-btn {
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
+    border: 1px solid #e2e8f0;
+    background: #f8fafc;
+    color: #0A2A66;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.82rem;
+    padding: 0;
+    text-decoration: none;
+    transition: all 0.16s ease;
+    flex-shrink: 0;
+    cursor: pointer;
+}
+
+.pac-act-btn:hover {
+    background: #0A2A66;
+    border-color: #0A2A66;
+    color: #FFFFFF;
+    transform: translateY(-1px);
+}
+
+.pac-act-btn.pac-act-rama {
+    color: #0f766e;
+    background: rgba(25, 183, 165, 0.08);
+    border-color: rgba(25, 183, 165, 0.35);
+}
+
+.pac-act-btn.pac-act-rama:hover {
+    background: #19B7A5;
+    border-color: #19B7A5;
+    color: #FFFFFF;
+}
+
+.pac-act-btn.pac-act-edit {
+    color: #1d4ed8;
+    background: rgba(59, 130, 246, 0.07);
+    border-color: rgba(59, 130, 246, 0.25);
+}
+
+.pac-act-btn.pac-act-edit:hover {
+    background: #1d4ed8;
+    border-color: #1d4ed8;
+    color: #FFFFFF;
+}
+
+.pac-act-btn.pac-act-del {
+    color: #dc2626;
+    background: rgba(220, 38, 38, 0.06);
+    border-color: rgba(220, 38, 38, 0.22);
+}
+
+.pac-act-btn.pac-act-del:hover {
+    background: #dc2626;
+    border-color: #dc2626;
+    color: #FFFFFF;
+}
+
+@media (max-width: 767.98px) {
+    #tablaPacientes.table-diamond {
+        table-layout: auto !important;
+    }
+    #tablaPacientes.table-diamond tbody td[data-label="PACIENTE"] {
+        background: linear-gradient(135deg, rgba(25, 183, 165, 0.07) 0%, rgba(10, 42, 102, 0.02) 100%) !important;
+        border-bottom: 1px solid rgba(10, 42, 102, 0.08) !important;
+    }
+    .pac-name {
+        font-size: 0.92rem;
+    }
+    .pac-actions-wrap {
+        width: 100%;
+        justify-content: space-between;
+        gap: 6px;
+    }
+    .pac-act-btn {
+        flex: 1 1 0;
+        height: 38px;
+        width: auto;
+        font-size: 0.95rem;
+    }
+}
