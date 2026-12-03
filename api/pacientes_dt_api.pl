@@ -117,7 +117,10 @@ $search_raw =~ s/^\s+|\s+$//g;
 my $search_norm   = norm_search($search_raw);
 (my $search_emp_q = $search_raw) =~ s/^#//;
 
-my $filtro_origen = $has_pacientes_estado ? ($q->param('filtro_origen') // 'todos') : 'todos';
+my $filtro_origen_raw = $q->param('filtro_origen') // 'todos';
+my $filtro_origen = ($filtro_origen_raw eq 'archivados')
+    ? 'archivados'
+    : ($has_pacientes_estado ? $filtro_origen_raw : 'todos');
 my $filtro_dep    = $has_pacientes_estado ? asegurar_utf8($q->param('filtro_dep') // '') : '';
 my $filtro_emp    = $has_pacientes_estado ? ($q->param('filtro_emp') // '') : '';
 my $agrupar_rama  = ($has_pacientes_estado && ($q->param('agrupar_rama') // '0') eq '1') ? 1 : 0;
@@ -168,6 +171,7 @@ my %counts       = (
     privados    => 0,
     municipio   => 0,
     incompletas => 0,
+    archivados  => 0,
 );
 
 if ($regs) {
@@ -205,25 +209,30 @@ if ($regs) {
         my $rel      = $has_pacientes_estado ? ($meta->{rel} // '') : '';
         my $tutor    = $has_pacientes_estado ? ($meta->{tutor} // '') : '';
 
-        my $es_muni  = ($has_pacientes_estado && $num_emp ne '') ? 1 : 0;
-        my $es_tit   = ($es_muni && ($rel eq '' || $rel =~ /^Empleado$/i)) ? 1 : 0;
-        my $ficha_inc = ($fecha_nac eq '' || $sexo eq '') ? 1 : 0;
+        my $es_muni     = ($has_pacientes_estado && $num_emp ne '') ? 1 : 0;
+        my $es_tit      = ($es_muni && ($rel eq '' || $rel =~ /^Empleado$/i)) ? 1 : 0;
+        my $ficha_inc   = ($fecha_nac eq '' || $sexo eq '') ? 1 : 0;
+        my $es_archiv   = (defined $r->[14] && uc($r->[14]) eq 'INACTIVO') ? 1 : 0;
 
-        $counts{todos}++;
-        if ($es_muni) {
-            $counts{municipio}++;
-            $rama_stats{$num_emp} ||= { count => 0, titular => '', dep => '' };
-            $rama_stats{$num_emp}->{count}++;
-            if ($es_tit && !$rama_stats{$num_emp}->{titular}) {
-                $rama_stats{$num_emp}->{titular} = $nombre;
-            }
-            if ($dep ne '' && !$rama_stats{$num_emp}->{dep}) {
-                $rama_stats{$num_emp}->{dep} = $dep;
-            }
+        if ($es_archiv) {
+            $counts{archivados}++;
         } else {
-            $counts{privados}++;
+            $counts{todos}++;
+            if ($es_muni) {
+                $counts{municipio}++;
+                $rama_stats{$num_emp} ||= { count => 0, titular => '', dep => '' };
+                $rama_stats{$num_emp}->{count}++;
+                if ($es_tit && !$rama_stats{$num_emp}->{titular}) {
+                    $rama_stats{$num_emp}->{titular} = $nombre;
+                }
+                if ($dep ne '' && !$rama_stats{$num_emp}->{dep}) {
+                    $rama_stats{$num_emp}->{dep} = $dep;
+                }
+            } else {
+                $counts{privados}++;
+            }
+            $counts{incompletas}++ if $ficha_inc;
         }
-        $counts{incompletas}++ if $ficha_inc;
 
         push @tenant_items, {
             id         => $id,
@@ -240,6 +249,7 @@ if ($regs) {
             es_muni    => $es_muni,
             es_tit     => $es_tit,
             ficha_inc  => $ficha_inc,
+            es_archiv  => $es_archiv,
         };
     }
 }
@@ -254,6 +264,13 @@ for my $it (@tenant_items) {
 # --- APLICAR FILTROS Y BÚSQUEDA ---
 my @filtered_items = ();
 foreach my $it (@tenant_items) {
+    # 0. Segregación Activos vs Archivados (NOM-004)
+    if ($filtro_origen eq 'archivados') {
+        next unless $it->{es_archiv};
+    } else {
+        next if $it->{es_archiv};
+    }
+
     # 1. Filtro origen / estado ficha
     if ($filtro_origen eq 'privado' && $it->{es_muni}) {
         next;
@@ -311,7 +328,7 @@ if ($agrupar_rama) {
     } @filtered_items;
 }
 
-my $recordsTotal    = $counts{todos};
+my $recordsTotal    = ($filtro_origen eq 'archivados') ? $counts{archivados} : $counts{todos};
 my $recordsFiltered = scalar(@filtered_items);
 
 # --- PAGINACIÓN ---
@@ -358,6 +375,13 @@ foreach my $it (@page_items) {
         $fnac_html = "<div class='pac-stack'><span class='pac-meta-line'><i class='bi bi-calendar3 me-1'></i>$fnac_esc</span><span class='pac-meta-line text-uppercase'><i class='bi bi-gender-ambiguous me-1'></i>$sexo_esc</span></div>";
     }
 
+    my $badge_archivado = $it->{es_archiv}
+        ? "<span class='badge rounded-pill bg-secondary-subtle text-secondary border ms-1' style='font-size:0.62rem;'>Archivado</span>"
+        : "";
+    my $btn_baja_o_reactivar = $it->{es_archiv}
+        ? "<button type='button' onclick=\"reactivarExpediente('$id')\" class='pac-act-btn pac-act-rama' title='Reactivar expediente al directorio activo'><i class='bi bi-arrow-counterclockwise'></i></button>"
+        : "<button type='button' onclick=\"confirmBorrar('$id')\" class='pac-act-btn pac-act-del' title='Eliminar o archivar'><i class='bi bi-trash'></i></button>";
+
     if (!$has_pacientes_estado) {
         # Esquema privado: 4 columnas compactas (PACIENTE, CONTACTO, F. NAC / SEXO, ACCIONES)
         my $sub_priv = $curp_esc ne ''
@@ -366,11 +390,11 @@ foreach my $it (@page_items) {
         my $acciones_priv = "<div class='pac-actions-wrap'>"
             . "<button type='button' class='pac-act-btn btn-expediente' data-id='$id' title='Resumen'><i class='bi bi-eye'></i></button>"
             . "<a href='crud_paciente.pl?id=$id&from=directorio' class='pac-act-btn pac-act-edit' title='Editar ficha'><i class='bi bi-pencil-square'></i></a>"
-            . "<button type='button' onclick=\"confirmBorrar('$id')\" class='pac-act-btn pac-act-del' title='Eliminar'><i class='bi bi-trash'></i></button>"
+            . $btn_baja_o_reactivar
             . "</div>";
 
         push @data, [
-            "<div class='pac-identity'><span class='pac-name'>$nom_esc</span>$sub_priv</div>",
+            "<div class='pac-identity'><span class='pac-name'>$nom_esc$badge_archivado</span>$sub_priv</div>",
             $contacto_html,
             $fnac_html,
             $acciones_priv
@@ -411,7 +435,7 @@ foreach my $it (@page_items) {
         }
 
         my $btn_rama = '';
-        if ($it->{es_muni}) {
+        if ($it->{es_muni} && !$it->{es_archiv}) {
             my $num_esc = esc_html($it->{num_emp});
             $btn_rama = "<button type='button' onclick=\"filtrarPorRama('$num_esc')\" class='pac-act-btn pac-act-rama' title='Ver rama familiar #$num_esc'><i class='bi bi-diagram-3'></i></button>";
         }
@@ -420,11 +444,11 @@ foreach my $it (@page_items) {
             . "<button type='button' class='pac-act-btn btn-expediente' data-id='$id' title='Resumen'><i class='bi bi-eye'></i></button>"
             . $btn_rama
             . "<a href='crud_paciente.pl?id=$id&from=directorio' class='pac-act-btn pac-act-edit' title='Editar ficha'><i class='bi bi-pencil-square'></i></a>"
-            . "<button type='button' onclick=\"confirmBorrar('$id')\" class='pac-act-btn pac-act-del' title='Eliminar'><i class='bi bi-trash'></i></button>"
+            . $btn_baja_o_reactivar
             . "</div>";
 
         push @data, [
-            "<div class='pac-identity'><span class='pac-name'>$nom_esc</span>$sub_nombre_html</div>",
+            "<div class='pac-identity'><span class='pac-name'>$nom_esc$badge_archivado</span>$sub_nombre_html</div>",
             $origen_html,
             $contacto_html,
             $fnac_html,

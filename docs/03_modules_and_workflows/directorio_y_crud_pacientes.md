@@ -108,4 +108,30 @@ El listado principal se adapta dinámicamente a la capacidad SaaS `PACIENTES_EST
   4. **Búsqueda Server-Side Ampliada**: `api/pacientes_dt_api.pl` cruza `pacientes_antecedentes.dat` y permite buscar por nombre (insensible a acentos), CURP, teléfono, correo, **número de empleado**, **dependencia** y **relación**, devolviendo `recordsTotal`, `recordsFiltered` y `counts` exactos.
   5. **Agrupación Visual por Rama Familiar (`RowGroup`)**: Al activar `Agrupar por Rama` o pulsar el botón `Ver rama` en una fila, el backend ordena por número de empleado (Titular primero) y renderiza una cabecera por familia con acceso rápido para aislar esa rama. Las exportaciones incluyen automáticamente la columna `Origen / Adscripción`.
 
+---
+
+## 7. Política de Baja en 2 Niveles, IDs Irreversibles y Archivado NOM-004 (`api/eliminar_paciente_api.pl`)
+
+Aplica de manera uniforme a **todas las organizaciones** (privadas y con `PACIENTES_ESTADO = 1`), gobernada por RBAC y aislamiento multi-tenant estricto. Se bloquea cualquier borrado directo por URL (`?delete_id=`).
+
+### 7.1 Inmutabilidad del Identificador (`ID_PACIENTE`)
+- `dat/contador_pacientes.dat` es monotónico e irreversible. Cuando un expediente se elimina físicamente, **su ID queda quemado y jamás se reutiliza** ni en la misma organización ni en otra, garantizando integridad forense en `dat/audit_logs.dat` y ausencia de colisiones entre carpetas multi-tenant (`dat/estudiosRX/<id>/`, `dat/odontogramas/paciente_<id>.json`).
+
+### 7.2 Auditoría Previa de Actividad (`accion=inspeccionar`)
+Antes de permitir una baja, el servidor inspecciona **15 fuentes reales**:
+- **Clínico**: `citas.dat`, `consultas_clinicas.dat`, `consulta_draft.dat`, `recetas.dat`, `consentimientos.dat`, `tratamientos.dat`, `odontogramas.dat`, `dat/odontogramas/paciente_<id>.json`, `quirofano.dat`, `estudios.dat` y `dat/estudiosRX/<id>/`.
+- **Financiero**: `estado_cuenta.dat`, `cotizaciones.dat`, `folios_recibos_privados.dat` y `folios_recibos_publicos.dat`.
+
+### 7.3 Resolución en 2 Niveles
+1. **Nivel 1 — Eliminación Física Atómica en Cascada (`accion=eliminar_fisico`)**:
+   - Permitida **exclusivamente** si el expediente tiene `0` registros clínicos y `0` movimientos financieros.
+   - Purga atómicamente `pacientes.dat`, `pacientes_antecedentes.dat`, `pacientes_domicilio.dat`, su cuenta exclusiva de Portal Paciente en `usuarios.dat` (si existía) y carpetas residuales.
+   - Garantiza que `contador_pacientes.dat >= id` (ID quemado) y registra `EliminarFisico` en `audit_logs.dat`.
+   - Si pertenecía a una rama municipal, el miembro vuelve a estar disponible como pendiente y los % de avance se recalculan al instante.
+2. **Nivel 2 — Bloqueo Hard-Delete y Archivado NOM-004 (`accion=archivar` / `accion=reactivar`)**:
+   - Si el expediente cuenta con **≥1 registro clínico o financiero**, el backend rechaza el borrado físico (`blocked_nom004: 1`) y presenta el desglose exacto de actividad.
+   - Al archivar, marca la columna `14` (`ESTATUS = INACTIVO`) en `pacientes.dat`, registra metadatos de archivo en `pacientes_antecedentes.dat` y desactiva el acceso en `usuarios.dat` sin destruir historial ni cuadre contable.
+   - Los pacientes archivados se excluyen automáticamente del directorio activo y de `api/autocomplete_pacientes.pl`, permaneciendo consultables y **reactivables en 1 clic** desde la pestaña `Archivados` en todas las organizaciones.
+
+
 

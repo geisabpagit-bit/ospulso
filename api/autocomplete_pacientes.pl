@@ -40,8 +40,9 @@ if ($regs) {
         next unless @$f >= 3;
         my ($id, $med_id, $nombre) = ($f->[0], $f->[1], $f->[2]);
         
-        # Saltamos la cabecera
+        # Saltamos la cabecera y expedientes archivados (Soft-Delete NOM-004)
         next if $id =~ /ID_PACIENTE/i;
+        next if defined $f->[14] && uc($f->[14]) eq 'INACTIVO';
 
         # Validar permisos de acceso antes de sugerir el paciente
         my $tenant_pac = $f->[13] // '';

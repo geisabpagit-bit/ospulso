@@ -49,47 +49,9 @@ if ($role =~ /Administrador Global/i) {
 my $id_medico = $sd->{id_medico} || '';
 my $archivo_pacientes = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'pacientes.dat');
 
-# Manejo de Borrado
-if (my $did = $q->param('delete_id')) {
-    my $regs = leer_tabla($archivo_pacientes, '\|');
-    my $acceso_permitido = 0;
-    foreach my $r (@$regs) {
-        if ($r->[0] eq $did) {
-            my $tenant_pac = $r->[13] // '';
-            my ($org_pac, $suc_pac) = split(/:/, $tenant_pac);
-            my $mi_org = $sd->{id_empresa} || 'X';
-            my $mi_sucursal = $sd->{id_sucursal} // 0;
-            
-            if ($role eq 'Administrador Global') {
-                $acceso_permitido = 1;
-            } elsif ($role =~ /Administrador Organizacion|Soporte/i) {
-                if ($org_pac && $org_pac eq $mi_org) {
-                    $acceso_permitido = 1;
-                } elsif (!$org_pac) {
-                    $acceso_permitido = 1;
-                }
-            } elsif ($role =~ /Medico|Asistente|Recepcion/i) {
-                if ($org_pac && $org_pac eq $mi_org) {
-                    if ($suc_pac eq $mi_sucursal || !$suc_pac || !$mi_sucursal) {
-                        $acceso_permitido = 1;
-                    }
-                } elsif (!$org_pac) {
-                    $acceso_permitido = 1;
-                }
-            }
-            last;
-        }
-    }
-    
-    if ($acceso_permitido) {
-        log_audit('Pacientes', 'Eliminar', "Se elimino al paciente con ID: $did", $did, $usuario);
-        eliminar_registro($archivo_pacientes, $did, '\|', "ID_PACIENTE|ID_MEDICO|NOMBRE|RFC|CURP|CORREO|FECHA_NAC|SEXO|OCUPACION|ESTADO_CIVIL|NACIONALIDAD|TIPO_SANGRE|TELEFONO|TENANT");
-        my $archivo_ant = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'pacientes_antecedentes.dat');
-        my $archivo_dom = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'pacientes_domicilio.dat');
-        eliminar_registro($archivo_ant, $did, '\|', "ID_PACIENTE|TUTOR|ANTECEDENTES_JSON|FECHA_ACTUALIZACION") if -e $archivo_ant;
-        eliminar_registro($archivo_dom, $did, '\|', "ID_PACIENTE|CP|ENTIDAD|MUNICIPIO|COLONIA|CALLE|NUM_EXT|NUM_INT|FECHA_ACTUALIZACION") if -e $archivo_dom;
-    }
-    print $q->redirect('pacientes.pl'); 
+# Bloqueo de borrado directo por GET (toda baja/archivo pasa por api/eliminar_paciente_api.pl con auditoría NOM-004)
+if ($q->param('delete_id')) {
+    print $q->redirect('pacientes.pl');
     exit;
 }
 
@@ -305,8 +267,9 @@ if ($has_pacientes_estado) {
                 <div class="pacientes-pill-group" role="group" id="pacientesOrigenPills">
                     <button type="button" class="btn btn-pac-filter-pill active" data-origen="todos" onclick="seleccionarFiltroOrigen('todos', this)">Todos <span class="pill-count" id="pillCntTodos">0</span></button>
                     <button type="button" class="btn btn-pac-filter-pill" data-origen="privado" onclick="seleccionarFiltroOrigen('privado', this)">Privados <span class="pill-count" id="pillCntPrivados">0</span></button>
-                    <button type="button" class="btn btn-pac-filter-pill" data-origen="municipio" onclick="seleccionarFiltroOrigen('municipio', this)">Municipio / Estado <span class="pill-count" id="pillCntMunicipio">0</span></button>
-                    <button type="button" class="btn btn-pac-filter-pill" data-origen="incompleta" onclick="seleccionarFiltroOrigen('incompleta', this)">Ficha incompleta <span class="pill-count" id="pillCntIncompletas">0</span></button>
+                    <button type="button" class="btn btn-pac-filter-pill" data-origen="municipio" onclick="seleccionarFiltroOrigen('municipio', this)">Municipio <span class="pill-count" id="pillCntMunicipio">0</span></button>
+                    <button type="button" class="btn btn-pac-filter-pill" data-origen="incompleta" onclick="seleccionarFiltroOrigen('incompleta', this)">Sin completar <span class="pill-count" id="pillCntIncompletas">0</span></button>
+                    <button type="button" class="btn btn-pac-filter-pill" data-origen="archivados" onclick="seleccionarFiltroOrigen('archivados', this)">Archivados <span class="pill-count" id="pillCntArchivados">0</span></button>
                 </div>
                 <div class="d-flex flex-column flex-sm-row align-items-stretch align-items-sm-center gap-2">
                     <div class="pacientes-dep-select-wrap">
@@ -354,6 +317,17 @@ my $search_placeholder = $has_pacientes_estado
     ? "Nombre, CURP, tel., No. empleado o dependencia..."
     : "Buscar por nombre, CURP o teléfono...";
 my $badge_tabla_label = $has_pacientes_estado ? "Privados + Padrón Municipal" : "Padrón Clínico";
+my $priv_status_pills_html = '';
+if (!$has_pacientes_estado) {
+    $priv_status_pills_html = qq{
+                <div class="pacientes-pill-group" role="group" id="pacientesOrigenPills">
+                    <button type="button" class="btn btn-pac-filter-pill active" data-origen="todos" onclick="seleccionarFiltroOrigen('todos', this)">Activos <span class="pill-count" id="pillCntTodos">0</span></button>
+                    <button type="button" class="btn btn-pac-filter-pill" data-origen="archivados" onclick="seleccionarFiltroOrigen('archivados', this)">Archivados <span class="pill-count" id="pillCntArchivados">0</span></button>
+                </div>
+    };
+} else {
+    $priv_status_pills_html = qq{<span class="badge rounded-pill px-3 py-1 small fw-semibold" style="background: rgba(25, 183, 165, 0.12); color: #0f766e;">$badge_tabla_label</span>};
+}
 
 print <<HTML;
 <div id="pacientesConfig" class="d-none" data-user-role="$role" data-has-pacientes-estado="$has_pacientes_estado" data-org-clues="$org_clues"></div>
@@ -391,7 +365,7 @@ print <<HTML;
                         <span class="text-muted small" style="font-size: 0.74rem;">Consulta, resumen cl&iacute;nico y gesti&oacute;n de pacientes</span>
                     </div>
                 </div>
-                <span class="badge rounded-pill px-3 py-1 small fw-semibold" style="background: rgba(25, 183, 165, 0.12); color: #0f766e;">$badge_tabla_label</span>
+                $priv_status_pills_html
             </div>
 
             <div class="d-flex flex-column flex-md-row justify-content-between align-items-stretch align-items-md-center gap-2 mb-3">
@@ -515,6 +489,7 @@ print <<'HTML';
         setTxt('pillCntPrivados', counts.privados);
         setTxt('pillCntMunicipio', counts.municipio);
         setTxt('pillCntIncompletas', counts.incompletas);
+        setTxt('pillCntArchivados', counts.archivados);
     }
 
     function seleccionarFiltroOrigen(origen, btnEl) {
@@ -819,22 +794,153 @@ print <<'HTML';
     });
 
     function confirmBorrar(id) {
+        if (!id) return;
         Swal.fire({
-            title: '¿Eliminar paciente?',
-            text: "Esta acción no se puede deshacer y borrará permanentemente sus datos.",
-            icon: 'warning',
-            showCancelButton: true,
-            confirmButtonColor: '#e74c3c',
-            cancelButtonColor: '#486581',
-            confirmButtonText: 'Sí, eliminar',
-            cancelButtonText: 'Cancelar',
-            background: '#ffffff',
-            customClass: {
-                popup: 'rounded-4 shadow-lg'
+            title: 'Verificando expediente...',
+            text: 'Auditando historial clínico y financiero (NOM-004)...',
+            allowOutsideClick: false,
+            didOpen: () => { Swal.showLoading(); }
+        });
+
+        $.ajax({
+            url: '../api/eliminar_paciente_api.pl',
+            type: 'POST',
+            data: { accion: 'inspeccionar', id: id },
+            dataType: 'json',
+            success: function(res) {
+                if (!res || !res.ok) {
+                    Swal.fire('Error', (res && res.msg) || 'No se pudo inspeccionar el expediente.', 'error');
+                    return;
+                }
+
+                const nomEsc = escapeHtmlSafe(res.nombre || 'Paciente');
+
+                if (res.puede_eliminar_fisico) {
+                    // NIVEL 1: Sin historial clínico ni financiero -> Eliminación física atómica en cascada
+                    Swal.fire({
+                        title: '¿Eliminar expediente permanentemente?',
+                        html: `<div class="text-start small">
+                            <p class="mb-2">El expediente de <b>${nomEsc}</b> no cuenta con consultas, recetas, citas, estudios ni recibos registrados.</p>
+                            <div class="alert alert-light border py-2 px-3 mb-0" style="font-size:0.78rem;">
+                                <i class="bi bi-shield-check text-success me-1"></i>
+                                Se ejecutará <b>limpieza atómica en cascada</b> (ficha, antecedentes, domicilio y acceso portal). Su ID interno quedará bloqueado y nunca se reutilizará.
+                            </div>
+                        </div>`,
+                        icon: 'warning',
+                        showCancelButton: true,
+                        confirmButtonColor: '#dc2626',
+                        cancelButtonColor: '#64748b',
+                        confirmButtonText: '<i class="bi bi-trash me-1"></i> Sí, eliminar permanentemente',
+                        cancelButtonText: 'Cancelar',
+                        customClass: { popup: 'rounded-4 shadow-lg' }
+                    }).then((result) => {
+                        if (result.isConfirmed) {
+                            $.post('../api/eliminar_paciente_api.pl', { accion: 'eliminar_fisico', id: id }, function(delRes) {
+                                if (delRes && delRes.ok) {
+                                    if (window.tablaPacientesDT) window.tablaPacientesDT.ajax.reload(null, false);
+                                    if (window.HAS_PACIENTES_ESTADO) cargarResumenAvanceMunicipio();
+                                    Swal.fire({
+                                        toast: true,
+                                        position: 'top-end',
+                                        icon: 'success',
+                                        title: 'Expediente eliminado',
+                                        text: delRes.msg,
+                                        showConfirmButton: false,
+                                        timer: 3500
+                                    });
+                                } else {
+                                    Swal.fire('No se pudo eliminar', (delRes && delRes.msg) || 'Operación rechazada.', 'warning');
+                                }
+                            }, 'json');
+                        }
+                    });
+                } else {
+                    // NIVEL 2: Con actividad clínica o financiera -> Bloqueo Hard-Delete y Archivado NOM-004
+                    let listaHtml = '<ul class="mb-0 ps-3">';
+                    (res.detalle_actividad || []).forEach(function(item) {
+                        listaHtml += `<li><b>${escapeHtmlSafe(item.modulo)}:</b> ${Number(item.cantidad || 0)}</li>`;
+                    });
+                    listaHtml += '</ul>';
+
+                    Swal.fire({
+                        title: 'Expediente Protegido (NOM-004)',
+                        html: `<div class="text-start small">
+                            <p class="mb-2"><b>${nomEsc}</b> tiene historial clínico o financiero activo y <b>no puede eliminarse físicamente</b>:</p>
+                            <div class="alert alert-warning border-warning-subtle py-2 px-3 mb-2" style="font-size:0.78rem;">
+                                ${listaHtml}
+                            </div>
+                            <p class="text-muted mb-1" style="font-size:0.78rem;">Puedes <b>Archivarlo</b> para ocultarlo del directorio activo preservando su historial clínico y cuadre contable:</p>
+                            <input type="text" id="iptMotivoArchivoPac" class="form-control form-control-sm mt-1" placeholder="Motivo del archivo (opcional)">
+                        </div>`,
+                        icon: 'info',
+                        showCancelButton: true,
+                        confirmButtonColor: '#0A2A66',
+                        cancelButtonColor: '#64748b',
+                        confirmButtonText: '<i class="bi bi-archive-fill me-1"></i> Archivar Expediente',
+                        cancelButtonText: 'Cancelar',
+                        customClass: { popup: 'rounded-4 shadow-lg' },
+                        preConfirm: () => {
+                            const inp = document.getElementById('iptMotivoArchivoPac');
+                            return inp ? inp.value.trim() : '';
+                        }
+                    }).then((result) => {
+                        if (result.isConfirmed) {
+                            $.post('../api/eliminar_paciente_api.pl', { accion: 'archivar', id: id, motivo: result.value || '' }, function(archRes) {
+                                if (archRes && archRes.ok) {
+                                    if (window.tablaPacientesDT) window.tablaPacientesDT.ajax.reload(null, false);
+                                    Swal.fire({
+                                        toast: true,
+                                        position: 'top-end',
+                                        icon: 'success',
+                                        title: 'Expediente archivado',
+                                        text: archRes.msg,
+                                        showConfirmButton: false,
+                                        timer: 3500
+                                    });
+                                } else {
+                                    Swal.fire('Error', (archRes && archRes.msg) || 'No se pudo archivar.', 'error');
+                                }
+                            }, 'json');
+                        }
+                    });
+                }
+            },
+            error: function() {
+                Swal.fire('Error de conexión', 'No fue posible verificar la actividad del expediente.', 'error');
             }
+        });
+    }
+
+    function reactivarExpediente(id) {
+        if (!id) return;
+        Swal.fire({
+            title: '¿Reactivar expediente?',
+            text: 'El paciente volverá a aparecer en el directorio activo y en el buscador de citas/recibos.',
+            icon: 'question',
+            showCancelButton: true,
+            confirmButtonColor: '#19B7A5',
+            cancelButtonColor: '#64748b',
+            confirmButtonText: '<i class="bi bi-arrow-counterclockwise me-1"></i> Sí, reactivar',
+            cancelButtonText: 'Cancelar',
+            customClass: { popup: 'rounded-4 shadow-lg' }
         }).then((result) => {
             if (result.isConfirmed) {
-                window.location.href = 'pacientes.pl?delete_id=' + id;
+                $.post('../api/eliminar_paciente_api.pl', { accion: 'reactivar', id: id }, function(res) {
+                    if (res && res.ok) {
+                        if (window.tablaPacientesDT) window.tablaPacientesDT.ajax.reload(null, false);
+                        Swal.fire({
+                            toast: true,
+                            position: 'top-end',
+                            icon: 'success',
+                            title: 'Expediente reactivado',
+                            text: res.msg,
+                            showConfirmButton: false,
+                            timer: 3000
+                        });
+                    } else {
+                        Swal.fire('Error', (res && res.msg) || 'No se pudo reactivar el expediente.', 'error');
+                    }
+                }, 'json');
             }
         });
     }

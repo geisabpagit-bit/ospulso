@@ -308,6 +308,7 @@ if ($input->{accion} eq 'crear') {
                 $final_owner = "$final_owner,$id_medico_upd" if $final_owner !~ /\b\Q$id_medico_upd\E\b/;
             }
             
+            my $estatus_prev = (defined $r->[14] && $r->[14] ne '') ? $r->[14] : 'ACTIVO';
             push @nuevos_registros, join("|",
                 $id_target,
                 $final_owner, # id_medico (múltiples dueños separados por coma)
@@ -322,7 +323,8 @@ if ($input->{accion} eq 'crear') {
                 $input->{nacionalidad} // '',
                 $input->{tipo_sangre} // '',
                 $input->{telefono} // '',
-                $r->[13] // (($session_data->{id_empresa} // '0') . ":" . ($session_data->{id_sucursal} // '0'))
+                $r->[13] // (($session_data->{id_empresa} // '0') . ":" . ($session_data->{id_sucursal} // '0')),
+                $estatus_prev
             );
         } else {
             push @nuevos_registros, join("|", @$r);
@@ -334,7 +336,7 @@ if ($input->{accion} eq 'crear') {
             $input->{antecedentes}->{dependencia} = $input->{dependencia} // '';
             $input->{antecedentes}->{num_empleado_estado} = $input->{num_empleado_estado} // '';
         }
-        actualizar_archivo('../dat/pacientes.dat', "ID_PACIENTE|ID_MEDICO|NOMBRE|RFC|CURP|CORREO|FECHA_NAC|SEXO|OCUPACION|ESTADO_CIVIL|NACIONALIDAD|TIPO_SANGRE|TELEFONO|TENANT", \@nuevos_registros);
+        actualizar_archivo('../dat/pacientes.dat', "ID_PACIENTE|ID_MEDICO|NOMBRE|RFC|CURP|CORREO|FECHA_NAC|SEXO|OCUPACION|ESTADO_CIVIL|NACIONALIDAD|TIPO_SANGRE|TELEFONO|TENANT|ESTATUS", \@nuevos_registros);
         guardar_antecedentes_paciente($id_target, $input->{tutor}, $input->{antecedentes});
         my $dom_data = $input->{domicilio} || ($input->{antecedentes} ? $input->{antecedentes}->{domicilio} : undef) || {};
         guardar_domicilio_paciente($id_target, $dom_data);
