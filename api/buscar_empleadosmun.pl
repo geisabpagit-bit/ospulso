@@ -88,8 +88,9 @@ if ($emp_file && -e $emp_file && open my $fh, '<:encoding(UTF-8)', $emp_file) {
         my $correo       = $f[6] // '';
         my $estatus      = $f[7] // '';
         
-        # Omitir cabecera si existe
-        next if $num_empleado =~ /^\$/;
+        # Omitir cabecera si existe y excluir estatus BAJA
+        next if $num_empleado =~ /^\$/ || $num_empleado =~ /^0+$/;
+        next if $estatus =~ /baja/i;
         
         if ($num_empleado =~ /^\Q$q_str\E/i || $num_empleado eq $q_str || $nombre =~ /\Q$q_str_decoded\E/i) {
             my $nombre_dep = $dep_map{$id_dep} || ($id_dep ? "Dependencia #$id_dep" : "");

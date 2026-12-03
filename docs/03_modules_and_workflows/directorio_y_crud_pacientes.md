@@ -65,8 +65,32 @@ Al seleccionar un empleado en el modal:
 
 ---
 
-## 5. Hoja de Ruta: Fase Posterior (Importación Masiva de Rama Familiar)
-En una fase posterior se habilitará la **importación masiva de toda la rama familiar**:
-1. Al buscar por número de empleado, el modal agrupará visualmente al Titular y a todos sus Beneficiarios registrados en `empleadosmun_<CLUES>.dat`.
-2. Se incorporará un botón de acción masiva: **"Importar Toda la Rama Familiar (N Miembros)"**.
-3. El backend procesará en lote la creación de los N expedientes clínicos vinculando automáticamente al titular como responsable/tutor de los beneficiarios dependientes y asociando la misma dependencia de adscripción.
+## 5. Importación Masiva de Rama Familiar en 1 Clic (`api/importar_rama_familiar_api.pl`)
+
+### 5.1 Gobernanza y Seguridad (RBAC + SaaS Capability)
+- Disponible exclusivamente para organizaciones con `PACIENTES_ESTADO = 1` y CLUES configurada.
+- Bloqueo backend estricto para `Administrador Global` y `Paciente`; habilitado para `Administrador Organizacion`, `Recepcionista`, `Medico`, `Asistente` y `Soporte`.
+- Excluye dinámicamente cualquier registro con estatus `BAJA` o número de empleado inválido (`0000`).
+
+### 5.2 Bloqueo Inteligente por Miembro (Anti Re-Importación — Opción B)
+- Cada paciente importado registra su huella en `dat/pacientes_antecedentes.dat` (`num_empleado_estado`, `dependencia`, `relacion_municipio`, `emp_source_key`, `id_titular_paciente`, `origen_importacion`).
+- El sistema cruza en tiempo real los pacientes **vigentes** de `dat/pacientes.dat` del tenant activo (ignorando registros huérfanos) contra el padrón fuente `empleadosmun_<CLUES>.dat`.
+- **Bloqueo total de rama importada**: Cuando todos los integrantes de una rama ya existen en el directorio clínico, la rama desaparece del buscador y el backend rechaza cualquier intento de re-importación (`already_imported: 1`).
+- **Detección de nuevos beneficiarios**: Si posteriormente se agrega un nuevo beneficiario a una rama previamente importada en `empleadosmun_<CLUES>.dat`, la rama vuelve a aparecer en el buscador marcando con badge `Ya importado` a los existentes e importando **únicamente** a los integrantes pendientes.
+- **Deduplicación inteligente**: Si algún integrante de la rama ya existía previamente en el directorio clínico por nombre normalizado, se omite sin duplicarlo e importa al resto de la familia reportando el conteo exacto de creados y omitidos.
+- **Limpieza en cascada al eliminar**: Al borrar un paciente en `views/pacientes.pl`, también se purgan sus filas asociadas en `pacientes_antecedentes.dat` y `pacientes_domicilio.dat`, evitando bloqueos fantasma y manteniendo exactos los indicadores de avance.
+
+### 5.3 Reglas de Datos de la Importación en Lote
+- **Médico Tratante**: Todos los expedientes importados por rama se registran con `ID_MEDICO = 0` (*Abierto*).
+- **Herencia de Teléfono**: Si un beneficiario tiene teléfono vacío o en ceros (`0000000000`), hereda automáticamente el teléfono válido del titular de su rama; si tampoco existe, se guarda vacío para captura posterior.
+- **Dependencia y Ocupación**: Se resuelve el nombre formal desde `dependencia_<CLUES>.dat` y se guarda en `dependencia` y `ocupacion`.
+- **Tutor**: Para beneficiarios se precarga el nombre del titular en la columna `TUTOR` de `pacientes_antecedentes.dat`.
+
+### 5.4 Tablero Numérico de Avance (2 Porcentajes Dinámicos al 100%)
+Dado que el padrón fuente evoluciona constantemente, ambos porcentajes se recalculan en vivo en cada consulta e importación y se muestran sincronizados en la **mini-tarjeta KPI** de `views/pacientes.pl` y en la **cabecera del modal** de importación:
+1. **Avance Empleados / Ramas (100%)**: `(Ramas 100% importadas / Total de ramas activas en fuente) × 100`.
+2. **Avance Total Registros (100%)**: `(Registros individuales importados / Total de registros activos en fuente) × 100`.
+
+### 5.5 Depuración Administrativa del Padrón Fuente
+- Todas las anomalías detectadas en `empleadosmun_QTSMP000116.dat` (registros en `BAJA`, líneas truncadas/desplazadas, números `0000`, ramas sin titular o con múltiples titulares, nombres duplicados o con caracteres no alfabéticos) fueron movidas a [inconsistencias.md](file:///c:/xampp/htdocs/ospulso/docs/02_data_and_rules/inconsistencias.md) para revisión administrativa y re-alta controlada.
+

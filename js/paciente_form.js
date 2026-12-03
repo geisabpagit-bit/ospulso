@@ -34,20 +34,69 @@ window.toggleAlimentacionOtro = function(selectEl) {
     }
 };
 
-// --- CONTROL DE IMPORTACIÓN DE EMPLEADO DE MUNICIPIO ---
+// --- CONTROL DE IMPORTACIÓN DE RAMA FAMILIAR (MUNICIPIO / ESTADO) ---
 let debounceTimerBusquedaEmp = null;
+
+function getCrudMunicipioConfig() {
+    const cfgEl = document.getElementById('crudPacienteConfig');
+    const ds = cfgEl ? cfgEl.dataset : {};
+    return {
+        hasEstado: (ds.hasPacientesEstado === '1' || window.HAS_PACIENTES_ESTADO === 1),
+        clues: ds.orgClues || window.ORG_CLUES || ''
+    };
+}
+
+function actualizarAvanceModalCrud(av) {
+    if (!av) return;
+    const pctEmp = Number(av.pct_empleados || 0).toFixed(2);
+    const pctReg = Number(av.pct_registros || 0).toFixed(2);
+    const empImp = Number(av.empleados_importados || 0).toLocaleString('es-MX');
+    const empTot = Number(av.empleados_totales || 0).toLocaleString('es-MX');
+    const empPen = Number(av.empleados_pendientes || 0).toLocaleString('es-MX');
+    const regImp = Number(av.registros_importados || 0).toLocaleString('es-MX');
+    const regTot = Number(av.registros_totales || 0).toLocaleString('es-MX');
+    const regPen = Number(av.registros_pendientes || 0).toLocaleString('es-MX');
+
+    const setTxt = (id, txt) => { const e = document.getElementById(id); if (e) e.textContent = txt; };
+    const setWid = (id, w)   => { const e = document.getElementById(id); if (e) e.style.width = Math.min(100, Math.max(0, Number(w || 0))) + '%'; };
+
+    setTxt('crudModPctEmpleados', pctEmp + '%');
+    setWid('crudModBarEmpleados', pctEmp);
+    setTxt('crudModCntEmpleados', empImp + ' / ' + empTot + ' empleados (ramas completas)');
+    setTxt('crudModPendEmpleados', empPen + ' por importar');
+
+    setTxt('crudModPctRegistros', pctReg + '%');
+    setWid('crudModBarRegistros', pctReg);
+    setTxt('crudModCntRegistros', regImp + ' / ' + regTot + ' registros totales');
+    setTxt('crudModPendRegistros', regPen + ' por importar');
+}
+
+window.cargarAvanceModalCrud = function() {
+    const cfg = getCrudMunicipioConfig();
+    if (!cfg.hasEstado) return;
+    $.ajax({
+        url: '../api/importar_rama_familiar_api.pl',
+        type: 'POST',
+        data: { accion: 'resumen_avance', clues: cfg.clues },
+        dataType: 'json',
+        success: function(res) {
+            if (res && res.ok && res.avance) actualizarAvanceModalCrud(res.avance);
+        }
+    });
+};
 
 window.debounceBuscarEmpleadoModal = function(val) {
     clearTimeout(debounceTimerBusquedaEmp);
     if (!val || val.trim().length < 2) return;
     debounceTimerBusquedaEmp = setTimeout(() => {
-        window.ejecutarBusquedaEmpleadoModal();
+        window.ejecutarBusquedaEmpleadoModal(false);
     }, 350);
 };
 
 window.abrirModalImportarEmpleado = function() {
     const el = document.getElementById('modalImportarEmpleado');
     if (!el) return;
+    window.cargarAvanceModalCrud();
     if (window.bootstrap && bootstrap.Modal) {
         const modal = bootstrap.Modal.getOrCreateInstance(el);
         modal.show();
@@ -60,76 +109,179 @@ window.abrirModalImportarEmpleado = function() {
             inp.focus();
             inp.select();
         }
-    }, 400);
+    }, 350);
 };
 
-window.ejecutarBusquedaEmpleadoModal = function() {
+window.ejecutarBusquedaEmpleadoModal = function(mostrarPendientes) {
     const inp = document.getElementById('iptBuscarEmpleadoModal');
     const cont = document.getElementById('resultadosEmpleadoModalCont');
-    if (!inp || !cont) return;
-    const qStr = inp.value.trim();
-    if (qStr.length < 2) {
-        cont.innerHTML = `<div class="alert alert-warning py-2 px-3 small m-2"><i class="bi bi-exclamation-circle me-1"></i>Ingresa al menos 2 caracteres o dígitos para buscar.</div>`;
+    if (!cont) return;
+    const qStr = inp ? inp.value.trim() : '';
+    if (!mostrarPendientes && qStr.length < 2) {
+        cont.innerHTML = `<div class="alert alert-warning py-2 px-3 small m-2"><i class="bi bi-exclamation-circle me-1"></i>Ingresa al menos 2 caracteres o dígitos para buscar, o pulsa <b>Ver Pendientes</b>.</div>`;
         return;
     }
 
     cont.innerHTML = `
         <div class="text-center py-5 text-muted">
             <div class="spinner-border text-primary spinner-border-sm me-2" role="status"></div>
-            <span class="small fw-semibold">Consultando padrón oficial...</span>
+            <span class="small fw-semibold">Buscando ramas familiares pendientes...</span>
         </div>`;
 
-    const clues = window.ORG_CLUES || '';
+    const cfg = getCrudMunicipioConfig();
     $.ajax({
-        url: '../api/buscar_empleadosmun.pl',
+        url: '../api/importar_rama_familiar_api.pl',
         type: 'POST',
-        data: { q: qStr, clues: clues },
+        data: {
+            accion: 'buscar_ramas',
+            q: mostrarPendientes ? '' : qStr,
+            mostrar_pendientes: mostrarPendientes ? '1' : '0',
+            clues: cfg.clues
+        },
         dataType: 'json',
-        success: function(data) {
-            if (!data || data.length === 0) {
+        success: function(res) {
+            if (!res || !res.ok) {
+                cont.innerHTML = `<div class="alert alert-danger py-2 px-3 small m-2">${escapeHtml((res && res.msg) || 'No se pudo consultar el padrón.')}</div>`;
+                return;
+            }
+            if (res.avance) actualizarAvanceModalCrud(res.avance);
+            const ramas = res.ramas || [];
+            if (ramas.length === 0) {
                 cont.innerHTML = `
                     <div class="text-center py-4 text-muted">
-                        <i class="bi bi-person-x fs-1 text-secondary opacity-50 d-block mb-2"></i>
-                        <span class="fw-bold small text-dark">No se encontraron registros en el padrón</span>
-                        <p class="text-muted small m-0" style="font-size:0.75rem;">Verifica el número de empleado o la ortografía del nombre.</p>
+                        <i class="bi bi-check2-circle fs-1 text-success opacity-75 d-block mb-2"></i>
+                        <span class="fw-bold small text-dark">Sin ramas pendientes para este criterio</span>
+                        <p class="text-muted small m-0" style="font-size:0.75rem;">La rama ya fue importada por completo o no existe activa en el padrón vigente.</p>
                     </div>`;
                 return;
             }
 
-            let html = '<div class="list-group list-group-flush gap-2">';
-            data.forEach((emp, idx) => {
-                let isBeneficiario = emp.relacion && emp.relacion.toLowerCase() !== 'empleado';
-                let badgeClass = isBeneficiario ? 'bg-info text-dark' : 'bg-primary text-white';
-                let depHtml = emp.dependencia ? `<div class="small text-muted text-truncate" style="font-size:0.73rem;"><i class="bi bi-building me-1"></i>${escapeHtml(emp.dependencia)}</div>` : '';
-                let telHtml = emp.telefono ? `<span class="me-2"><i class="bi bi-telephone me-1"></i>${escapeHtml(emp.telefono)}</span>` : '';
-                let corHtml = emp.correo ? `<span><i class="bi bi-envelope me-1"></i>${escapeHtml(emp.correo)}</span>` : '';
+            let html = '<div class="d-flex flex-column gap-2.5">';
+            ramas.forEach((rama) => {
+                const numEmp = escapeHtml(rama.num_empleado);
+                const depHtml = rama.dependencia
+                    ? `<span class="badge bg-light text-secondary border rounded-pill px-2 py-0.5 text-truncate" style="max-width:260px; font-size:0.68rem;"><i class="bi bi-building me-1"></i>${escapeHtml(rama.dependencia)}</span>`
+                    : '';
+                const badgeAct = rama.es_actualizacion
+                    ? `<span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle rounded-pill px-2 py-0.5" style="font-size:0.67rem;"><i class="bi bi-stars me-1"></i>+${rama.pendientes_count} pendiente(s)</span>`
+                    : `<span class="badge rounded-pill px-2 py-0.5" style="background: rgba(25, 183, 165, 0.14); color: #0f766e; font-size:0.67rem;">${rama.total_miembros} integrante(s)</span>`;
 
-                let empJson = JSON.stringify(emp).replace(/'/g, "&apos;");
+                let miembrosHtml = '';
+                (rama.miembros || []).forEach((m) => {
+                    const isTit = !!m.es_titular;
+                    const yaImp = !!m.ya_importado;
+                    const relBadge = isTit
+                        ? `<span class="badge rounded-pill px-2 py-0.5 text-white" style="background: var(--md-blue-deep, #0A2A66); font-size:0.62rem;">Titular</span>`
+                        : `<span class="badge bg-info-subtle text-info-emphasis rounded-pill px-2 py-0.5" style="font-size:0.62rem;">${escapeHtml(m.relacion || 'Beneficiario')}</span>`;
+
+                    const empObj = {
+                        num_empleado: rama.num_empleado,
+                        nombre: m.nombre,
+                        relacion: m.relacion,
+                        dependencia: m.dependencia || rama.dependencia || '',
+                        telefono: m.telefono || '',
+                        correo: m.correo || ''
+                    };
+                    const empJson = JSON.stringify(empObj).replace(/'/g, "&apos;");
+                    const accionMiembro = yaImp
+                        ? `<span class="badge bg-secondary-subtle text-secondary rounded-pill px-2 py-0.5" style="font-size:0.62rem;"><i class="bi bi-check-lg me-1"></i>Ya importado</span>`
+                        : `<button type="button" class="btn btn-outline-secondary btn-sm rounded-pill py-0 px-2" style="font-size:0.66rem;" title="Volcar solo este integrante al formulario" onclick='window.seleccionarEmpleadoParaImportar(${empJson})'>Volcar a ficha</button>`;
+
+                    miembrosHtml += `
+                        <div class="d-flex align-items-center justify-content-between gap-2 py-1 px-2 rounded-2 ${yaImp ? 'opacity-50 bg-light' : 'bg-white border-bottom border-light'}">
+                            <div class="d-flex align-items-center gap-2 overflow-hidden flex-grow-1 min-w-0">
+                                <i class="bi ${isTit ? 'bi-person-fill-check text-primary' : 'bi-person text-secondary'} flex-shrink-0"></i>
+                                <span class="small fw-semibold text-truncate ${yaImp ? 'text-decoration-line-through text-muted' : 'text-dark'}" style="font-size:0.78rem;">${escapeHtml(m.nombre)}</span>
+                                ${relBadge}
+                            </div>
+                            <div class="flex-shrink-0">${accionMiembro}</div>
+                        </div>`;
+                });
+
+                const btnTexto = rama.es_actualizacion
+                    ? `Importar Pendientes (${rama.pendientes_count})`
+                    : `Importar Rama (${rama.pendientes_count})`;
 
                 html += `
-                    <div class="list-group-item bg-light rounded-3 p-2.5 border shadow-2xs d-flex align-items-center justify-content-between gap-2">
-                        <div class="overflow-hidden flex-grow-1 min-w-0">
-                            <div class="d-flex align-items-center gap-2 mb-1 flex-wrap">
-                                <span class="fw-bold text-dark text-truncate small" style="font-size:0.85rem;">${escapeHtml(emp.nombre)}</span>
-                                <span class="badge ${badgeClass} rounded-pill px-2 py-0.5" style="font-size:0.65rem;">${escapeHtml(emp.relacion || 'Empleado')}</span>
-                                <span class="badge bg-secondary-subtle text-secondary rounded-pill px-2 py-0.5" style="font-size:0.65rem;">No. #${escapeHtml(emp.num_empleado)}</span>
+                    <div class="card border shadow-xs rounded-3 overflow-hidden" id="crudRamaCard_${numEmp}" style="border-color: rgba(25, 183, 165, 0.45) !important;">
+                        <div class="card-header bg-light py-2 px-3 d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-2 border-bottom">
+                            <div class="overflow-hidden flex-grow-1 min-w-0">
+                                <div class="d-flex align-items-center gap-1.5 flex-wrap">
+                                    <span class="badge rounded-pill text-white fw-bold px-2.5" style="background: var(--md-blue-deep, #0A2A66); font-size:0.7rem;">No. #${numEmp}</span>
+                                    <span class="fw-bold text-dark small text-truncate" style="font-size:0.84rem;">${escapeHtml(rama.titular_nombre)}</span>
+                                    ${badgeAct}
+                                </div>
+                                <div class="mt-1">${depHtml}</div>
                             </div>
-                            ${depHtml}
-                            <div class="small text-muted mt-1" style="font-size:0.72rem;">
-                                ${telHtml}${corHtml}
-                            </div>
+                            <button type="button" class="btn btn-sm rounded-pill text-white px-3 py-1.5 fw-bold flex-shrink-0 shadow-xs" style="background: var(--md-teal-clinical, #19B7A5); font-size:0.75rem;" onclick="window.importarRamaDesdeCrud('${numEmp}', this)">
+                                <i class="bi bi-cloud-arrow-down-fill me-1"></i>${btnTexto}
+                            </button>
                         </div>
-                        <button type="button" class="btn btn-sm rounded-pill text-white px-3 fw-bold flex-shrink-0" style="background: var(--md-teal-clinical, #19B7A5); font-size:0.75rem;" onclick='window.seleccionarEmpleadoParaImportar(${empJson})'>
-                            <i class="bi bi-box-arrow-in-down-right me-1"></i>Importar
-                        </button>
+                        <div class="card-body p-2 bg-white d-flex flex-column gap-1">
+                            ${miembrosHtml}
+                        </div>
                     </div>`;
             });
             html += '</div>';
             cont.innerHTML = html;
         },
         error: function(xhr, status, err) {
-            console.error("Error al buscar empleados:", err);
+            console.error("Error al buscar ramas:", err);
             cont.innerHTML = `<div class="alert alert-danger py-2 px-3 small m-2">Error de comunicación con el servidor al consultar el padrón.</div>`;
+        }
+    });
+};
+
+window.importarRamaDesdeCrud = function(numEmp, btnEl) {
+    if (!numEmp) return;
+    const origHtml = btnEl ? btnEl.innerHTML : '';
+    if (btnEl) {
+        btnEl.disabled = true;
+        btnEl.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Importando...';
+    }
+    const cfg = getCrudMunicipioConfig();
+    $.ajax({
+        url: '../api/importar_rama_familiar_api.pl',
+        type: 'POST',
+        data: { accion: 'importar_rama', num_empleado: numEmp, clues: cfg.clues },
+        dataType: 'json',
+        success: function(res) {
+            if (res && res.avance) actualizarAvanceModalCrud(res.avance);
+            if (res && res.ok) {
+                const card = document.getElementById('crudRamaCard_' + numEmp);
+                if (card) card.remove();
+                if (window.Swal) {
+                    Swal.fire({
+                        icon: 'success',
+                        title: 'Rama Familiar Importada',
+                        text: res.msg || 'Expedientes creados correctamente.',
+                        showCancelButton: true,
+                        confirmButtonColor: '#0A2A66',
+                        cancelButtonColor: '#19B7A5',
+                        confirmButtonText: 'Ir al Directorio',
+                        cancelButtonText: 'Seguir importando'
+                    }).then((r) => {
+                        if (r.isConfirmed) {
+                            window.location.href = 'pacientes.pl';
+                        }
+                    });
+                }
+            } else {
+                if (btnEl) {
+                    btnEl.disabled = false;
+                    btnEl.innerHTML = origHtml;
+                }
+                if (window.Swal) {
+                    Swal.fire('Atención', (res && res.msg) || 'No se pudo importar la rama.', 'warning');
+                }
+            }
+        },
+        error: function() {
+            if (btnEl) {
+                btnEl.disabled = false;
+                btnEl.innerHTML = origHtml;
+            }
+            if (window.Swal) Swal.fire('Error', 'Error de conexión con el servidor.', 'error');
         }
     });
 };

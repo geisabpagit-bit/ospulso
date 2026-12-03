@@ -78,9 +78,14 @@ if (-e $negocios_file && open(my $fn, '<:raw', $negocios_file)) {
 my $config_file = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'negocios_config.dat');
 if (-e $config_file && open(my $cf, '<:utf8', $config_file)) {
     while (my $line = <$cf>) {
-        chomp($line);
+        $line =~ s/\r?\n$//;
         next if $line =~ /^#|^\s*$/;
         my ($biz_id, $key, $val) = split(/\|/, $line);
+        next unless defined $biz_id && defined $key;
+        $biz_id =~ s/^\s+|\s+$//g;
+        $key    =~ s/^\s+|\s+$//g;
+        $val    = defined($val) ? $val : '';
+        $val    =~ s/^\s+|\s+$//g;
         if ($biz_id eq $id_empresa && $key eq 'PACIENTES_ESTADO') {
             $has_pacientes_estado = ($val eq '1') ? 1 : 0;
             $found_pacientes_estado = 1;
@@ -124,7 +129,7 @@ my $btn_importar_header_html = '';
 if ($has_pacientes_estado && $id_target eq '') {
     $btn_importar_header_html = qq{
         <button type="button" class="btn text-white fw-bold rounded-pill px-3 py-1.5 shadow-sm d-flex align-items-center gap-1.5 small" style="background: rgba(25, 183, 165, 0.25); border: 1.5px solid var(--md-teal-clinical, #19B7A5); backdrop-filter: blur(10px);" onclick="abrirModalImportarEmpleado()">
-            <i class="bi bi-building-down" style="color: #6ee7b7;"></i><span>Importar Empleado Municipio</span>
+            <i class="bi bi-diagram-3-fill" style="color: #6ee7b7;"></i><span>Importar Rama Familiar</span>
         </button>
     };
 }
@@ -584,56 +589,89 @@ print <<HTML;
     </form>
 </div>
 
-<!-- MODAL PARA IMPORTACIÓN ASISTIDA DE EMPLEADO DE MUNICIPIO (ESTÁNDAR IMAGEN 3) -->
+<!-- MODAL PARA IMPORTACIÓN DE RAMA FAMILIAR EN 1 CLIC (ESTÁNDAR FINANZAS / CAJA RÁPIDA) -->
+<div id="crudPacienteConfig" class="d-none" data-has-pacientes-estado="$has_pacientes_estado" data-org-clues="$org_clues"></div>
 <div class="modal fade" id="modalImportarEmpleado" tabindex="-1" aria-labelledby="modalImportarEmpleadoLabel" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered modal-lg">
+    <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable">
         <div class="modal-content border-0 shadow-lg" style="border-radius: 16px; overflow: hidden;">
             <div class="modal-header text-white px-4 py-3" style="background: var(--md-blue-deep, #0A2A66);">
                 <div class="d-flex align-items-center gap-2">
-                    <div class="rounded-circle d-flex align-items-center justify-content-center" style="width: 34px; height: 34px; background: rgba(255,255,255,0.15);">
-                        <i class="bi bi-building-down text-white fs-6"></i>
+                    <div class="rounded-circle d-flex align-items-center justify-content-center" style="width: 36px; height: 36px; background: rgba(25, 183, 165, 0.25); border: 1px solid rgba(25, 183, 165, 0.5);">
+                        <i class="bi bi-diagram-3-fill text-white fs-6"></i>
                     </div>
                     <div>
-                        <h6 class="modal-title fw-bold m-0" id="modalImportarEmpleadoLabel">Importar Empleado de Municipio / Estado</h6>
-                        <span class="text-white-50 small" style="font-size: 0.75rem;">Búsqueda directa en el padrón oficial de la organización</span>
+                        <h6 class="modal-title fw-bold m-0" id="modalImportarEmpleadoLabel">Importar Rama Familiar (Municipio / Estado)</h6>
+                        <span class="text-white-50 small" style="font-size: 0.74rem;">Importa al titular y beneficiarios en 1 clic, o vuelca un integrante a esta ficha</span>
                     </div>
                 </div>
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body p-3 p-md-4 bg-light">
-                <!-- Buscador tipo Imagen 3 de Caja Rápida -->
+                <!-- TABLERO DE AVANCE EN VIVO (2 PORCENTAJES AL 100%) -->
+                <div class="row g-2 mb-3">
+                    <div class="col-12 col-md-6">
+                        <div class="p-2.5 px-3 bg-white rounded-3 shadow-xs h-100" style="border: 1.5px solid var(--md-blue-deep, #0A2A66);">
+                            <div class="d-flex justify-content-between align-items-center mb-1">
+                                <span class="small fw-bold text-uppercase" style="font-size:0.7rem; color: var(--md-blue-deep, #0A2A66);"><i class="bi bi-person-badge-fill me-1"></i>Avance Empleados (100%)</span>
+                                <span class="badge rounded-pill text-white fw-bold" id="crudModPctEmpleados" style="background: var(--md-blue-deep, #0A2A66); font-size:0.74rem;">0.00%</span>
+                            </div>
+                            <div class="progress" style="height: 7px; border-radius: 99px; background: #e2e8f0;">
+                                <div id="crudModBarEmpleados" class="progress-bar" role="progressbar" style="width: 0%; background: var(--md-blue-deep, #0A2A66); transition: width 0.4s ease;"></div>
+                            </div>
+                            <div class="d-flex justify-content-between mt-1 text-muted" style="font-size:0.71rem;">
+                                <span id="crudModCntEmpleados">0 / 0 empleados</span>
+                                <span id="crudModPendEmpleados">0 por importar</span>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-12 col-md-6">
+                        <div class="p-2.5 px-3 bg-white rounded-3 shadow-xs h-100" style="border: 1.5px solid var(--md-teal-clinical, #19B7A5);">
+                            <div class="d-flex justify-content-between align-items-center mb-1">
+                                <span class="small fw-bold text-uppercase" style="font-size:0.7rem; color: #0f766e;"><i class="bi bi-people-fill me-1"></i>Avance Total Registros (100%)</span>
+                                <span class="badge rounded-pill text-white fw-bold" id="crudModPctRegistros" style="background: var(--md-teal-clinical, #19B7A5); font-size:0.74rem;">0.00%</span>
+                            </div>
+                            <div class="progress" style="height: 7px; border-radius: 99px; background: #e2e8f0;">
+                                <div id="crudModBarRegistros" class="progress-bar" role="progressbar" style="width: 0%; background: var(--md-teal-clinical, #19B7A5); transition: width 0.4s ease;"></div>
+                            </div>
+                            <div class="d-flex justify-content-between mt-1 text-muted" style="font-size:0.71rem;">
+                                <span id="crudModCntRegistros">0 / 0 registros totales</span>
+                                <span id="crudModPendRegistros">0 por importar</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Buscador por número o nombre -->
                 <div class="mb-3">
-                    <label class="small fw-bold text-muted mb-1 ps-1">Número de Empleado o Nombre</label>
+                    <div class="d-flex justify-content-between align-items-center mb-1">
+                        <label class="small fw-bold text-muted ps-1 mb-0">Número de Empleado o Nombre</label>
+                        <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none fw-bold" style="color: var(--md-teal-clinical, #19B7A5); font-size:0.76rem;" onclick="ejecutarBusquedaEmpleadoModal(true)">
+                            <i class="bi bi-list-ul me-1"></i>Ver Pendientes
+                        </button>
+                    </div>
                     <div class="input-group shadow-xs">
-                        <span class="input-group-text bg-white border-end-0 rounded-pill-start ps-3" style="border-color: #cbd5e1;"><i class="bi bi-search text-muted"></i></span>
-                        <input type="text" id="iptBuscarEmpleadoModal" class="form-control border-start-0 border-end-0 py-2.5 fw-bold" placeholder="Escribe al menos 2 letras o dígitos del No. de empleado..." style="border-color: #cbd5e1;" onkeypress="if(event.key==='Enter') ejecutarBusquedaEmpleadoModal()">
-                        <button class="btn text-white rounded-pill-end px-3 px-md-4 fw-bold" type="button" style="background: var(--md-blue-deep, #0A2A66);" onclick="ejecutarBusquedaEmpleadoModal()">
+                        <span class="input-group-text bg-white border-end-0 ps-3" style="border-color: #cbd5e1; border-top-left-radius: 99px; border-bottom-left-radius: 99px;"><i class="bi bi-search text-muted"></i></span>
+                        <input type="text" id="iptBuscarEmpleadoModal" class="form-control border-start-0 border-end-0 py-2 fw-bold" placeholder="Ej. 21 o apellido (mín. 2 caracteres)..." style="border-color: #cbd5e1;" oninput="debounceBuscarEmpleadoModal(this.value)" onkeypress="if(event.key==='Enter') ejecutarBusquedaEmpleadoModal(false)">
+                        <button class="btn text-white px-3 px-md-4 fw-bold" type="button" style="background: var(--md-blue-deep, #0A2A66); border-top-right-radius: 99px; border-bottom-right-radius: 99px;" onclick="ejecutarBusquedaEmpleadoModal(false)">
                             Buscar
                         </button>
                     </div>
-                    <div class="form-text small ps-2 text-muted" style="font-size: 0.75rem;">
-                        <i class="bi bi-info-circle me-1"></i>Puedes ingresar el número exacto de empleado o su nombre/apellidos para ver sugerencias automáticas.
+                    <div class="form-text small ps-2 text-muted" style="font-size: 0.73rem;">
+                        <i class="bi bi-shield-check me-1 text-success"></i>Solo se listan ramas familiares pendientes (excluye ramas ya importadas y bajas).
                     </div>
                 </div>
 
                 <!-- Contenedor de Resultados con Scroll -->
-                <div id="resultadosEmpleadoModalCont" class="p-2 bg-white rounded-3 border" style="min-height: 200px; max-height: 360px; overflow-y: auto;">
+                <div id="resultadosEmpleadoModalCont" class="p-2.5 bg-white rounded-3 border" style="min-height: 220px; max-height: 380px; overflow-y: auto;">
                     <div class="text-center py-5 text-muted">
-                        <i class="bi bi-person-badge fs-1 text-secondary opacity-50 d-block mb-2"></i>
-                        <span class="fw-bold small">Ingresa un criterio de búsqueda</span>
-                        <p class="text-muted small m-0" style="font-size: 0.75rem;">Los empleados y su rama familiar de beneficiarios se desplegarán aquí.</p>
-                    </div>
-                </div>
-
-                <!-- Aviso Fase Posterior: Rama Familiar Completa -->
-                <div class="mt-3 p-2.5 rounded-3 border d-flex align-items-center justify-content-between gap-2" style="background: #f0fdfa; border-color: #ccfbf1 !important;">
-                    <div class="d-flex align-items-center gap-2 small" style="color: #0f766e; font-size: 0.75rem;">
-                        <i class="bi bi-diagram-3-fill fs-6"></i>
-                        <span><b>Rama Familiar:</b> Se muestran el empleado titular y sus beneficiarios asociados. En esta fase puedes importar individualmente a cualquiera de ellos.</span>
+                        <i class="bi bi-diagram-3 fs-1 text-secondary opacity-50 d-block mb-2"></i>
+                        <span class="fw-bold small">Busca por número de empleado o pulsa "Ver Pendientes"</span>
+                        <p class="text-muted small m-0" style="font-size: 0.75rem;">Puedes importar la rama completa en 1 clic o volcar un integrante individual a esta ficha.</p>
                     </div>
                 </div>
             </div>
-            <div class="modal-footer bg-white border-top px-4 py-2.5 d-flex justify-content-end">
+            <div class="modal-footer bg-white border-top px-4 py-2.5 d-flex justify-content-between align-items-center">
+                <span class="small text-muted" style="font-size:0.72rem;"><i class="bi bi-info-circle me-1"></i>La importación masiva asigna Médico Tratante <b>Abierto</b>.</span>
                 <button type="button" class="btn btn-sm btn-light border rounded-pill px-4 fw-semibold" data-bs-dismiss="modal">Cerrar</button>
             </div>
         </div>
@@ -641,10 +679,6 @@ print <<HTML;
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/sweetalert2\@11"></script>
-<script>
-    window.HAS_PACIENTES_ESTADO = $has_pacientes_estado;
-    window.ORG_CLUES = "$org_clues";
-</script>
 <script src="../js/paciente_form.js?v=$^T"></script>
 HTML
 
