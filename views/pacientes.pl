@@ -297,19 +297,19 @@ if ($has_pacientes_estado) {
     };
 
     $thead_cols_html = qq{
-                        <th class="py-2.5 border-top-0" style="width: 30%;">PACIENTE</th>
-                        <th class="py-2.5 border-top-0" style="width: 24%;">ORIGEN / ADSCRIPCI&Oacute;N</th>
-                        <th class="py-2.5 border-top-0" style="width: 19%;">CONTACTO</th>
-                        <th class="py-2.5 border-top-0" style="width: 13%;">F. NAC / SEXO</th>
-                        <th class="text-end py-2.5 border-top-0" style="width: 14%;">ACCIONES</th>
+                        <th class="py-2.5 border-top-0" style="width: 31%;">PACIENTE</th>
+                        <th class="py-2.5 border-top-0" style="width: 22%;">ORIGEN / ADSCRIPCI&Oacute;N</th>
+                        <th class="py-2.5 border-top-0" style="width: 15%;">CONTACTO</th>
+                        <th class="py-2.5 border-top-0" style="width: 14%;">F. NAC / SEXO</th>
+                        <th class="text-end py-2.5 border-top-0" style="width: 148px;">ACCIONES</th>
                         <th class="d-none">RAMA_GROUP</th>
     };
 } else {
     $thead_cols_html = qq{
-                        <th class="py-2.5 border-top-0" style="width: 38%;">PACIENTE</th>
-                        <th class="py-2.5 border-top-0" style="width: 28%;">CONTACTO</th>
+                        <th class="py-2.5 border-top-0" style="width: 40%;">PACIENTE</th>
+                        <th class="py-2.5 border-top-0" style="width: 24%;">CONTACTO</th>
                         <th class="py-2.5 border-top-0" style="width: 18%;">F. NAC / SEXO</th>
-                        <th class="text-end py-2.5 border-top-0" style="width: 16%;">ACCIONES</th>
+                        <th class="text-end py-2.5 border-top-0" style="width: 118px;">ACCIONES</th>
     };
 }
 
@@ -741,7 +741,7 @@ print <<'HTML';
                             var cntDir = escapeHtmlSafe(parts[4] || rows.count());
                             var depBadge = depNom ? ' <span class="text-muted fw-normal small ms-1">&middot; <i class="bi bi-building me-1"></i>' + depNom + '</span>' : '';
                             var html = '<div class="d-flex justify-content-between align-items-center flex-wrap gap-2">'
-                                + '<div class="d-flex align-items-center flex-wrap gap-1.5">'
+                                + '<div class="d-flex align-items-center flex-wrap gap-2">'
                                 + '<span class="badge rounded-pill text-white fw-bold px-2.5" style="background: var(--md-blue-deep, #0A2A66); font-size:0.70rem;"><i class="bi bi-diagram-3-fill me-1"></i>Rama #' + numEmp + '</span>'
                                 + '<span class="fw-bold small" style="color: var(--md-blue-deep, #0A2A66); font-size:0.78rem;">' + titNom + '</span>'
                                 + depBadge

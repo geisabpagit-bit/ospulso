@@ -1093,6 +1093,12 @@ tr.dtrg-group.dtrg-start.rama-group-privado td {
 }
 
 /* Botones de Acción Compactos Anti-Desbordamiento */
+#tablaPacientes.table-diamond tbody td[data-label="ACCIONES"] {
+    padding-left: 0.35rem !important;
+    padding-right: 0.6rem !important;
+    overflow: visible !important;
+}
+
 .pac-actions-wrap {
     display: flex;
     justify-content: flex-end;
@@ -1102,16 +1108,16 @@ tr.dtrg-group.dtrg-start.rama-group-privado td {
 }
 
 .pac-act-btn {
-    width: 30px;
-    height: 30px;
-    border-radius: 8px;
+    width: 28px;
+    height: 28px;
+    border-radius: 7px;
     border: 1px solid #e2e8f0;
     background: #f8fafc;
     color: #0A2A66;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    font-size: 0.82rem;
+    font-size: 0.78rem;
     padding: 0;
     text-decoration: none;
     transition: all 0.16s ease;
