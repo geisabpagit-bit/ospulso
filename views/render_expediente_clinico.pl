@@ -175,7 +175,7 @@ sub render_expediente_completo {
     my $curp = $d->{curp} || 'Sin CURP';
     my $sexo = $d->{sexo} || 'N/A';
 
-    # --- CAPACIDADES UI-RBAC PARA CONSENTIMIENTOS (#tab11) ---
+    # --- CAPACIDADES UI-RBAC GLOBALES DEL EXPEDIENTE ---
     my $sess_emp  = $session_data->{id_empresa} // 0;
     my $sess_role = $session_data->{role} // '';
     my $sess_uid  = $session_data->{id_usuario} // $session_data->{id_registro} // '';
@@ -183,8 +183,21 @@ sub render_expediente_completo {
     my $cons_can_create = (!$es_paciente_rol && utils::permisos_utils::tiene_permiso_modulo($sess_emp, $sess_role, 'pacientes', 'C', $sess_uid)) ? 1 : 0;
     my $cons_can_update = (!$es_paciente_rol && utils::permisos_utils::tiene_permiso_modulo($sess_emp, $sess_role, 'pacientes', 'U', $sess_uid)) ? 1 : 0;
     my $cons_can_delete = (!$es_paciente_rol && $sess_role =~ /^(Medico|Administrador Organizacion|Soporte)$/ && utils::permisos_utils::tiene_permiso_modulo($sess_emp, $sess_role, 'pacientes', 'D', $sess_uid)) ? 1 : 0;
+    my $fin_can_create  = (!$es_paciente_rol && utils::permisos_utils::tiene_permiso_modulo($sess_emp, $sess_role, 'finanzas', 'C', $sess_uid)) ? 1 : 0;
     my $btn_emitir_cons_html = $cons_can_create
         ? qq{<button type="button" class="exp-btn-tier-primary" onclick="abrirModalNuevoConsentimientoExp()"><i class="bi bi-plus-circle-fill"></i><span>Emitir Consentimiento</span></button>}
+        : '';
+    my $btn_editar_ficha_html = $cons_can_update
+        ? qq{<a href="crud_paciente.pl?id=$d->{id_paciente}&from=expediente" class="exp-btn-tier-primary"><i class="bi bi-pencil-square"></i><span>Editar Ficha</span></a>}
+        : '';
+    my $btn_nueva_consulta_html = $cons_can_create
+        ? qq{<a href="render_consultas_privado.pl?id=$d->{id_paciente}" onclick="notificarInicioConsultaAgenda('', '$d->{id_paciente}')" class="exp-btn-tier-primary"><i class="bi bi-lightning-charge-fill"></i><span>Consulta Express</span></a>}
+        : '';
+    my $btn_nuevo_odonto_html = $cons_can_create
+        ? qq{<button type="button" onclick="abrirModalNuevoOdonto()" class="exp-btn-tier-primary"><i class="bi bi-plus-circle-fill"></i><span>Nuevo Odontograma</span></button>}
+        : '';
+    my $btns_finanzas_html = $fin_can_create
+        ? qq{<button type="button" class="exp-btn-tier-secondary" onclick="abrirModalAbono()"><i class="bi bi-cash-coin"></i><span>Registrar Pago</span></button><button type="button" class="exp-btn-tier-primary" onclick="abrirModalCarrito()"><i class="bi bi-cart-plus-fill"></i><span>Nuevo Cargo</span></button>}
         : '';
 
     # --- MÉTRICAS Y KPIS PARA DASHBOARD CLÍNICO 1.4 ---
@@ -305,6 +318,20 @@ HTML
     print <<'JS';
 <script>
     let odontogramaInit = false;
+    const MULTI_TIER_TABS = new Set(['tab1', 'tab2', 'tab3', 'tab5', 'tab6', 'tab7', 'tab10', 'tab11']);
+
+    function syncMultiTierHeader(tabId) {
+        const mainHeader = document.getElementById('mainPatientHeader');
+        const tabsContainer = document.getElementById('expTabsContainer');
+        const isMultiTier = MULTI_TIER_TABS.has(tabId);
+        if (mainHeader) {
+            mainHeader.classList.remove('d-none');
+            mainHeader.classList.toggle('two-tier-attached', isMultiTier);
+        }
+        if (tabsContainer) {
+            tabsContainer.classList.toggle('mt-attached', isMultiTier);
+        }
+    }
 
     function swTab(id, b) {
         if (window.innerWidth <= 991) {
@@ -319,25 +346,7 @@ HTML
         const target = document.getElementById(id);
         if(target) target.classList.remove('d-none');
 
-        // Ocultar header azul si la pestaña activa es tab3 (Ficha de Identificación) por información repetitiva
-        // Integrar #mainPatientHeader como Tier 1 unificado cuando la pestaña activa es tab11
-        const mainHeader = document.getElementById('mainPatientHeader');
-        const tabsContainer = document.getElementById('expTabsContainer');
-        if (mainHeader) {
-            if (id === 'tab3') {
-                mainHeader.classList.add('d-none');
-                mainHeader.classList.remove('two-tier-attached');
-            } else if (id === 'tab11') {
-                mainHeader.classList.remove('d-none');
-                mainHeader.classList.add('two-tier-attached');
-            } else {
-                mainHeader.classList.remove('d-none');
-                mainHeader.classList.remove('two-tier-attached');
-            }
-        }
-        if (tabsContainer) {
-            tabsContainer.classList.toggle('tab11-attached', id === 'tab11');
-        }
+        syncMultiTierHeader(id);
 
         if (b && b.classList.contains('sub-link')) {
             document.querySelectorAll('.sub-link').forEach(n => n.classList.remove('active'));
@@ -348,6 +357,14 @@ HTML
             setTimeout(() => {
                 if (window.jQuery && $.fn.DataTable && $.fn.DataTable.isDataTable('#tablaOdontoHub')) {
                     $('#tablaOdontoHub').DataTable().columns.adjust().draw();
+                }
+            }, 60);
+        }
+
+        if (id === 'tab7') {
+            setTimeout(() => {
+                if (window.jQuery && $.fn.DataTable && $.fn.DataTable.isDataTable('#tablaEstudiosRX')) {
+                    $('#tablaEstudiosRX').DataTable().columns.adjust().draw();
                 }
             }, 60);
         }
@@ -400,8 +417,8 @@ JS
 
     print <<HTML;
 
-        <!-- TOPBAR / HEADER CORPORATIVO (EXPEDIENTE HERO PREMIUM ANTI-DISTORSIÓN) -->
-        <header id="mainPatientHeader" class="expediente-hero-header text-white mb-3 container-mobile-flush">
+        <!-- TOPBAR / HEADER CORPORATIVO (EXPEDIENTE HERO / TIER 1 MULTI-TIER) -->
+        <header id="mainPatientHeader" class="expediente-hero-header two-tier-attached text-white mb-3 container-mobile-flush">
             <div class="patient-hero-inner d-flex align-items-center gap-3">
                 <div class="patient-hero-avatar flex-shrink-0 d-flex align-items-center justify-content-center">
                     <i class="bi bi-person-vcard-fill fs-3 text-white"></i>
@@ -417,7 +434,7 @@ JS
             </div>
         </header>
 
-        <div id="expTabsContainer" class="mt-4 exp-tabs-container">
+        <div id="expTabsContainer" class="mt-4 exp-tabs-container mt-attached">
 HTML
 
     # --- PROCESAMIENTO DEL HUB MULTI-ODONTOGRAMA ---
@@ -665,132 +682,86 @@ HTML
     $odonto_json_data =~ s/</\\u003c/g;
 
     print <<HTML;
-        <!-- 6: ODONTOGRAMA (HUB EJECUTIVO FULL-WIDTH) -->
-        <section class="sdm-tab-sec d-none" id="tab6">
-            <!-- NIVEL 1: ENCABEZADO PRINCIPAL (SANITIZADO SIN BOTONES DUPLICADOS) -->
-            <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-3">
-                <div>
-                    <div class="d-flex align-items-center gap-2 mb-1">
-                        <span class="badge bg-teal text-white rounded-pill px-3 py-1 fw-bold" style="background-color: var(--md-teal-clinical, #19B7A5) !important;">FDI / ISO 3950</span>
-                        <span class="badge bg-navy text-white rounded-pill px-3 py-1 fw-bold">Dentici&oacute;n Permanente (32 Piezas)</span>
+        <!-- 6: ODONTOGRAMA (HUB EJECUTIVO MULTI-TIER) -->
+        <section class="sdm-tab-sec exp-mt-sec d-none" id="tab6">
+            <div class="exp-mt-shell">
+                <!-- TIER 2: SUBTÍTULO + PRESUPUESTO + ACCIÓN -->
+                <div class="exp-mt-tier2">
+                    <div class="exp-mt-subtitle-wrap">
+                        <span class="exp-mt-subtitle-icon"><i class="bi bi-diagram-3-fill"></i></span>
+                        <h3 class="exp-mt-subtitle">Hub Cl&iacute;nico Odontol&oacute;gico</h3>
+                        <span class="exp-mt-norm-badge">FDI / ISO 3950</span>
+                        <span class="exp-mt-norm-badge is-danger">Presupuesto: \$$presupuesto_fmt MXN</span>
                     </div>
-                    <h3 class="fw-black m-0" style="color: var(--md-blue-deep);">Hub Cl&iacute;nico Odontol&oacute;gico</h3>
-                    <p class="text-muted small fw-bold mb-0">GESTI&Oacute;N MULTI-ODONTOGRAMA Y PLAN DE TRATAMIENTO</p>
-                </div>
-            </div>
-
-            <!-- NIVEL 2: FILA DE KPIs Y MÉTRICAS CLÍNICAS (4 CARDS HORIZONTALES) -->
-            <div class="row g-3 mb-4">
-                <!-- Card 1: Presupuesto Estimado -->
-                <div class="col-12 col-sm-6 col-xl-3">
-                    <div class="card-medentia-aura border-0 p-4 h-100 position-relative overflow-hidden">
-                        <div class="d-flex justify-content-between align-items-start mb-2">
-                            <span class="small fw-bold text-muted text-uppercase">Presupuesto Estimado</span>
-                            <div class="p-2 bg-danger-subtle text-danger rounded-circle d-flex align-items-center justify-content-center" style="width: 38px; height: 38px;">
-                                <i class="bi bi-wallet2 fs-5"></i>
-                            </div>
-                        </div>
-                        <h3 class="fw-black text-danger m-0 mb-1">\$$presupuesto_fmt <span class="fs-6 text-muted">MXN</span></h3>
-                        <span class="small text-muted fw-bold">Tratamientos pendientes acumulados</span>
+                    <div class="exp-mt-tier2-actions">
+                        <span class="exp-pill-badge exp-pill-amber"><i class="bi bi-exclamation-triangle-fill"></i>$count_pendientes_hub Pendientes</span>
+                        <span class="exp-pill-badge exp-pill-navy"><i class="bi bi-shield-check"></i>$count_existentes_hub Previos</span>
+                        $btn_nuevo_odonto_html
                     </div>
                 </div>
 
-                <!-- Card 2: Patologías Activas / Pendientes -->
-                <div class="col-12 col-sm-6 col-xl-3">
-                    <div class="card-medentia-aura border-0 p-4 h-100 position-relative overflow-hidden">
-                        <div class="d-flex justify-content-between align-items-start mb-2">
-                            <span class="small fw-bold text-muted text-uppercase">Patolog&iacute;as Activas</span>
-                            <div class="p-2 bg-warning-subtle text-warning-emphasis rounded-circle d-flex align-items-center justify-content-center" style="width: 38px; height: 38px;">
-                                <i class="bi bi-exclamation-triangle-fill fs-5 text-warning"></i>
-                            </div>
-                        </div>
-                        <h3 class="fw-black m-0 mb-1" style="color: var(--md-blue-deep);">$count_pendientes_hub <span class="fs-6 text-muted">Pendientes</span></h3>
-                        <span class="small text-muted fw-bold">Caries, fracturas, endodoncias req.</span>
+                <!-- TIER 3: PÍLDORAS INTERACTIVAS + BUSCADOR -->
+                <div class="exp-mt-tier3">
+                    <div class="exp-mt-pills" role="group" id="odontoFiltroPills" aria-label="Filtros de odontogramas">
+                        <button type="button" class="exp-mt-filter-pill active" data-filtro="todos" onclick="filtrarOdontoTab('todos', this)">
+                            <span>Todos</span>
+                            <span class="exp-mt-pill-count" id="cntOdontoTodos">$total_odonto_registros</span>
+                        </button>
+                        <button type="button" class="exp-mt-filter-pill" data-filtro="En Proceso" onclick="filtrarOdontoTab('En Proceso', this)">
+                            <span>En Proceso</span>
+                            <span class="exp-mt-pill-count" id="cntOdontoProceso">0</span>
+                        </button>
+                        <button type="button" class="exp-mt-filter-pill" data-filtro="Planificado" onclick="filtrarOdontoTab('Planificado', this)">
+                            <span>Planificado</span>
+                            <span class="exp-mt-pill-count" id="cntOdontoPlan">0</span>
+                        </button>
+                        <button type="button" class="exp-mt-filter-pill" data-filtro="Finalizado" onclick="filtrarOdontoTab('Finalizado', this)">
+                            <span>Finalizado</span>
+                            <span class="exp-mt-pill-count" id="cntOdontoFin">0</span>
+                        </button>
                     </div>
-                </div>
 
-                <!-- Card 3: Tratamientos Previos / Existentes -->
-                <div class="col-12 col-sm-6 col-xl-3">
-                    <div class="card-medentia-aura border-0 p-4 h-100 position-relative overflow-hidden">
-                        <div class="d-flex justify-content-between align-items-start mb-2">
-                            <span class="small fw-bold text-muted text-uppercase">Tratamientos Previos</span>
-                            <div class="p-2 bg-primary-subtle text-primary rounded-circle d-flex align-items-center justify-content-center" style="width: 38px; height: 38px;">
-                                <i class="bi bi-shield-check fs-5"></i>
-                            </div>
-                        </div>
-                        <h3 class="fw-black text-primary m-0 mb-1">$count_existentes_hub <span class="fs-6 text-muted">Realizados</span></h3>
-                        <span class="small text-muted fw-bold">Resinas, coronas, implantes previos</span>
-                    </div>
-                </div>
-
-                <!-- Card 4: Odontogramas Registrados -->
-                <div class="col-12 col-sm-6 col-xl-3">
-                    <div class="card-medentia-aura border-0 p-4 h-100 position-relative overflow-hidden">
-                        <div class="d-flex justify-content-between align-items-start mb-2">
-                            <span class="small fw-bold text-muted text-uppercase">Estudios Registrados</span>
-                            <div class="p-2 rounded-circle d-flex align-items-center justify-content-center" style="width: 38px; height: 38px; background: rgba(25, 183, 165, 0.15); color: #19B7A5;">
-                                <i class="bi bi-journals fs-5"></i>
-                            </div>
-                        </div>
-                        <h3 class="fw-black m-0 mb-1" style="color: var(--md-blue-deep);">$total_odonto_registros <span class="fs-6 text-muted">Odontogramas</span></h3>
-                        <span class="small text-muted fw-bold">&Uacute;ltima act: $odonto_fecha_act</span>
+                    <div class="exp-mt-search-pill">
+                        <i class="bi bi-search"></i>
+                        <input type="search" id="odontoBuscadorLocal" placeholder="Buscar odontograma, fecha o estado..." aria-label="Buscar odontograma">
                     </div>
                 </div>
             </div>
 
-            <!-- NIVEL 3: BANNER DE OBSERVACIONES CLÍNICAS (SANITIZADO SIN BOTÓN DUPLICADO) -->
-            <div class="card-medentia-aura border-0 p-3 mb-4 d-flex flex-row align-items-center justify-content-between flex-wrap gap-3" style="background: rgba(248, 250, 252, 0.9);">
-                <div class="d-flex align-items-center gap-3">
-                    <div class="p-2 bg-white rounded-circle shadow-xs" style="color: var(--md-teal-clinical, #19B7A5);">
-                        <i class="bi bi-chat-left-quote-fill fs-5"></i>
-                    </div>
-                    <div>
-                        <span class="small fw-bold text-muted text-uppercase d-block lh-1 mb-1">Observaciones del Odont&oacute;logo Tratante:</span>
-                        <span class="fw-bold text-dark fs-6">$odonto_notas</span>
-                    </div>
-                </div>
+            <!-- BANNER COMPACTO DE OBSERVACIONES CLÍNICAS -->
+            <div class="card card-mobile-flush exp-mt-table-card p-3 mb-3 d-flex flex-row align-items-center justify-content-between flex-wrap gap-2">
                 <div class="d-flex align-items-center gap-2">
-                    <span class="badge bg-white text-muted border px-3 py-2 fw-semibold">
-                        <i class="bi bi-clock-history me-1 text-teal" style="color: var(--md-teal-clinical, #19B7A5);"></i>Sincronizado: $odonto_fecha_act
-                    </span>
+                    <span class="exp-pill-badge exp-pill-teal"><i class="bi bi-chat-left-quote-fill"></i>Observaciones</span>
+                    <span class="small fw-semibold text-dark">$odonto_notas</span>
                 </div>
+                <span class="exp-mt-norm-badge"><i class="bi bi-clock-history me-1"></i>Actualizado: $odonto_fecha_act</span>
             </div>
 
-            <!-- NIVEL 4: DATATABLE AL 100% DEL ANCHO DISPONIBLE (5 COLUMNAS: NOMBRE, FECHA, ESTADO, IMPORTE, ACCIONES) -->
-            <div class="card-medentia-aura p-4 border-0 mb-4">
-                <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
-                    <div>
-                        <h5 class="fw-black m-0" style="color: var(--md-blue-deep);">
-                            <i class="bi bi-journal-medical me-2" style="color: var(--md-teal-clinical, #19B7A5);"></i>Cat&aacute;logo de Odontogramas del Paciente
-                        </h5>
-                        <p class="text-muted small fw-bold mb-0">GESTIONE ESTUDIOS, PLANES DE TRATAMIENTO Y DETALLES ANAT&Oacute;MICOS</p>
+            <!-- TARJETA DATATABLE HOMOLOGADA -->
+            <div class="card card-mobile-flush exp-mt-table-card mb-4">
+                <div class="card-body p-2.5 p-md-3">
+                    <div class="exp-mt-export-bar">
+                        <div id="odontoExportSlot" class="d-flex justify-content-center justify-content-md-start"></div>
+                        <div class="d-flex align-items-center gap-2 ms-auto">
+                            <span class="exp-mt-norm-badge">$total_odonto_registros odontogramas</span>
+                        </div>
                     </div>
-                    <div class="d-flex align-items-center gap-2">
-                        <span class="badge bg-light text-navy border px-3 py-2 fw-bold">
-                            Total Registros: <span class="text-teal" style="color: var(--md-teal-clinical, #19B7A5); font-weight: 900;">$total_odonto_registros</span>
-                        </span>
 HTML
 
     if (@odontogramas_list) {
         print <<HTML;
-                        <button type="button" onclick="abrirModalNuevoOdonto()" class="btn btn-outline-medentia btn-sm rounded-pill px-3 fw-bold d-flex align-items-center gap-1">
-                            <i class="bi bi-plus-circle"></i>Nuevo Odontograma
-                        </button>
-                    </div>
-                </div>
-
                 <div class="table-responsive">
-                    <table class="table table-hover align-middle mb-0" id="tablaOdontoHub" style="width:100%">
-                        <thead class="table-light">
+                    <table class="table table-hover align-middle w-100 exp-mt-table-diamond" id="tablaOdontoHub">
+                        <thead>
                             <tr>
-                                <th class="ps-3 border-0 rounded-start-3">Nombre</th>
-                                <th class="border-0" style="width: 170px;">Fecha</th>
-                                <th class="border-0 text-center" style="width: 150px;">Estado</th>
-                                <th class="border-0 text-end" style="width: 170px;">Importe</th>
-                                <th class="border-0 text-center pe-3 rounded-end-3" style="width: 170px;">Acciones</th>
+                                <th>NOMBRE / ESTUDIO</th>
+                                <th>FECHA</th>
+                                <th class="text-center">ESTADO</th>
+                                <th class="text-end">IMPORTE</th>
+                                <th class="text-end">ACCIONES</th>
                             </tr>
                         </thead>
-                        <tbody class="small">
+                        <tbody>
 HTML
 
         foreach my $od (@odontogramas_list) {
@@ -806,13 +777,13 @@ HTML
             my $od_alias_html = $od_alias;
             my $od_fecha_html = $od_fecha;
 
-            my $badge_estado = '<span class="badge bg-secondary-subtle text-secondary border px-3 py-1">Histórico</span>';
+            my $badge_estado = '<span class="exp-pill-badge exp-pill-slate">Hist&oacute;rico</span>';
             if ($od_estado =~ /En Proceso|Activo/i) {
-                $badge_estado = '<span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle px-3 py-1"><i class="bi bi-clock-history me-1"></i>En Proceso</span>';
+                $badge_estado = '<span class="exp-pill-badge exp-pill-amber"><i class="bi bi-clock-history"></i>En Proceso</span>';
             } elsif ($od_estado =~ /Planificado|Presupuesto/i) {
-                $badge_estado = '<span class="badge bg-info-subtle text-info-emphasis border border-info-subtle px-3 py-1"><i class="bi bi-calendar-check me-1"></i>Planificado</span>';
+                $badge_estado = '<span class="exp-pill-badge exp-pill-cyan"><i class="bi bi-calendar-check"></i>Planificado</span>';
             } elsif ($od_estado =~ /Finalizado|Completado/i) {
-                $badge_estado = '<span class="badge bg-success-subtle text-success border border-success-subtle px-3 py-1"><i class="bi bi-check-circle-fill me-1"></i>Finalizado</span>';
+                $badge_estado = '<span class="exp-pill-badge exp-pill-emerald"><i class="bi bi-check-circle-fill"></i>Finalizado</span>';
             }
 
             my $cnt_piezas = 0;
@@ -820,45 +791,35 @@ HTML
                 $cnt_piezas = scalar(keys %{ $od->{teeth} });
             }
 
+            my $btn_od_edit = $cons_can_update
+                ? qq{<button type="button" class="exp-action-pill is-edit" title="Editar Alias, Estado u Observaciones" onclick="editarOdontoMeta('$od_id_js')"><i class="bi bi-tag-fill"></i><span>Metadatos</span></button>}
+                : '';
+            my $btn_od_del = $cons_can_delete
+                ? qq{<button type="button" class="exp-action-pill is-delete" title="Eliminar Odontograma" onclick="eliminarOdonto('$od_id_js', '$od_alias_js')"><i class="bi bi-trash3-fill"></i><span>Eliminar</span></button>}
+                : '';
+
             print <<HTML;
                             <tr>
-                                <td class="ps-3">
-                                    <div class="d-flex align-items-center gap-2">
-                                        <div class="p-2 rounded-circle bg-primary-subtle text-primary d-flex align-items-center justify-content-center" style="width: 38px; height: 38px; flex-shrink: 0;">
-                                            <i class="bi bi-journal-medical fs-5"></i>
-                                        </div>
-                                        <div>
-                                            <div class="fw-bold text-dark fs-6">$od_alias_html</div>
-                                            <div class="d-flex align-items-center gap-2">
-                                                <span class="badge bg-light text-muted border" style="font-size: 0.72rem;">#$od_id</span>
-                                                <span class="small text-muted" style="font-size: 0.75rem;"><i class="bi bi-diagram-3 me-1"></i>$cnt_piezas piezas con registro</span>
-                                            </div>
-                                        </div>
+                                <td>
+                                    <div class="exp-proc-title">$od_alias_html</div>
+                                    <div class="d-flex align-items-center gap-2 mt-1 flex-wrap">
+                                        <span class="exp-folio-code">#$od_id</span>
+                                        <span class="exp-proc-sub"><i class="bi bi-diagram-3 me-1"></i>$cnt_piezas piezas con registro</span>
                                     </div>
                                 </td>
-                                <td>
-                                    <div class="fw-semibold text-secondary small"><i class="bi bi-calendar3 me-1" style="color: var(--md-teal-clinical, #19B7A5);"></i>$od_fecha_html</div>
-                                </td>
+                                <td>$od_fecha_html</td>
                                 <td class="text-center">$badge_estado</td>
-                                <td class="text-end fw-black text-danger fs-6">\$$od_imp_fmt <span class="small text-muted fw-normal">MXN</span></td>
-                                <td class="text-center pe-3">
-                                    <div class="d-flex align-items-center justify-content-center gap-1">
-                                        <!-- OJO: Abre modal con el detalle anatómico de dientes -->
-                                        <button type="button" class="btn btn-sm btn-outline-info rounded-circle shadow-xs" title="Ver Detalle Clínico Anatómico" onclick="verDetalleOdonto('$od_id_js')" style="width: 32px; height: 32px; padding: 0;">
-                                            <i class="bi bi-eye-fill"></i>
+                                <td class="text-end fw-bold text-danger">\$$od_imp_fmt <span class="text-muted small fw-normal">MXN</span></td>
+                                <td class="text-end">
+                                    <div class="exp-action-group">
+                                        <button type="button" class="exp-action-pill is-toggle" title="Ver Detalle Clínico Anatómico" onclick="verDetalleOdonto('$od_id_js')">
+                                            <i class="bi bi-eye-fill"></i><span>Detalle</span>
                                         </button>
-                                        <!-- VISOR: Abre en OSOdontograma Viewer Pro -->
-                                        <a href="render_visor_odontograma.pl?id=$d->{id_paciente}&id_odonto=$od_id" target="_blank" class="btn btn-sm btn-outline-primary rounded-circle shadow-xs" title="Abrir y Editar en OSOdontograma Viewer" style="width: 32px; height: 32px; padding: 0; display: inline-flex; align-items: center; justify-content: center;">
-                                            <i class="bi bi-display"></i>
+                                        <a href="render_visor_odontograma.pl?id=$d->{id_paciente}&id_odonto=$od_id" target="_blank" class="exp-action-pill is-view" title="Abrir en OSOdontograma Viewer">
+                                            <i class="bi bi-display"></i><span>Visor</span>
                                         </a>
-                                        <!-- RENOMBRAR: Editar Alias, Estado y Notas -->
-                                        <button type="button" class="btn btn-sm btn-outline-secondary rounded-circle shadow-xs" title="Editar Alias, Estado u Observaciones" onclick="editarOdontoMeta('$od_id_js')" style="width: 32px; height: 32px; padding: 0;">
-                                            <i class="bi bi-tag-fill"></i>
-                                        </button>
-                                        <!-- ELIMINAR: Borrar Odontograma -->
-                                        <button type="button" class="btn btn-sm btn-outline-danger rounded-circle shadow-xs" title="Eliminar Odontograma" onclick="eliminarOdonto('$od_id_js', '$od_alias_js')" style="width: 32px; height: 32px; padding: 0;">
-                                            <i class="bi bi-trash3-fill"></i>
-                                        </button>
+                                        $btn_od_edit
+                                        $btn_od_del
                                     </div>
                                 </td>
                             </tr>
@@ -872,24 +833,17 @@ HTML
 HTML
     } else {
         print <<HTML;
-                    </div>
-                </div>
-
-                <div class="text-center py-5">
-                    <div class="p-3 bg-light rounded-circle d-inline-flex align-items-center justify-content-center mb-3" style="width: 70px; height: 70px;">
-                        <i class="bi bi-journal-plus display-6" style="color: var(--md-teal-clinical, #19B7A5);"></i>
-                    </div>
-                    <h5 class="fw-bold text-dark mb-1">Sin odontogramas registrados</h5>
-                    <p class="text-muted small mb-4">La dentici&oacute;n permanente del paciente no tiene estudios ni planes de tratamiento registrados a&uacute;n.</p>
-                    <button type="button" onclick="abrirModalNuevoOdonto()" class="btn btn-medentia px-4 py-2 rounded-pill fw-bold shadow-sm d-inline-flex align-items-center gap-2">
-                        <i class="bi bi-plus-circle-fill"></i>
-                        <span>Crear Primer Odontograma en OSOdontograma Viewer</span>
-                    </button>
+                <div class="text-center py-4">
+                    <i class="bi bi-journal-plus fs-1 text-muted opacity-50 d-block mb-2"></i>
+                    <div class="fw-semibold text-dark mb-1">Sin odontogramas registrados</div>
+                    <p class="text-muted small mb-3">La dentici&oacute;n permanente del paciente no tiene estudios ni planes de tratamiento registrados a&uacute;n.</p>
+                    $btn_nuevo_odonto_html
                 </div>
 HTML
     }
 
     print <<HTML;
+                </div>
             </div>
 
             <!-- Contenedor JSON seguro para hidratar cliente JS -->
@@ -921,25 +875,47 @@ HTML
                     }
                 });
 
-                // 1. Inicializar DataTable Maestro de Odontogramas (5 columnas) sólo si existe en el DOM
+                // 1. Inicializar DataTable Maestro de Odontogramas homologado (Multi-Tier)
                 if (document.getElementById('tablaOdontoHub') && window.jQuery && $.fn.DataTable && !$.fn.DataTable.isDataTable('#tablaOdontoHub')) {
-                    $('#tablaOdontoHub').DataTable({
+                    const dtOd = $('#tablaOdontoHub').DataTable({
+                        deferRender: true,
                         language: { url: 'https://cdn.datatables.net/plug-ins/1.13.6/i18n/es-MX.json' },
                         pageLength: 10,
                         order: [[1, 'desc']],
-                        dom: "<'row mb-3 align-items-center'<'col-sm-12 col-md-6 d-flex flex-wrap gap-2'B><'col-sm-12 col-md-6'f>>" +
-                             "<'row'<'col-sm-12'tr>>" +
-                             "<'row mt-3'<'col-sm-12 col-md-5'i><'col-sm-12 col-md-7'p>>",
-                        buttons: [
-                            { extend: 'copy', text: '<i class="bi bi-clipboard me-1"></i> COPY', className: 'btn btn-light fw-bolder border shadow-sm', style: 'border-radius: 12px;' },
-                            { extend: 'excel', text: '<i class="bi bi-file-earmark-excel me-1"></i> EXCEL', className: 'btn btn-light fw-bolder border shadow-sm', style: 'border-radius: 12px;' },
-                            { extend: 'pdf', text: '<i class="bi bi-file-earmark-pdf me-1"></i> PDF', className: 'btn btn-light fw-bolder border shadow-sm', style: 'border-radius: 12px;' },
-                            { extend: 'print', text: '<i class="bi bi-printer me-1"></i> PRINT', className: 'btn btn-light fw-bolder border shadow-sm', style: 'border-radius: 12px;' }
-                        ]
+                        dom: 'Brt<"exp-dt-footer d-flex flex-column flex-md-row justify-content-between align-items-center gap-2"i p>',
+                        columnDefs: [{ orderable: false, searchable: false, targets: 4 }],
+                        buttons: {
+                            dom: {
+                                container: { className: 'dt-buttons exp-export-toolbar' },
+                                button: { className: 'exp-btn-export' }
+                            },
+                            buttons: [
+                                { extend: 'copy', text: '<i class="bi bi-clipboard"></i><span class="d-none d-md-inline">Copiar</span>', titleAttr: 'Copiar', exportOptions: { columns: [0, 1, 2, 3] } },
+                                { extend: 'excel', text: '<i class="bi bi-file-earmark-excel"></i><span class="d-none d-md-inline">Excel</span>', titleAttr: 'Excel', exportOptions: { columns: [0, 1, 2, 3] } },
+                                { extend: 'pdf', text: '<i class="bi bi-file-earmark-pdf"></i><span class="d-none d-md-inline">PDF</span>', titleAttr: 'PDF', exportOptions: { columns: [0, 1, 2, 3] } },
+                                { extend: 'print', text: '<i class="bi bi-printer"></i><span class="d-none d-md-inline">Imprimir</span>', titleAttr: 'Imprimir', exportOptions: { columns: [0, 1, 2, 3] } }
+                            ]
+                        }
                     });
-                    $('.dt-buttons .btn').css({ 'border-radius': '12px', 'font-weight': '800', 'color': '#475569', 'border-color': '#e2e8f0' });
-                    $('#tablaOdontoHub_filter input').attr('placeholder', 'Buscar odontograma...').addClass('form-control rounded-pill px-3 shadow-sm').css('border-color', '#e2e8f0');
-                    $('#tablaOdontoHub_filter label').contents().filter(function(){ return this.nodeType === 3; }).remove();
+                    dtOd.buttons().container().appendTo('#odontoExportSlot');
+
+                    // Conteos reales para píldoras Tier 3
+                    const estCols = dtOd.column(2).data().toArray().map(v => String(v || '').replace(/<[^>]*>/g, '').trim());
+                    const setC = (id, n) => { const el = document.getElementById(id); if (el) el.textContent = String(n); };
+                    setC('cntOdontoTodos', estCols.length);
+                    setC('cntOdontoProceso', estCols.filter(x => /En Proceso|Activo/i.test(x)).length);
+                    setC('cntOdontoPlan', estCols.filter(x => /Planificado|Presupuesto/i.test(x)).length);
+                    setC('cntOdontoFin', estCols.filter(x => /Finalizado|Completado/i.test(x)).length);
+
+                    const inpOd = document.getElementById('odontoBuscadorLocal');
+                    if (inpOd) {
+                        inpOd.addEventListener('input', function() { dtOd.search(this.value).draw(); });
+                    }
+                    window.filtrarOdontoTab = function(estado, btn) {
+                        document.querySelectorAll('#odontoFiltroPills .exp-mt-filter-pill').forEach(p => p.classList.remove('active'));
+                        if (btn) btn.classList.add('active');
+                        dtOd.column(2).search(estado === 'todos' ? '' : estado, false, false).draw();
+                    };
                 }
 
                 // 2. Inicializar DataTable de Detalle Anatómico (dentro del modal)
@@ -1242,24 +1218,40 @@ JS
 
     print <<HTML;
         <!-- 10: CONSULTAS (HUB CLÍNICO) -->
-        <section class="sdm-tab-sec d-none" id="tab10">
-            <div class="d-flex justify-content-between align-items-start align-items-md-center mb-4 flex-column flex-md-row gap-3">
-                <div class="d-flex align-items-center gap-3">
-                    <div class="rounded-circle d-flex align-items-center justify-content-center flex-shrink-0" style="width: 44px; height: 44px; background: rgba(25, 183, 165, 0.12); border: 1.5px solid rgba(25, 183, 165, 0.3);">
-                        <i class="bi bi-heart-pulse-fill fs-5" style="color: var(--md-teal-clinical, #19B7A5);"></i>
+        <section class="sdm-tab-sec exp-mt-sec d-none" id="tab10">
+            <div class="exp-mt-shell">
+                <div class="exp-mt-tier2">
+                    <div class="exp-mt-subtitle-wrap">
+                        <span class="exp-mt-subtitle-icon"><i class="bi bi-activity"></i></span>
+                        <h3 class="exp-mt-subtitle">Hub de Consultas &amp; Trazabilidad</h3>
+                        <span class="exp-mt-norm-badge">Atenci&oacute;n Cl&iacute;nica NOM-004</span>
                     </div>
-                    <div>
-                        <h4 class="fw-bold plus-jakarta m-0" style="color: var(--md-blue-deep, #0A2A66); letter-spacing: -0.4px;">Hub de Consultas</h4>
-                        <p class="text-muted small m-0" style="font-size: 0.72rem; letter-spacing: 0.3px;">ATENCI&Oacute;N CL&Iacute;NICA Y TRAZABILIDAD</p>
+                    <div class="exp-mt-tier2-actions">
+                        <a href="agenda_main.pl?id=$paciente->{id_paciente}" class="exp-btn-tier-secondary">
+                            <i class="bi bi-calendar-event"></i><span>Gestionar Agenda</span>
+                        </a>
+                        $btn_nueva_consulta_html
                     </div>
                 </div>
-                <div class="d-flex gap-2 flex-wrap w-100 w-md-auto">
-                    <a href="agenda_main.pl?id=$paciente->{id_paciente}" class="btn btn-sm rounded-pill px-3 py-2 fw-semibold d-flex align-items-center justify-content-center border" style="background:#FFFFFF; border-color: rgba(25, 183, 165, 0.4) !important; color: var(--md-blue-deep, #0A2A66); font-size: 0.82rem;">
-                        <i class="bi bi-calendar-event me-2" style="color: var(--md-teal-clinical, #19B7A5);"></i>Gestionar Agenda
-                    </a>
-                    <a href="render_consultas_privado.pl?id=$paciente->{id_paciente}" onclick="notificarInicioConsultaAgenda('', '$paciente->{id_paciente}')" class="btn btn-sm rounded-pill px-3.5 py-2 fw-semibold d-flex align-items-center justify-content-center text-white shadow-xs" style="background: var(--md-blue-deep, #0A2A66); font-size: 0.82rem;">
-                        <i class="bi bi-lightning-charge-fill me-2" style="color: #00C0B5;"></i>Consulta Express (Sin Cita)
-                    </a>
+                <div class="exp-mt-tier3">
+                    <div class="exp-mt-pills" role="group" id="consultasFiltroPills" aria-label="Filtros de consultas">
+                        <button type="button" class="exp-mt-filter-pill active" data-filtro="todas" onclick="filtrarConsultasTab('todas', this)">
+                            <span>Todas</span>
+                            <span class="exp-mt-pill-count">$count_consultas</span>
+                        </button>
+                        <button type="button" class="exp-mt-filter-pill" data-filtro="cita" onclick="filtrarConsultasTab('cita', this)">
+                            <span>Con Cita</span>
+                            <span class="exp-mt-pill-count" id="cntConsConCita">0</span>
+                        </button>
+                        <button type="button" class="exp-mt-filter-pill" data-filtro="receta" onclick="filtrarConsultasTab('receta', this)">
+                            <span>Con Receta</span>
+                            <span class="exp-mt-pill-count" id="cntConsConReceta">0</span>
+                        </button>
+                    </div>
+                    <div class="exp-mt-search-pill">
+                        <i class="bi bi-search"></i>
+                        <input type="search" id="consultasBuscadorLocal" placeholder="Buscar motivo, diagn&oacute;stico o m&eacute;dico..." aria-label="Buscar consulta">
+                    </div>
                 </div>
             </div>
 
@@ -1362,25 +1354,28 @@ HTML
             # Truncar textos largos
             my $diag_trunc = length($diagnostico) > 80 ? substr($diagnostico, 0, 80) . '...' : $diagnostico;
             
-            my $badge_cita = $cons->{id_cita} ? "<span class='badge bg-info-subtle text-info border border-info-subtle mb-2'><i class='bi bi-link-45deg me-1'></i>Vinculado a Cita</span>" : "<span class='badge bg-secondary-subtle text-secondary border border-secondary-subtle mb-2'>Consulta Express</span>";
+            my $badge_cita = $cons->{id_cita}
+                ? '<span class="exp-pill-badge exp-pill-cyan mb-2"><i class="bi bi-link-45deg"></i>Vinculado a Cita</span>'
+                : '<span class="exp-pill-badge exp-pill-slate mb-2">Consulta Express</span>';
+            my $data_con_cita = $cons->{id_cita} ? '1' : '0';
             
             my $meds_count = $cons->{meds_count} // 0;
             if (!$meds_count && $cons->{data}->{medicamentos} && ref($cons->{data}->{medicamentos}) eq 'ARRAY') {
                 $meds_count = scalar @{$cons->{data}->{medicamentos}};
             }
             my $tiene_receta = $cons->{tiene_receta} // (($cons->{data}->{requiere_receta} && $cons->{data}->{requiere_receta} eq '1' && $meds_count > 0) ? 1 : 0);
-            my $receta_html = $tiene_receta ? "<div class='mt-3 pt-3 border-top'><span class='badge bg-light text-dark border'><i class='bi bi-prescription2 text-teal me-1' style='color:#00C0B5;'></i> $meds_count F&aacute;rmaco(s) recetado(s)</span></div>" : "";
-            my $btn_receta = $tiene_receta ? qq{<a href="../api/imprimir_receta_api.pl?id_consulta=$cons->{id_consulta}" target="_blank" class="btn btn-sm rounded-pill px-3 fw-bold" style="border:1px solid #00C0B5; color:#00847D; background:#F0FDFA;" title="Receta Médica Digital COFEPRIS"><i class="bi bi-prescription2 me-1"></i>Receta</a>} : "";
+            my $receta_html = $tiene_receta ? "<div class='mt-3 pt-3 border-top'><span class='exp-pill-badge exp-pill-teal'><i class='bi bi-prescription2'></i>$meds_count F&aacute;rmaco(s) recetado(s)</span></div>" : "";
+            my $btn_receta = $tiene_receta ? qq{<a href="../api/imprimir_receta_api.pl?id_consulta=$cons->{id_consulta}" target="_blank" class="exp-action-pill is-toggle" title="Receta Médica Digital COFEPRIS"><i class="bi bi-prescription2"></i><span>Receta</span></a>} : "";
 
             my $tiene_consentimiento = $cons->{tiene_consentimiento} // (($cons->{data}->{requiere_consentimiento} && $cons->{data}->{requiere_consentimiento} eq '1') ? 1 : 0);
-            my $btn_consentimiento = $tiene_consentimiento ? qq{<a href="../api/imprimir_consentimiento_api.pl?id_consulta=$cons->{id_consulta}" target="_blank" class="btn btn-sm btn-outline-primary rounded-pill px-3 fw-bold"><i class="bi bi-file-earmark-text me-1"></i>Consentimiento</a>} : "";
+            my $btn_consentimiento = $tiene_consentimiento ? qq{<a href="../api/imprimir_consentimiento_api.pl?id_consulta=$cons->{id_consulta}" target="_blank" class="exp-action-pill is-view"><i class="bi bi-file-earmark-text"></i><span>Consentimiento</span></a>} : "";
 
             my $nombre_medico = obtener_nombre_medico($cons->{id_medico});
 
             my $recibo_param_str = $cons->{folio_recibo} ? "id_consulta=$cons->{folio_recibo}&folio=$cons->{folio_recibo}" : "id_consulta=$cons->{id_consulta}";
 
             print <<HTML;
-                <div class="timeline-item">
+                <div class="timeline-item exp-consulta-item" data-con-cita="$data_con_cita" data-con-receta="$tiene_receta">
                     <div class="timeline-dot" style="border-color: var(--md-teal-clinical)"></div>
                     <div class="timeline-card card-medentia-aura p-3 p-md-4 border-0 shadow-sm" style="border-radius: 1.25rem;">
                         <div class="d-flex justify-content-between align-items-start mb-2 flex-column flex-md-row gap-3">
@@ -1392,11 +1387,11 @@ HTML
                             <div class="text-start text-md-end w-100 w-md-auto">
                                 <div class="fw-black" style="font-size: 1.1rem; color: var(--md-teal-clinical);">$cons->{fecha}</div>
                                 <div class="small text-muted fw-bold">M&eacute;dico: $nombre_medico</div>
-                                <div class="d-flex gap-2 justify-content-start justify-content-md-end mt-2 flex-wrap">
-                                    <a href="consulta_detalles.pl?id_consulta=$cons->{id_consulta}" class="btn btn-sm btn-outline-primary rounded-pill px-3 fw-bold"><i class="bi bi-eye-fill me-1"></i>Detalles</a>
+                                <div class="exp-action-group justify-content-start justify-content-md-end mt-2">
+                                    <a href="consulta_detalles.pl?id_consulta=$cons->{id_consulta}" class="exp-action-pill is-view"><i class="bi bi-eye-fill"></i><span>Detalles</span></a>
                                     $btn_receta
                                     $btn_consentimiento
-                                    <a href="../api/$recibo_script?$recibo_param_str" target="_blank" class="btn btn-sm btn-outline-primary rounded-pill px-3 fw-bold"><i class="bi bi-receipt me-1"></i>Recibo</a>
+                                    <a href="../api/$recibo_script?$recibo_param_str" target="_blank" class="exp-action-pill is-edit"><i class="bi bi-receipt"></i><span>Recibo</span></a>
                                 </div>
                             </div>
                         </div>
@@ -1419,7 +1414,7 @@ HTML
         </section>
 
         <!-- 11: REPOSITORIO DE CONSENTIMIENTOS INFORMADOS Y DOCS LEGALES (NOM-004-SSA3) -->
-        <section class="sdm-tab-sec d-none" id="tab11">
+        <section class="sdm-tab-sec exp-mt-sec d-none" id="tab11">
             <div id="consRbacConfig" class="d-none"
                  data-can-create="$cons_can_create"
                  data-can-update="$cons_can_update"
@@ -1427,17 +1422,17 @@ HTML
             </div>
 
             <!-- SHELL INTEGRADO BAJO TIER 1 (#mainPatientHeader.two-tier-attached) -->
-            <div class="exp-cons-shell">
+            <div class="exp-mt-shell">
                 <!-- TIER 2: SUBTÍTULO CONTEXTUAL + ACCIONES -->
-                <div class="exp-cons-tier2">
-                    <div class="exp-cons-subtitle-wrap">
-                        <span class="exp-cons-subtitle-icon">
+                <div class="exp-mt-tier2">
+                    <div class="exp-mt-subtitle-wrap">
+                        <span class="exp-mt-subtitle-icon">
                             <i class="bi bi-file-earmark-check-fill"></i>
                         </span>
-                        <h3 class="exp-cons-subtitle">Expediente Legal &amp; Consentimientos</h3>
-                        <span class="exp-cons-norm-badge">NOM-004-SSA3 / NOM-006-SSA3</span>
+                        <h3 class="exp-mt-subtitle">Expediente Legal &amp; Consentimientos</h3>
+                        <span class="exp-mt-norm-badge">NOM-004-SSA3 / NOM-006-SSA3</span>
                     </div>
-                    <div class="exp-cons-tier2-actions">
+                    <div class="exp-mt-tier2-actions">
                         <button type="button" class="exp-btn-tier-secondary" onclick="cargarConsentimientosHub()" title="Actualizar repositorio de consentimientos">
                             <i class="bi bi-arrow-clockwise"></i>
                             <span>Actualizar</span>
@@ -1447,23 +1442,23 @@ HTML
                 </div>
 
                 <!-- TIER 3: PÍLDORAS INTERACTIVAS DE FILTRO + BUSCADOR -->
-                <div class="exp-cons-tier3">
-                    <div class="exp-tier-pills" role="group" id="consFiltroPills" aria-label="Filtros de consentimientos">
-                        <button type="button" class="exp-filter-pill active" data-filtro="todos" onclick="seleccionarFiltroCons('todos', this)">
+                <div class="exp-mt-tier3">
+                    <div class="exp-mt-pills" role="group" id="consFiltroPills" aria-label="Filtros de consentimientos">
+                        <button type="button" class="exp-mt-filter-pill active" data-filtro="todos" onclick="seleccionarFiltroCons('todos', this)">
                             <span>Total de documentos</span>
-                            <span class="exp-pill-count" id="kpi-cons-total">0</span>
+                            <span class="exp-mt-pill-count" id="kpi-cons-total">0</span>
                         </button>
-                        <button type="button" class="exp-filter-pill" data-filtro="firmados" onclick="seleccionarFiltroCons('firmados', this)">
+                        <button type="button" class="exp-mt-filter-pill" data-filtro="firmados" onclick="seleccionarFiltroCons('firmados', this)">
                             <span>Firmados por paciente</span>
-                            <span class="exp-pill-count" id="kpi-cons-firmados">0</span>
+                            <span class="exp-mt-pill-count" id="kpi-cons-firmados">0</span>
                         </button>
-                        <button type="button" class="exp-filter-pill" data-filtro="procedimientos" onclick="seleccionarFiltroCons('procedimientos', this)">
+                        <button type="button" class="exp-mt-filter-pill" data-filtro="procedimientos" onclick="seleccionarFiltroCons('procedimientos', this)">
                             <span>Procedimientos m&eacute;dicos</span>
-                            <span class="exp-pill-count" id="kpi-cons-procedimientos">0</span>
+                            <span class="exp-mt-pill-count" id="kpi-cons-procedimientos">0</span>
                         </button>
                     </div>
 
-                    <div class="exp-tier-search-pill">
+                    <div class="exp-mt-search-pill">
                         <i class="bi bi-search"></i>
                         <input type="search" id="consBuscadorLocal" placeholder="Buscar folio, procedimiento o m&eacute;dico..." aria-label="Buscar consentimiento">
                     </div>
@@ -1471,17 +1466,17 @@ HTML
             </div>
 
             <!-- TARJETA DATATABLE HOMOLOGADA + BARRA DE EXPORTACIÓN -->
-            <div class="card card-mobile-flush exp-cons-table-card mb-4">
+            <div class="card card-mobile-flush exp-mt-table-card mb-4">
                 <div class="card-body p-2.5 p-md-3">
-                    <div class="exp-cons-export-bar">
+                    <div class="exp-mt-export-bar">
                         <div id="consExportSlot" class="d-flex justify-content-center justify-content-md-start"></div>
                         <div class="d-flex align-items-center gap-2 ms-auto">
-                            <span class="exp-cons-norm-badge" id="lblConsResumenTabla">0 documentos visibles</span>
+                            <span class="exp-mt-norm-badge" id="lblConsResumenTabla">0 documentos visibles</span>
                         </div>
                     </div>
 
                     <div class="table-responsive">
-                        <table class="table table-hover align-middle w-100" id="tablaConsentimientosHub">
+                        <table class="table table-hover align-middle w-100 exp-mt-table-diamond" id="tablaConsentimientosHub">
                             <thead>
                                 <tr>
                                     <th>FOLIO</th>
@@ -1580,44 +1575,73 @@ HTML
         </section>
 
         <!-- 7: RADIOGRAFÍAS / HUB DE ESTUDIOS -->
-        <section class="sdm-tab-sec d-none" id="tab7">
-            <div class="d-flex justify-content-between align-items-center mb-5 flex-wrap gap-3">
-                <div>
-                    <h3 class="fw-black m-0" style="color: var(--md-blue-deep);">Hub de Im&aacute;genes y Estudios</h3>
-                    <p class="text-muted small fw-bold">ADMINISTRADOR PACS Y VISOR DICOM</p>
+        <section class="sdm-tab-sec exp-mt-sec d-none" id="tab7">
+            <div class="exp-mt-shell">
+                <div class="exp-mt-tier2">
+                    <div class="exp-mt-subtitle-wrap">
+                        <span class="exp-mt-subtitle-icon"><i class="bi bi-camera-video-fill"></i></span>
+                        <h3 class="exp-mt-subtitle">Hub de Im&aacute;genes y Estudios PACS</h3>
+                        <span class="exp-mt-norm-badge">DICOM / NOM-004</span>
+                    </div>
+                    <div class="exp-mt-tier2-actions">
+                        <a href="render_visor_medico.pl?id=$paciente->{id_paciente}" target="_blank" class="exp-btn-tier-primary">
+                            <i class="bi bi-display"></i><span>Lanzar SDM Viewer</span>
+                        </a>
+                    </div>
                 </div>
-                <div class="d-flex gap-2 p-1 bg-transparent flex-wrap">
-                    <a href="render_visor_medico.pl?id=$paciente->{id_paciente}" target="_blank" class="btn btn-medentia btn-sm d-flex align-items-center px-4">
-                        <i class="bi bi-display me-2" style="color: var(--md-cyan-ia);"></i>Lanzar SDM Viewer
-                    </a>
+                <div class="exp-mt-tier3">
+                    <div class="exp-mt-pills" role="group" id="rxFiltroPills" aria-label="Filtros por modalidad PACS">
+                        <button type="button" class="exp-mt-filter-pill active" data-filtro="todos" onclick="filtrarRxTab('todos', this)">
+                            <span>Todos</span>
+                            <span class="exp-mt-pill-count" id="cntRxTodos">0</span>
+                        </button>
+                        <button type="button" class="exp-mt-filter-pill" data-filtro="XR" onclick="filtrarRxTab('XR', this)">
+                            <span>XR</span>
+                            <span class="exp-mt-pill-count" id="cntRxXR">0</span>
+                        </button>
+                        <button type="button" class="exp-mt-filter-pill" data-filtro="CT" onclick="filtrarRxTab('CT', this)">
+                            <span>CT</span>
+                            <span class="exp-mt-pill-count" id="cntRxCT">0</span>
+                        </button>
+                        <button type="button" class="exp-mt-filter-pill" data-filtro="MR" onclick="filtrarRxTab('MR', this)">
+                            <span>MR</span>
+                            <span class="exp-mt-pill-count" id="cntRxMR">0</span>
+                        </button>
+                    </div>
+                    <div class="exp-mt-search-pill">
+                        <i class="bi bi-search"></i>
+                        <input type="search" id="rxBuscadorLocal" placeholder="Buscar estudio, fecha o modalidad..." aria-label="Buscar estudio PACS">
+                    </div>
                 </div>
             </div>
-
-            <!-- Funciones de Subida removidas hacia el visor -->
 
             <!-- Bento Grid para el Hub de Estudios -->
             <div class="row g-4">
                 <!-- Historial Reciente de Estudios (Dinámico) -->
                 <div class="col-lg-8">
-                    <h5 class="fw-black mt-1 mb-4" style="color: var(--md-blue-deep);"><i class="bi bi-clock-history me-2" style="color: var(--md-teal-clinical);"></i>Estudios PACS</h5>
-                    <div class="table-responsive card-medentia-aura p-4 h-100 border-0">
-                        <table class="table table-hover align-middle mb-0" id="tablaEstudiosRX" style="width:100%">
-                            <thead class="table-light">
-                                <tr>
-                                    <th class="ps-3 border-0 rounded-start-3">Fecha</th>
-                                    <th class="border-0">Modalidad</th>
-                                    <th class="border-0">Descripci&oacute;n</th>
-                                    <th class="border-0 text-end pe-3 rounded-end-3">Acci&oacute;n</th>
-                                </tr>
-                            </thead>
-                            <tbody class="small">
+                    <div class="card card-mobile-flush exp-mt-table-card h-100">
+                        <div class="card-body p-2.5 p-md-3">
+                            <div class="exp-mt-export-bar">
+                                <div id="rxExportSlot" class="d-flex justify-content-center justify-content-md-start"></div>
+                                <div class="d-flex align-items-center gap-2 ms-auto">
+                                    <span class="exp-mt-norm-badge"><i class="bi bi-clock-history me-1"></i>Estudios PACS</span>
+                                </div>
+                            </div>
+                            <div class="table-responsive">
+                                <table class="table table-hover align-middle w-100 exp-mt-table-diamond" id="tablaEstudiosRX">
+                                    <thead>
+                                        <tr>
+                                            <th>FECHA</th>
+                                            <th>MODALIDAD</th>
+                                            <th>DESCRIPCI&Oacute;N</th>
+                                            <th class="text-end">ACCIONES</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
 HTML
     my $ESTUDIOS_FILE_PATH = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'estudios.dat');
     my $todos_estudios = leer_tabla($ESTUDIOS_FILE_PATH, '\|');
     my @estudios_pac = grep { $_->[1] eq $d->{id_paciente} } @$todos_estudios;
-    
-    # Sort reverse chronological (assuming simple string sort works for DD/MM/YYYY, though ideal is proper date sort)
-    # We will just reverse the array since new ones are appended.
     @estudios_pac = reverse @estudios_pac;
     
     if (@estudios_pac) {
@@ -1627,24 +1651,32 @@ HTML
             my $modalidad = $est->[3];
             my $desc = $est->[4];
             
-            my $mod_badge = 'bg-secondary-subtle text-secondary border border-secondary-subtle';
-            if ($modalidad eq 'CT') { $mod_badge = 'bg-primary-subtle text-primary border border-primary-subtle'; }
-            elsif ($modalidad eq 'XR') { $mod_badge = 'bg-info-subtle text-info border border-info-subtle'; }
-            elsif ($modalidad eq 'MR') { $mod_badge = 'bg-warning-subtle text-warning border border-warning-subtle'; }
+            my $mod_badge = 'exp-pill-slate';
+            if ($modalidad eq 'CT') { $mod_badge = 'exp-pill-navy'; }
+            elsif ($modalidad eq 'XR') { $mod_badge = 'exp-pill-cyan'; }
+            elsif ($modalidad eq 'MR') { $mod_badge = 'exp-pill-amber'; }
             
-            # Sanitizar descripcion para JS
             my $safe_desc = $desc;
             $safe_desc =~ s/'/\\'/g;
 
+            my $btn_rx_edit = $cons_can_update
+                ? qq{<button type="button" class="exp-action-pill is-edit" onclick="editarEstudio($id_estudio, '$safe_desc')" title="Editar Descripción"><i class="bi bi-pencil"></i><span>Editar</span></button>}
+                : '';
+            my $btn_rx_del = $cons_can_delete
+                ? qq{<button type="button" class="exp-action-pill is-delete" onclick="eliminarEstudio($id_estudio)" title="Eliminar Estudio"><i class="bi bi-trash3"></i><span>Eliminar</span></button>}
+                : '';
+
             print <<HTML;
                                 <tr>
-                                    <td class="ps-3 fw-bold">$fecha</td>
-                                    <td><span class="badge $mod_badge">$modalidad</span></td>
-                                    <td class="fw-bold text-dark">$desc</td>
-                                    <td class="text-end pe-3 text-nowrap">
-                                        <a href="render_visor_medico.pl?id=$d->{id_paciente}&estudio_id=$id_estudio" target="_blank" class="btn btn-sm rounded-circle btn-outline-primary ms-1" style="width: 32px; height: 32px; padding: 0; line-height: 30px;" title="Abrir Visor"><i class="bi bi-box-arrow-up-right"></i></a>
-                                        <button class="btn btn-sm rounded-circle btn-outline-warning ms-1" style="width: 32px; height: 32px; padding: 0; line-height: 30px;" onclick="editarEstudio($id_estudio, '$safe_desc')" title="Editar Descripción"><i class="bi bi-pencil"></i></button>
-                                        <button class="btn btn-sm rounded-circle btn-outline-danger ms-1" style="width: 32px; height: 32px; padding: 0; line-height: 30px;" onclick="eliminarEstudio($id_estudio)" title="Eliminar"><i class="bi bi-trash"></i></button>
+                                    <td class="fw-semibold">$fecha</td>
+                                    <td><span class="exp-pill-badge $mod_badge">$modalidad</span></td>
+                                    <td class="exp-rx-desc fw-semibold">$desc</td>
+                                    <td class="text-end">
+                                        <div class="exp-action-group">
+                                            <a href="render_visor_medico.pl?id=$d->{id_paciente}&estudio_id=$id_estudio" target="_blank" class="exp-action-pill is-view" title="Abrir Visor"><i class="bi bi-box-arrow-up-right"></i><span>Visor</span></a>
+                                            $btn_rx_edit
+                                            $btn_rx_del
+                                        </div>
                                     </td>
                                 </tr>
 HTML
@@ -1654,8 +1686,10 @@ HTML
     }
     
     print <<HTML;
-                            </tbody>
-                        </table>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
                     </div>
                 </div>
 
@@ -1666,44 +1700,44 @@ HTML
     print <<'JS';
                 <script>
                     document.addEventListener('DOMContentLoaded', function() {
+                        if (!document.getElementById('tablaEstudiosRX') || !window.jQuery || !$.fn.DataTable) return;
                         const tbl = $('#tablaEstudiosRX').DataTable({
+                            deferRender: true,
                             language: { url: 'https://cdn.datatables.net/plug-ins/1.13.6/i18n/es-MX.json' },
                             pageLength: 10,
-                            dom: "<'row mb-3 align-items-center'<'col-sm-12 col-md-6 d-flex flex-wrap gap-2'B><'col-sm-12 col-md-6'f>>" +
-                                 "<'row'<'col-sm-12'tr>>" +
-                                 "<'row mt-3'<'col-sm-12 col-md-5'i><'col-sm-12 col-md-7'p>>",
-                            buttons: [
-                                {
-                                    extend: 'copy',
-                                    text: '<i class="bi bi-clipboard me-1"></i> COPY',
-                                    className: 'btn btn-light fw-bolder border shadow-sm',
-                                    style: 'border-radius: 12px;'
+                            dom: 'Brt<"exp-dt-footer d-flex flex-column flex-md-row justify-content-between align-items-center gap-2"i p>',
+                            columnDefs: [{ orderable: false, searchable: false, targets: 3 }],
+                            buttons: {
+                                dom: {
+                                    container: { className: 'dt-buttons exp-export-toolbar' },
+                                    button: { className: 'exp-btn-export' }
                                 },
-                                {
-                                    extend: 'excel',
-                                    text: '<i class="bi bi-file-earmark-excel me-1"></i> EXCEL',
-                                    className: 'btn btn-light fw-bolder border shadow-sm',
-                                    style: 'border-radius: 12px;'
-                                },
-                                {
-                                    extend: 'pdf',
-                                    text: '<i class="bi bi-file-earmark-pdf me-1"></i> PDF',
-                                    className: 'btn btn-light fw-bolder border shadow-sm',
-                                    style: 'border-radius: 12px;'
-                                },
-                                {
-                                    extend: 'print',
-                                    text: '<i class="bi bi-printer me-1"></i> PRINT',
-                                    className: 'btn btn-light fw-bolder border shadow-sm',
-                                    style: 'border-radius: 12px;'
-                                }
-                            ]
+                                buttons: [
+                                    { extend: 'copy', text: '<i class="bi bi-clipboard"></i><span class="d-none d-md-inline">Copiar</span>', titleAttr: 'Copiar', exportOptions: { columns: [0, 1, 2] } },
+                                    { extend: 'excel', text: '<i class="bi bi-file-earmark-excel"></i><span class="d-none d-md-inline">Excel</span>', titleAttr: 'Excel', exportOptions: { columns: [0, 1, 2] } },
+                                    { extend: 'pdf', text: '<i class="bi bi-file-earmark-pdf"></i><span class="d-none d-md-inline">PDF</span>', titleAttr: 'PDF', exportOptions: { columns: [0, 1, 2] } },
+                                    { extend: 'print', text: '<i class="bi bi-printer"></i><span class="d-none d-md-inline">Imprimir</span>', titleAttr: 'Imprimir', exportOptions: { columns: [0, 1, 2] } }
+                                ]
+                            }
                         });
-                        
-                        // Aplicar estilos post-init a la barra de búsqueda y botones
-                        $('.dt-buttons .btn').css({ 'border-radius': '12px', 'font-weight': '800', 'color': '#475569', 'border-color': '#e2e8f0' });
-                        $('.dataTables_filter input').attr('placeholder', 'Buscar...').addClass('form-control rounded-pill px-3 shadow-sm').css('border-color', '#e2e8f0');
-                        $('.dataTables_filter label').contents().filter(function(){ return this.nodeType === 3; }).remove();
+                        tbl.buttons().container().appendTo('#rxExportSlot');
+
+                        const modCols = tbl.column(1).data().toArray().map(v => String(v || '').replace(/<[^>]*>/g, '').trim().toUpperCase());
+                        const setR = (id, n) => { const el = document.getElementById(id); if (el) el.textContent = String(n); };
+                        setR('cntRxTodos', modCols.length);
+                        setR('cntRxXR', modCols.filter(x => x === 'XR').length);
+                        setR('cntRxCT', modCols.filter(x => x === 'CT').length);
+                        setR('cntRxMR', modCols.filter(x => x === 'MR').length);
+
+                        const inpRx = document.getElementById('rxBuscadorLocal');
+                        if (inpRx) {
+                            inpRx.addEventListener('input', function() { tbl.search(this.value).draw(); });
+                        }
+                        window.filtrarRxTab = function(mod, btn) {
+                            document.querySelectorAll('#rxFiltroPills .exp-mt-filter-pill').forEach(p => p.classList.remove('active'));
+                            if (btn) btn.classList.add('active');
+                            tbl.column(1).search(mod === 'todos' ? '' : ('^' + mod + '$'), true, false).draw();
+                        };
                     });
 
                     function eliminarEstudio(id) {
@@ -1757,7 +1791,7 @@ HTML
                                         Swal.fire('Actualizado', 'La descripción ha sido cambiada.', 'success').then(() => {
                                             let td = $('button[onclick*="editarEstudio("]').filter(function() {
                                                 return $(this).attr('onclick').indexOf(String(id)) !== -1;
-                                            }).closest('tr').find('td').eq(1);
+                                            }).closest('tr').find('td.exp-rx-desc');
                                             if(td.length) td.text(result.value);
                                         });
                                     } else {
@@ -1807,39 +1841,118 @@ JS
             </div>
         </section>
 
-        <!-- 1: FINANZAS (OPERATIVO TOTAL) -->
-        <section class="sdm-tab-sec d-none" id="tab1">
-            <h3 class="fw-black mb-4" style="color: var(--md-blue-deep);"><i class="bi bi-wallet2 me-2" style="color: var(--md-teal-clinical);"></i>Estado de Cuenta</h3>
-            <div class="row g-3 mb-4">
-                <div class="col-md-3"><div class="card-medentia-aura border-0 p-4 h-100">
-                    <span class="small fw-bold text-muted text-uppercase mb-2 d-block">Saldo Pendiente</span>
-                    <div class="d-flex justify-content-between align-items-center">
-                        <h3 id="ecSaldo" class="fw-black text-danger m-0">\$0.00</h3>
-                        <button onclick="abrirModalAbono()" class="btn btn-sm btn-outline-success fw-bold rounded-pill px-3 py-1">PAGAR</button>
+        <!-- 1: FINANZAS (MULTI-TIER HOMOLOGADO CON #tab11) -->
+        <section class="sdm-tab-sec exp-mt-sec d-none" id="tab1">
+            <div class="exp-mt-shell">
+                <div class="exp-mt-tier2">
+                    <div class="exp-mt-subtitle-wrap">
+                        <span class="exp-mt-subtitle-icon"><i class="bi bi-wallet2"></i></span>
+                        <h3 class="exp-mt-subtitle">Estado de Cuenta del Paciente</h3>
+                        <span class="exp-mt-norm-badge is-danger" id="ecSaldoCard">Saldo: <span id="ecSaldo">\$0.00</span></span>
                     </div>
-                </div></div>
-                <div class="col-md-3"><div class="card-medentia-aura border-0 p-4 h-100"><span class="small fw-bold text-muted text-uppercase mb-2 d-block">Cargos</span><h4 id="ecCargos" class="m-0 fw-bold" style="color: var(--md-blue-deep);">\$0.00</h4></div></div>
-                <div class="col-md-3"><div class="card-medentia-aura border-0 p-4 h-100"><span class="small fw-bold text-muted text-uppercase mb-2 d-block">Abonos</span><h4 id="ecAbonos" class="m-0 text-success fw-bold">\$0.00</h4></div></div>
-                <div class="col-md-3">
-                    <button class="btn btn-medentia w-100 h-100 fw-black d-flex flex-column align-items-center justify-content-center" onclick="abrirModalCarrito()">
-                        <i class="bi bi-cart-plus mb-2" style="font-size: 1.5rem; color: var(--md-cyan-ia);"></i>NUEVO CARGO
-                    </button>
+                    <div class="exp-mt-tier2-actions">
+                        <button type="button" class="exp-btn-tier-secondary" onclick="imprimirEstadoCuenta()" title="Imprimir Estado de Cuenta">
+                            <i class="bi bi-printer"></i><span>Imprimir</span>
+                        </button>
+                        $btns_finanzas_html
+                    </div>
+                </div>
+                <div class="exp-mt-tier3">
+                    <div class="exp-mt-pills" role="group" id="finFiltroPills" aria-label="Filtros de estado de cuenta">
+                        <button type="button" class="exp-mt-filter-pill active" data-filtro="todos" onclick="filtrarFinanzasTab('todos', this)">
+                            <span>Todos los Movimientos</span>
+                        </button>
+                        <button type="button" class="exp-mt-filter-pill" data-filtro="cargos" onclick="filtrarFinanzasTab('cargos', this)">
+                            <span>Cargos</span>
+                            <span class="exp-mt-pill-count" id="ecCargos">\$0.00</span>
+                        </button>
+                        <button type="button" class="exp-mt-filter-pill" data-filtro="abonos" onclick="filtrarFinanzasTab('abonos', this)">
+                            <span>Abonos</span>
+                            <span class="exp-mt-pill-count" id="ecAbonos">\$0.00</span>
+                        </button>
+                    </div>
+                    <div class="exp-mt-search-pill">
+                        <i class="bi bi-search"></i>
+                        <input type="search" id="finBuscadorLocal" placeholder="Buscar folio, fecha o concepto..." aria-label="Buscar movimiento financiero">
+                    </div>
                 </div>
             </div>
-            <div class="card-medentia-aura border-0 p-4 overflow-hidden">
-                <h6 class="fw-black mb-3" style="color: var(--md-blue-deep);">Movimientos de Cuenta</h6>
-                <div class="table-responsive">
-                    <table class="table table-sm table-hover align-middle mb-0">
-                        <thead class="table-light"><tr><th class="ps-3">Folio</th><th>Fecha</th><th>Concepto</th><th class="text-end">Cargo</th><th class="text-end">Abono</th></tr></thead>
-                        <tbody id="tbEdoCuenta" class="small"><tr><td colspan="5" class="text-center py-4">Iniciando motor financiero...</td></tr></tbody>
-                    </table>
+
+            <div class="card card-mobile-flush exp-mt-table-card mb-4">
+                <div class="card-body p-2.5 p-md-3">
+                    <div class="exp-mt-export-bar">
+                        <div class="exp-export-toolbar">
+                            <button type="button" class="exp-btn-export" onclick="imprimirEstadoCuenta()" title="Imprimir movimientos">
+                                <i class="bi bi-printer"></i><span class="d-none d-md-inline">Imprimir Estado</span>
+                            </button>
+                        </div>
+                        <div class="d-flex align-items-center gap-2 ms-auto">
+                            <span class="exp-mt-norm-badge is-navy">Movimientos de Cuenta</span>
+                        </div>
+                    </div>
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle w-100 exp-mt-table-diamond" id="tablaMovimientosExp">
+                            <thead>
+                                <tr>
+                                    <th>FOLIO</th>
+                                    <th>FECHA</th>
+                                    <th>CONCEPTO</th>
+                                    <th class="text-end">CARGO</th>
+                                    <th class="text-end">ABONO</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tbEdoCuenta">
+                                <tr><td colspan="5" class="text-center py-4 text-muted">Iniciando motor financiero...</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
                 </div>
             </div>
         </section>
 
         <!-- 2: DASHBOARD CLÍNICO (SUB-MÓDULO 1.4 REFACTORIZADO / RESUMEN) -->
-        <section class="sdm-tab-sec" id="tab2">
-            <!-- NIVEL 1: SIGNOS VITALES DE ÚLTIMA CONSULTA (DIRECTO DEBAJO DEL HERO) -->
+        <section class="sdm-tab-sec exp-mt-sec" id="tab2">
+            <div class="exp-mt-shell">
+                <div class="exp-mt-tier2">
+                    <div class="exp-mt-subtitle-wrap">
+                        <span class="exp-mt-subtitle-icon"><i class="bi bi-grid-1x2"></i></span>
+                        <h3 class="exp-mt-subtitle">Resumen Cl&iacute;nico Ejecutivo</h3>
+                        <span class="exp-mt-norm-badge">@{[ $fecha_signos ? "Última consulta: $fecha_signos" : "Sin consultas previas" ]}</span>
+                    </div>
+                    <div class="exp-mt-tier2-actions">
+                        <button type="button" class="exp-btn-tier-secondary" onclick="swTab('tab3')">
+                            <i class="bi bi-person-vcard"></i><span>Ver Ficha</span>
+                        </button>
+                        <button type="button" class="exp-btn-tier-primary" onclick="swTab('tab10')">
+                            <i class="bi bi-activity"></i><span>Ir a Consultas</span>
+                        </button>
+                    </div>
+                </div>
+                <div class="exp-mt-tier3">
+                    <div class="exp-mt-pills" role="group" aria-label="Accesos rápidos de resumen">
+                        <button type="button" class="exp-mt-filter-pill active" onclick="swTab('tab10')">
+                            <span>Atenciones</span>
+                            <span class="exp-mt-pill-count">$count_consultas</span>
+                        </button>
+                        <button type="button" class="exp-mt-filter-pill" onclick="swTab('tab10')">
+                            <span>Adherencia</span>
+                            <span class="exp-mt-pill-count">${pct_asistencia}%</span>
+                        </button>
+                        <button type="button" class="exp-mt-filter-pill" onclick="swTab('tab3')">
+                            <span>Sangre</span>
+                            <span class="exp-mt-pill-count">$d->{tipo_sangre}</span>
+                        </button>
+                    </div>
+                    <div class="d-flex align-items-center gap-2 flex-wrap">
+                        <span class="exp-pill-badge @{[ $tiene_alergias ? 'exp-pill-rose' : 'exp-pill-emerald' ]}">
+                            <i class="bi @{[ $tiene_alergias ? 'bi-exclamation-triangle-fill' : 'bi-shield-check' ]}"></i>
+                            Alergias: $alergias_txt
+                        </span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- NIVEL 1: SIGNOS VITALES DE ÚLTIMA CONSULTA -->
             <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
                 <h6 class="fw-black m-0 uppercase" style="color: var(--md-blue-deep); letter-spacing: 0.5px;"><i class="bi bi-activity me-1" style="color: var(--md-teal-clinical);"></i> Signos Vitales de &Uacute;ltima Consulta</h6>
                 <div>$badge_fecha_signos</div>
@@ -1994,20 +2107,41 @@ JS
         </section>
 
         <!-- 3: FICHA DE IDENTIFICACIÓN (SOLO LECTURA) -->
-        <section class="sdm-tab-sec d-none" id="tab3">
-            <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-3">
-                <div>
-                    <h3 class="fw-black m-0" style="color: var(--md-blue-deep);"><i class="bi bi-person-vcard-fill me-2" style="color: var(--md-teal-clinical);"></i>Ficha de Identificación</h3>
-                    <p class="text-muted small fw-bold mb-0">EXPEDIENTE MAESTRO DEL PACIENTE (LECTURA)</p>
+        <section class="sdm-tab-sec exp-mt-sec d-none" id="tab3">
+            <div class="exp-mt-shell">
+                <div class="exp-mt-tier2">
+                    <div class="exp-mt-subtitle-wrap">
+                        <span class="exp-mt-subtitle-icon"><i class="bi bi-person-vcard-fill"></i></span>
+                        <h3 class="exp-mt-subtitle">Ficha de Identificaci&oacute;n</h3>
+                        <span class="exp-mt-norm-badge">Expediente Maestro (Lectura)</span>
+                    </div>
+                    <div class="exp-mt-tier2-actions">
+                        <button type="button" class="exp-btn-tier-secondary" onclick="swTab('tab2')">
+                            <i class="bi bi-grid-1x2"></i><span>Resumen</span>
+                        </button>
+                        $btn_editar_ficha_html
+                    </div>
                 </div>
-                <div>
-                    <a href="crud_paciente.pl?id=$paciente->{id_paciente}&from=expediente" class="btn btn-medentia btn-sm rounded-pill px-4 py-2 fw-bold shadow-sm d-inline-flex align-items-center gap-2">
-                        <i class="bi bi-pencil-square" style="color: var(--md-cyan-ia);"></i><span>Editar Ficha</span>
-                    </a>
+                <div class="exp-mt-tier3">
+                    <div class="exp-mt-pills" role="group" id="fichaFiltroPills" aria-label="Secciones de la ficha">
+                        <button type="button" class="exp-mt-filter-pill active" onclick="filtrarSeccionesFicha('todas', this)">
+                            <span>Todas las secciones</span>
+                        </button>
+                        <button type="button" class="exp-mt-filter-pill" onclick="filtrarSeccionesFicha('identidad', this)">
+                            <span>Identidad y Cl&iacute;nicos</span>
+                        </button>
+                        <button type="button" class="exp-mt-filter-pill" onclick="filtrarSeccionesFicha('domicilio', this)">
+                            <span>Domicilio</span>
+                        </button>
+                        <button type="button" class="exp-mt-filter-pill" onclick="filtrarSeccionesFicha('antecedentes', this)">
+                            <span>Antecedentes</span>
+                        </button>
+                    </div>
+                    <span class="exp-pill-badge exp-pill-navy"><i class="bi bi-person-check"></i>$edad a&ntilde;os &bull; $sexo</span>
                 </div>
             </div>
 
-            <div class="row g-4">
+            <div class="row g-4" data-ficha-sec="identidad">
                 <div class="col-lg-8">
                     <div class="card-medentia-aura p-5 h-100">
                         <h5 class="fw-black mb-4" style="color: var(--md-blue-deep);"><i class="bi bi-person-lines-fill me-2" style="color: var(--md-teal-clinical);"></i>Informaci&oacute;n de Identidad</h5>
@@ -2076,7 +2210,7 @@ JS
                 my $n_int = $dom->{num_int} ? " Int. $dom->{num_int}" : '';
 
                 qq{
-                    <div class="card-medentia-aura p-5 border-0 shadow-sm mt-4 mb-4" style="border-radius: 1.5rem; background: #ffffff;">
+                    <div class="card-medentia-aura p-5 border-0 shadow-sm mt-4 mb-4" data-ficha-sec="domicilio" style="border-radius: 1.5rem; background: #ffffff;">
                         <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
                             <h5 class="fw-black m-0" style="color: var(--md-blue-deep);"><i class="bi bi-geo-alt-fill me-2" style="color: var(--md-teal-clinical);"></i>Domicilio</h5>
                             <span class="badge bg-light text-muted border px-3 py-1 rounded-pill small fw-bold"><i class="bi bi-patch-check-fill text-info me-1"></i>Cat&aacute;logo Oficial SEPOMEX / INEGI</span>
@@ -2140,7 +2274,7 @@ JS
                 $pnp_html .= qq{<span class="badge bg-light text-dark border p-2 fw-medium me-1 mb-1"><i class="bi bi-egg-fried me-1 text-info"></i><strong>Alimentación:</strong> $alim_txt</span>};
 
                 qq{
-                    <div class="card-medentia-aura p-5 border-0 shadow-sm mt-4" style="border-radius: 1.5rem; background: #ffffff;">
+                    <div class="card-medentia-aura p-5 border-0 shadow-sm mt-4" data-ficha-sec="antecedentes" style="border-radius: 1.5rem; background: #ffffff;">
                         <h5 class="fw-black mb-4" style="color: var(--md-blue-deep);"><i class="bi bi-journal-medical me-2" style="color: var(--md-teal-clinical);"></i>Antecedentes</h5>
                         <div class="row g-3">
                             <div class="col-md-4">
@@ -2233,48 +2367,98 @@ JS
             </div>
         </section>
 
-        <!-- 5: MENSAJES (COMUNICACIONES) -->
-        <section class="sdm-tab-sec d-none" id="tab5">
-            <h3 class="fw-black mb-5" style="color: var(--md-blue-deep);">Comunicaciones Enviadas</h3>
-            <div class="row g-3">
+        <!-- 5: MENSAJES (COMUNICACIONES / INBOX MULTI-TIER) -->
+        <section class="sdm-tab-sec exp-mt-sec d-none" id="tab5">
+            <div class="exp-mt-shell">
+                <div class="exp-mt-tier2">
+                    <div class="exp-mt-subtitle-wrap">
+                        <span class="exp-mt-subtitle-icon"><i class="bi bi-inbox-fill"></i></span>
+                        <h3 class="exp-mt-subtitle">Comunicaciones Enviadas (Inbox)</h3>
+                        <span class="exp-mt-norm-badge">$count_m mensajes</span>
+                    </div>
+                    <div class="exp-mt-tier2-actions">
+                        <button type="button" class="exp-btn-tier-secondary" onclick="swTab('tab2')">
+                            <i class="bi bi-grid-1x2"></i><span>Resumen</span>
+                        </button>
+                    </div>
+                </div>
+                <div class="exp-mt-tier3">
+                    <div class="exp-mt-pills" role="group" id="inboxFiltroPills" aria-label="Filtros de inbox">
+                        <button type="button" class="exp-mt-filter-pill active" data-filtro="todos" onclick="filtrarInboxTab('todos', this)">
+                            <span>Todos</span>
+                            <span class="exp-mt-pill-count" id="cntInboxTodos">$count_m</span>
+                        </button>
+                        <button type="button" class="exp-mt-filter-pill" data-filtro="adjunto" onclick="filtrarInboxTab('adjunto', this)">
+                            <span>Con Adjunto</span>
+                            <span class="exp-mt-pill-count" id="cntInboxAdj">0</span>
+                        </button>
+                        <button type="button" class="exp-mt-filter-pill" data-filtro="sin_adjunto" onclick="filtrarInboxTab('sin_adjunto', this)">
+                            <span>Solo Texto</span>
+                            <span class="exp-mt-pill-count" id="cntInboxTexto">0</span>
+                        </button>
+                    </div>
+                    <div class="exp-mt-search-pill">
+                        <i class="bi bi-search"></i>
+                        <input type="search" id="inboxBuscadorLocal" placeholder="Buscar asunto, categor&iacute;a o mensaje..." aria-label="Buscar en inbox">
+                    </div>
+                </div>
+            </div>
+
+            <div class="row g-3" id="inboxListaContenedor">
 HTML
     if (@$correos_ref) {
         foreach my $corr (@$correos_ref) {
-            # Capturar todos los detalles
-            my $id_msg = $corr->{id_correo};
+            my $id_msg = $corr->{id_correo} // '';
             my $cat    = $corr->{categoria} || 'General';
             my $adj    = $corr->{adjunto}   || 'Ninguno';
-            my $asunto_esc = $corr->{asunto}; $asunto_esc =~ s/'/\\'/g;
-            my $cuerpo_esc = $corr->{cuerpo}; $cuerpo_esc =~ s/'/\\'/g;
-            $cuerpo_esc =~ s/\r?\n/\\n/g;
+            my $fecha_m = $corr->{fecha}    || '';
+            my $has_adj = ($adj ne '' && $adj !~ /^Ninguno$/i) ? '1' : '0';
+
+            my $esc_attr_local = sub {
+                my ($v) = @_;
+                $v //= '';
+                $v =~ s/&/&amp;/g;
+                $v =~ s/"/&quot;/g;
+                $v =~ s/</&lt;/g;
+                $v =~ s/>/&gt;/g;
+                return $v;
+            };
+            my $id_attr     = $esc_attr_local->($id_msg);
+            my $asunto_attr = $esc_attr_local->($corr->{asunto});
+            my $fecha_attr  = $esc_attr_local->($fecha_m);
+            my $cuerpo_attr = $esc_attr_local->($corr->{cuerpo});
+            my $cat_attr    = $esc_attr_local->($cat);
+            my $adj_attr    = $esc_attr_local->($adj);
+            my $badge_adj   = ($has_adj eq '1')
+                ? qq{<span class="exp-pill-badge exp-pill-teal"><i class="bi bi-paperclip"></i>Adjunto</span>}
+                : '';
 
             print qq{
-                <div class="col-12">
-                    <div class="card-medentia-aura p-4 border-0 d-flex gap-4 align-items-center transition-all" 
-                         onclick="verDetalleMensaje('$id_msg', '$asunto_esc', '$corr->{fecha}', '$cuerpo_esc', '$cat', '$adj')"
-                         style="cursor: pointer;">
-                        <div class="p-3 rounded-4" style="background: rgba(25, 183, 165, 0.1); color: var(--md-teal-clinical);">
-                            <i class="bi bi-envelope-check fs-3"></i>
-                        </div>
-                        <div class="flex-grow-1 overflow-hidden">
-                            <div class="d-flex align-items-center justify-content-between gap-2 mb-1">
-                                <h6 class="fw-bold m-0 text-truncate">$corr->{asunto}</h6>
-                                <span class="badge bg-light text-muted small fw-bold">$corr->{fecha}</span>
+                <div class="col-12 exp-inbox-item" data-has-adjunto="$has_adj" data-msg-id="$id_attr" data-msg-asunto="$asunto_attr" data-msg-fecha="$fecha_attr" data-msg-cuerpo="$cuerpo_attr" data-msg-cat="$cat_attr" data-msg-adj="$adj_attr">
+                    <div class="card card-mobile-flush exp-mt-table-card p-3 d-flex flex-column flex-md-row gap-3 align-items-start align-items-md-center">
+                        <div class="exp-mt-subtitle-icon"><i class="bi bi-envelope-check-fill"></i></div>
+                        <div class="flex-grow-1 overflow-hidden w-100">
+                            <div class="d-flex align-items-center justify-content-between gap-2 flex-wrap mb-1">
+                                <span class="exp-proc-title text-truncate">$corr->{asunto}</span>
+                                <span class="exp-pill-badge exp-pill-slate"><i class="bi bi-calendar3"></i>$fecha_m</span>
                             </div>
-                            <div class="d-flex align-items-center gap-2">
-                                <span class="badge bg-primary-subtle text-primary border-0 rounded-pill px-2 py-1" style="font-size:0.6rem;">$cat</span>
-                                <p class="small text-muted mb-0 text-truncate">$corr->{cuerpo}</p>
+                            <div class="d-flex align-items-center gap-2 flex-wrap">
+                                <span class="exp-pill-badge exp-pill-navy">$cat</span>
+                                $badge_adj
+                                <span class="exp-proc-sub">$corr->{cuerpo}</span>
                             </div>
                         </div>
-                        <div class="text-muted opacity-25">
-                            <i class="bi bi-chevron-right fs-4"></i>
+                        <div class="exp-action-group ms-md-auto">
+                            <button type="button" class="exp-action-pill is-view" onclick="abrirMensajeDesdeCard(this)">
+                                <i class="bi bi-eye-fill"></i><span>Ver detalle</span>
+                            </button>
                         </div>
                     </div>
                 </div>
             };
         }
     } else {
-        print qq{<div class="text-center py-5 opacity-25"><i class="bi bi-chat-left-dots display-1 d-block mb-3"></i><p class="fw-bold">No hay mensajes registrados en la bit&aacute;cora.</p></div>};
+        print qq{<div class="col-12"><div class="card card-mobile-flush exp-mt-table-card text-center py-4 text-muted"><i class="bi bi-chat-left-dots fs-1 opacity-50 d-block mb-2"></i><div class="fw-semibold text-dark">Sin comunicaciones registradas</div><div class="small">No hay mensajes enviados en la bit&aacute;cora del paciente.</div></div></div>};
     }
     print <<HTML;
             </div>
@@ -3149,7 +3333,7 @@ HTML
 
     function seleccionarFiltroCons(filtro, btn) {
         consFiltroActivo = filtro || 'todos';
-        document.querySelectorAll('#consFiltroPills .exp-filter-pill').forEach(p => p.classList.remove('active'));
+        document.querySelectorAll('#consFiltroPills .exp-mt-filter-pill').forEach(p => p.classList.remove('active'));
         if (btn) btn.classList.add('active');
         renderConsentimientosDataTable();
     }
@@ -3328,6 +3512,122 @@ HTML
     document.addEventListener('input', function (e) {
         if (e.target && e.target.id === 'consBuscadorLocal' && dtConsentimientosHub) {
             dtConsentimientosHub.search(e.target.value).draw();
+        }
+        if (e.target && e.target.id === 'consultasBuscadorLocal') {
+            aplicarFiltrosConsultasTab();
+        }
+        if (e.target && e.target.id === 'finBuscadorLocal') {
+            aplicarFiltrosFinanzasTab();
+        }
+        if (e.target && e.target.id === 'inboxBuscadorLocal') {
+            aplicarFiltrosInboxTab();
+        }
+    });
+
+    // --- CONTROLADORES MULTI-TIER GLOBALES (#tab3, #tab10, #tab1, #tab5) ---
+    function filtrarSeccionesFicha(sec, btn) {
+        document.querySelectorAll('#fichaFiltroPills .exp-mt-filter-pill').forEach(p => p.classList.remove('active'));
+        if (btn) btn.classList.add('active');
+        document.querySelectorAll('#tab3 [data-ficha-sec]').forEach(el => {
+            const match = (sec === 'todas' || el.dataset.fichaSec === sec);
+            el.classList.toggle('d-none', !match);
+        });
+    }
+
+    let filtroConsultasEstado = 'todas';
+    function filtrarConsultasTab(filtro, btn) {
+        filtroConsultasEstado = filtro || 'todas';
+        document.querySelectorAll('#consultasFiltroPills .exp-mt-filter-pill').forEach(p => p.classList.remove('active'));
+        if (btn) btn.classList.add('active');
+        aplicarFiltrosConsultasTab();
+    }
+
+    function aplicarFiltrosConsultasTab() {
+        const q = (document.getElementById('consultasBuscadorLocal')?.value || '').trim().toLowerCase();
+        document.querySelectorAll('#tab10 .exp-consulta-item').forEach(item => {
+            const okFiltro =
+                filtroConsultasEstado === 'todas' ||
+                (filtroConsultasEstado === 'cita' && item.dataset.conCita === '1') ||
+                (filtroConsultasEstado === 'receta' && item.dataset.conReceta === '1');
+            const okTexto = !q || (item.textContent || '').toLowerCase().includes(q);
+            item.classList.toggle('d-none', !(okFiltro && okTexto));
+        });
+    }
+
+    let filtroFinanzasEstado = 'todos';
+    function filtrarFinanzasTab(filtro, btn) {
+        filtroFinanzasEstado = filtro || 'todos';
+        document.querySelectorAll('#finFiltroPills .exp-mt-filter-pill').forEach(p => p.classList.remove('active'));
+        if (btn) btn.classList.add('active');
+        aplicarFiltrosFinanzasTab();
+    }
+
+    function aplicarFiltrosFinanzasTab() {
+        const q = (document.getElementById('finBuscadorLocal')?.value || '').trim().toLowerCase();
+        document.querySelectorAll('#tbEdoCuenta tr').forEach(tr => {
+            const tds = tr.querySelectorAll('td');
+            if (tds.length < 5) return;
+            const cargoTxt = (tds[3].textContent || '').replace(/[^\d.]/g, '');
+            const abonoTxt = (tds[4].textContent || '').replace(/[^\d.]/g, '');
+            const esCargo = parseFloat(cargoTxt) > 0;
+            const esAbono = parseFloat(abonoTxt) > 0;
+            const okFiltro =
+                filtroFinanzasEstado === 'todos' ||
+                (filtroFinanzasEstado === 'cargos' && esCargo) ||
+                (filtroFinanzasEstado === 'abonos' && esAbono);
+            const okTexto = !q || (tr.textContent || '').toLowerCase().includes(q);
+            tr.classList.toggle('d-none', !(okFiltro && okTexto));
+        });
+    }
+
+    let filtroInboxEstado = 'todos';
+    function filtrarInboxTab(filtro, btn) {
+        filtroInboxEstado = filtro || 'todos';
+        document.querySelectorAll('#inboxFiltroPills .exp-mt-filter-pill').forEach(p => p.classList.remove('active'));
+        if (btn) btn.classList.add('active');
+        aplicarFiltrosInboxTab();
+    }
+
+    function aplicarFiltrosInboxTab() {
+        const q = (document.getElementById('inboxBuscadorLocal')?.value || '').trim().toLowerCase();
+        document.querySelectorAll('#tab5 .exp-inbox-item').forEach(item => {
+            const hasAdj = item.dataset.hasAdjunto === '1';
+            const okFiltro =
+                filtroInboxEstado === 'todos' ||
+                (filtroInboxEstado === 'adjunto' && hasAdj) ||
+                (filtroInboxEstado === 'sin_adjunto' && !hasAdj);
+            const okTexto = !q || (item.textContent || '').toLowerCase().includes(q);
+            item.classList.toggle('d-none', !(okFiltro && okTexto));
+        });
+    }
+
+    function abrirMensajeDesdeCard(btn) {
+        const card = btn ? btn.closest('.exp-inbox-item') : null;
+        if (!card || typeof verDetalleMensaje !== 'function') return;
+        const ds = card.dataset;
+        verDetalleMensaje(ds.msgId || '', ds.msgAsunto || '', ds.msgFecha || '', ds.msgCuerpo || '', ds.msgCat || 'General', ds.msgAdj || 'Ninguno');
+    }
+
+    document.addEventListener('DOMContentLoaded', function () {
+        // Contadores iniciales de Consultas (#tab10)
+        const cItems = Array.from(document.querySelectorAll('#tab10 .exp-consulta-item'));
+        const elCita = document.getElementById('cntConsConCita');
+        const elRec = document.getElementById('cntConsConReceta');
+        if (elCita) elCita.textContent = String(cItems.filter(i => i.dataset.conCita === '1').length);
+        if (elRec) elRec.textContent = String(cItems.filter(i => i.dataset.conReceta === '1').length);
+
+        // Contadores iniciales de Inbox (#tab5)
+        const iItems = Array.from(document.querySelectorAll('#tab5 .exp-inbox-item'));
+        const adjCnt = iItems.filter(i => i.dataset.hasAdjunto === '1').length;
+        const elAdj = document.getElementById('cntInboxAdj');
+        const elTxt = document.getElementById('cntInboxTexto');
+        if (elAdj) elAdj.textContent = String(adjCnt);
+        if (elTxt) elTxt.textContent = String(iItems.length - adjCnt);
+
+        // Sincronizar Tier 1 según el tab activo inicial (hash o tab2)
+        const activeSec = document.querySelector('.sdm-tab-sec:not(.d-none)');
+        if (activeSec && typeof syncMultiTierHeader === 'function') {
+            syncMultiTierHeader(activeSec.id);
         }
     });
 

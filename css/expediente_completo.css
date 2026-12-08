@@ -548,12 +548,13 @@ main.container-fluid {
 
 
 /* =========================================================================
-   TAB 11 — EXPEDIENTE LEGAL & CONSENTIMIENTOS (MULTI-TIER + DATATABLE DIAMOND)
-   Encapsulado estrictamente a #mainPatientHeader.two-tier-attached y #tab11
-   para NO alterar ninguno de los otros 11 tabs del expediente.
+   SISTEMA MULTI-TIER DEL EXPEDIENTE CLÍNICO (.exp-mt-*) + DATATABLE DIAMOND
+   Aplica exclusivamente a #mainPatientHeader.two-tier-attached y secciones
+   con clase .exp-mt-sec (tab1, tab2, tab3, tab5, tab6, tab7, tab10, tab11),
+   sin alterar #tab8 (FHIR), #tab9 (HL7) ni #tab12 (Quirófano).
    ========================================================================= */
 
-/* Tier 1 integrado: #mainPatientHeader se fusiona visualmente con #tab11 */
+/* Tier 1 integrado: #mainPatientHeader se fusiona visualmente con el tab activo */
 #mainPatientHeader.expediente-hero-header.two-tier-attached {
     background: var(--md-blue-deep, #0A2A66) !important;
     border-radius: 1rem 1rem 0 0 !important;
@@ -606,13 +607,14 @@ main.container-fluid {
     background: rgba(255, 255, 255, 0.14) !important;
 }
 
-/* Suprimir separación superior entre Tier 1 y Tier 2 solo cuando #tab11 está activo */
+/* Suprimir separación superior entre Tier 1 y Tier 2 en tabs Multi-Tier */
+.exp-tabs-container.mt-attached,
 .exp-tabs-container.tab11-attached {
     margin-top: 0 !important;
 }
 
-/* Cabecera combinada Tier 2 + Tier 3 dentro de #tab11 */
-#tab11 .exp-cons-shell {
+/* Cabecera combinada Tier 2 + Tier 3 */
+.exp-mt-sec .exp-mt-shell {
     background: #ffffff;
     border: 1px solid #e2e8f0;
     border-top: none;
@@ -623,7 +625,7 @@ main.container-fluid {
 }
 
 /* Tier 2: Subtítulo contextual + botones de acción */
-#tab11 .exp-cons-tier2 {
+.exp-mt-sec .exp-mt-tier2 {
     background: #f8fbff;
     border-bottom: 1px solid #e2e8f0;
     padding: 0.65rem 1.15rem;
@@ -634,14 +636,14 @@ main.container-fluid {
     gap: 0.65rem;
 }
 
-#tab11 .exp-cons-subtitle-wrap {
+.exp-mt-sec .exp-mt-subtitle-wrap {
     display: flex;
     align-items: center;
     gap: 0.55rem;
     flex-wrap: wrap;
 }
 
-#tab11 .exp-cons-subtitle-icon {
+.exp-mt-sec .exp-mt-subtitle-icon {
     width: 30px;
     height: 30px;
     border-radius: 8px;
@@ -654,7 +656,7 @@ main.container-fluid {
     flex-shrink: 0;
 }
 
-#tab11 .exp-cons-subtitle {
+.exp-mt-sec .exp-mt-subtitle {
     font-family: 'Inter', sans-serif;
     font-size: 0.95rem;
     font-weight: 700;
@@ -663,7 +665,7 @@ main.container-fluid {
     line-height: 1.2;
 }
 
-#tab11 .exp-cons-norm-badge {
+.exp-mt-sec .exp-mt-norm-badge {
     font-family: 'Inter', sans-serif;
     font-size: 0.68rem;
     font-weight: 600;
@@ -673,16 +675,29 @@ main.container-fluid {
     border-radius: 999px;
     padding: 2px 8px;
     letter-spacing: 0.2px;
+    white-space: nowrap;
 }
 
-#tab11 .exp-cons-tier2-actions {
+.exp-mt-sec .exp-mt-norm-badge.is-danger {
+    color: #9f1239;
+    background: #fff1f2;
+    border-color: #fecdd3;
+}
+
+.exp-mt-sec .exp-mt-norm-badge.is-navy {
+    color: #0A2A66;
+    background: #eff6ff;
+    border-color: #bfdbfe;
+}
+
+.exp-mt-sec .exp-mt-tier2-actions {
     display: flex;
     align-items: center;
     gap: 0.5rem;
     flex-wrap: wrap;
 }
 
-#tab11 .exp-btn-tier-primary {
+.exp-mt-sec .exp-btn-tier-primary {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -696,18 +711,19 @@ main.container-fluid {
     font-size: 0.78rem;
     font-weight: 600;
     line-height: 1.2;
+    text-decoration: none;
     cursor: pointer;
     transition: all 0.18s ease;
     box-shadow: 0 2px 6px rgba(16, 185, 129, 0.22);
 }
 
-#tab11 .exp-btn-tier-primary:hover {
+.exp-mt-sec .exp-btn-tier-primary:hover {
     background: #059669;
     color: #ffffff;
     transform: translateY(-1px);
 }
 
-#tab11 .exp-btn-tier-secondary {
+.exp-mt-sec .exp-btn-tier-secondary {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -721,18 +737,19 @@ main.container-fluid {
     font-size: 0.78rem;
     font-weight: 600;
     line-height: 1.2;
+    text-decoration: none;
     cursor: pointer;
     transition: all 0.18s ease;
 }
 
-#tab11 .exp-btn-tier-secondary:hover {
+.exp-mt-sec .exp-btn-tier-secondary:hover {
     background: #eff6ff;
     border-color: var(--md-blue-deep, #0A2A66);
     color: var(--md-blue-deep, #0A2A66);
 }
 
 /* Tier 3: Bandeja blanca de píldoras de filtro + buscador en píldora */
-#tab11 .exp-cons-tier3 {
+.exp-mt-sec .exp-mt-tier3 {
     background: #ffffff;
     padding: 0.62rem 1.15rem;
     display: flex;
@@ -742,7 +759,7 @@ main.container-fluid {
     gap: 0.65rem;
 }
 
-#tab11 .exp-tier-pills {
+.exp-mt-sec .exp-mt-pills {
     display: inline-flex;
     flex-wrap: wrap;
     align-items: center;
@@ -753,7 +770,7 @@ main.container-fluid {
     border: 1px solid #e2e8f0;
 }
 
-#tab11 .exp-filter-pill {
+.exp-mt-sec .exp-mt-filter-pill {
     display: inline-flex;
     align-items: center;
     gap: 0.4rem;
@@ -765,22 +782,23 @@ main.container-fluid {
     font-family: 'Inter', sans-serif;
     font-size: 0.75rem;
     font-weight: 600;
+    text-decoration: none;
     cursor: pointer;
     transition: all 0.18s ease;
 }
 
-#tab11 .exp-filter-pill:hover {
+.exp-mt-sec .exp-mt-filter-pill:hover {
     color: var(--md-blue-deep, #0A2A66);
     background: rgba(255, 255, 255, 0.75);
 }
 
-#tab11 .exp-filter-pill.active {
+.exp-mt-sec .exp-mt-filter-pill.active {
     background: var(--md-blue-deep, #0A2A66);
     color: #ffffff;
     box-shadow: 0 2px 6px rgba(10, 42, 102, 0.22);
 }
 
-#tab11 .exp-filter-pill .exp-pill-count {
+.exp-mt-sec .exp-mt-pill-count {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -794,12 +812,12 @@ main.container-fluid {
     color: #0f172a;
 }
 
-#tab11 .exp-filter-pill.active .exp-pill-count {
+.exp-mt-sec .exp-mt-filter-pill.active .exp-mt-pill-count {
     background: var(--md-teal-clinical, #19B7A5);
     color: #ffffff;
 }
 
-#tab11 .exp-tier-search-pill {
+.exp-mt-sec .exp-mt-search-pill {
     display: inline-flex;
     align-items: center;
     gap: 0.45rem;
@@ -811,17 +829,17 @@ main.container-fluid {
     transition: box-shadow 0.18s ease;
 }
 
-#tab11 .exp-tier-search-pill:focus-within {
+.exp-mt-sec .exp-mt-search-pill:focus-within {
     box-shadow: 0 0 0 3px rgba(25, 183, 165, 0.18);
     background: #ffffff;
 }
 
-#tab11 .exp-tier-search-pill i {
+.exp-mt-sec .exp-mt-search-pill i {
     color: var(--md-teal-clinical, #19B7A5);
     font-size: 0.82rem;
 }
 
-#tab11 .exp-tier-search-pill input {
+.exp-mt-sec .exp-mt-search-pill input {
     border: none;
     outline: none;
     background: transparent;
@@ -832,14 +850,14 @@ main.container-fluid {
 }
 
 /* Tarjeta DataTable + Barra de Exportación */
-#tab11 .exp-cons-table-card {
+.exp-mt-sec .exp-mt-table-card {
     background: #ffffff;
     border: 1px solid #e2e8f0;
     border-radius: 1rem;
     box-shadow: 0 4px 14px rgba(15, 23, 42, 0.04);
 }
 
-#tab11 .exp-cons-export-bar {
+.exp-mt-sec .exp-mt-export-bar {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -850,14 +868,14 @@ main.container-fluid {
     border-bottom: 1px solid #f1f5f9;
 }
 
-#tab11 .exp-export-toolbar {
+.exp-mt-sec .exp-export-toolbar {
     display: inline-flex;
     align-items: center;
     gap: 0.35rem;
     flex-wrap: wrap;
 }
 
-#tab11 .exp-btn-export {
+.exp-mt-sec .exp-btn-export {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -874,21 +892,21 @@ main.container-fluid {
     transition: all 0.18s ease !important;
 }
 
-#tab11 .exp-btn-export:hover {
+.exp-mt-sec .exp-btn-export:hover {
     background: var(--md-blue-deep, #0A2A66) !important;
     color: #ffffff !important;
     border-color: var(--md-blue-deep, #0A2A66) !important;
 }
 
 /* Tipografía DataTable homologada con Pacientes / Empleados / Agendas (.table-diamond) */
-#tab11 #tablaConsentimientosHub {
+.exp-mt-sec table.exp-mt-table-diamond {
     font-family: 'Inter', sans-serif !important;
     margin: 0 !important;
     border-collapse: separate !important;
     border-spacing: 0 !important;
 }
 
-#tab11 #tablaConsentimientosHub thead th {
+.exp-mt-sec table.exp-mt-table-diamond thead th {
     background-color: #F8FBFF !important;
     color: #486581 !important;
     font-family: 'Inter', sans-serif !important;
@@ -902,7 +920,7 @@ main.container-fluid {
     white-space: nowrap !important;
 }
 
-#tab11 #tablaConsentimientosHub tbody td {
+.exp-mt-sec table.exp-mt-table-diamond tbody td {
     font-family: 'Inter', sans-serif !important;
     font-size: 0.8125rem !important;
     font-weight: 400 !important;
@@ -912,25 +930,25 @@ main.container-fluid {
     vertical-align: middle !important;
 }
 
-#tab11 #tablaConsentimientosHub tbody tr:hover td {
+.exp-mt-sec table.exp-mt-table-diamond tbody tr:hover td {
     background-color: #f8fbff !important;
 }
 
-#tab11 .exp-folio-code {
+.exp-mt-sec .exp-folio-code {
     font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     font-size: 0.75rem;
     font-weight: 600;
     color: #0A2A66;
 }
 
-#tab11 .exp-proc-title {
+.exp-mt-sec .exp-proc-title {
     font-weight: 600;
     color: #102A43;
     font-size: 0.8125rem;
     line-height: 1.3;
 }
 
-#tab11 .exp-proc-sub {
+.exp-mt-sec .exp-proc-sub {
     color: #64748b;
     font-size: 0.72rem;
     max-width: 240px;
@@ -939,8 +957,8 @@ main.container-fluid {
     text-overflow: ellipsis;
 }
 
-/* Píldoras homogéneas (Ámbito, Tipo, Semáforo de Uso) — contraste WCAG AA */
-#tab11 .exp-pill-badge {
+/* Píldoras homogéneas (Ámbito, Tipo, Modalidad, Estado) — contraste WCAG AA */
+.exp-mt-sec .exp-pill-badge {
     display: inline-flex;
     align-items: center;
     gap: 0.32rem;
@@ -954,25 +972,25 @@ main.container-fluid {
     border: 1px solid transparent;
 }
 
-#tab11 .exp-pill-navy    { background: #eff6ff; color: #0A2A66; border-color: #bfdbfe; }
-#tab11 .exp-pill-indigo  { background: #eef2ff; color: #3730a3; border-color: #c7d2fe; }
-#tab11 .exp-pill-teal    { background: #f0fdfa; color: #0f766e; border-color: #99f6e4; }
-#tab11 .exp-pill-emerald { background: #ecfdf5; color: #065f46; border-color: #a7f3d0; }
-#tab11 .exp-pill-amber   { background: #fffbeb; color: #92400e; border-color: #fde68a; }
-#tab11 .exp-pill-rose    { background: #fff1f2; color: #9f1239; border-color: #fecdd3; }
-#tab11 .exp-pill-cyan    { background: #ecfeff; color: #155e75; border-color: #a5f3fc; }
-#tab11 .exp-pill-slate   { background: #f1f5f9; color: #334155; border-color: #cbd5e1; }
+.exp-mt-sec .exp-pill-navy    { background: #eff6ff; color: #0A2A66; border-color: #bfdbfe; }
+.exp-mt-sec .exp-pill-indigo  { background: #eef2ff; color: #3730a3; border-color: #c7d2fe; }
+.exp-mt-sec .exp-pill-teal    { background: #f0fdfa; color: #0f766e; border-color: #99f6e4; }
+.exp-mt-sec .exp-pill-emerald { background: #ecfdf5; color: #065f46; border-color: #a7f3d0; }
+.exp-mt-sec .exp-pill-amber   { background: #fffbeb; color: #92400e; border-color: #fde68a; }
+.exp-mt-sec .exp-pill-rose    { background: #fff1f2; color: #9f1239; border-color: #fecdd3; }
+.exp-mt-sec .exp-pill-cyan    { background: #ecfeff; color: #155e75; border-color: #a5f3fc; }
+.exp-mt-sec .exp-pill-slate   { background: #f1f5f9; color: #334155; border-color: #cbd5e1; }
 
-/* Acciones por fila: píldoras homogéneas de alto contraste */
-#tab11 .exp-action-group {
+/* Acciones por fila / tarjeta: píldoras homogéneas de alto contraste */
+.exp-mt-sec .exp-action-group {
     display: inline-flex;
     align-items: center;
     justify-content: flex-end;
     gap: 0.32rem;
-    flex-wrap: nowrap;
+    flex-wrap: wrap;
 }
 
-#tab11 .exp-action-pill {
+.exp-mt-sec .exp-action-pill {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -990,47 +1008,58 @@ main.container-fluid {
     transition: all 0.16s ease;
 }
 
-#tab11 .exp-action-pill.is-view {
+.exp-mt-sec .exp-action-pill.is-view {
     background: #eff6ff;
     color: #0A2A66;
     border-color: #bfdbfe;
 }
-#tab11 .exp-action-pill.is-view:hover {
+.exp-mt-sec .exp-action-pill.is-view:hover {
     background: #0A2A66;
     color: #ffffff;
     border-color: #0A2A66;
 }
 
-#tab11 .exp-action-pill.is-toggle {
+.exp-mt-sec .exp-action-pill.is-edit {
+    background: #fffbeb;
+    color: #92400e;
+    border-color: #fde68a;
+}
+.exp-mt-sec .exp-action-pill.is-edit:hover {
+    background: #b45309;
+    color: #ffffff;
+    border-color: #b45309;
+}
+
+.exp-mt-sec .exp-action-pill.is-toggle {
     background: #f0fdfa;
     color: #0f766e;
     border-color: #99f6e4;
 }
-#tab11 .exp-action-pill.is-toggle:hover {
+.exp-mt-sec .exp-action-pill.is-toggle:hover {
     background: #0f766e;
     color: #ffffff;
     border-color: #0f766e;
 }
 
-#tab11 .exp-action-pill.is-delete {
+.exp-mt-sec .exp-action-pill.is-delete {
     background: #fff1f2;
     color: #be123c;
     border-color: #fecdd3;
 }
-#tab11 .exp-action-pill.is-delete:hover {
+.exp-mt-sec .exp-action-pill.is-delete:hover {
     background: #be123c;
     color: #ffffff;
     border-color: #be123c;
 }
 
 /* Footer DataTables en 2 filas desacopladas */
-#tab11 .exp-dt-footer {
+.exp-mt-sec .exp-dt-footer {
     border-top: 1px solid #f1f5f9;
     padding-top: 0.75rem;
     margin-top: 0.5rem;
 }
 
-#tab11 .exp-dt-footer .dataTables_info {
+.exp-mt-sec .exp-dt-footer .dataTables_info {
     font-family: 'Inter', sans-serif;
     font-size: 0.72rem;
     font-weight: 600;
@@ -1038,7 +1067,7 @@ main.container-fluid {
     padding: 0 !important;
 }
 
-#tab11 .exp-dt-footer .page-link {
+.exp-mt-sec .exp-dt-footer .page-link {
     font-family: 'Inter', sans-serif;
     font-size: 0.72rem;
     font-weight: 600;
@@ -1048,7 +1077,7 @@ main.container-fluid {
     padding: 0.25rem 0.55rem;
 }
 
-#tab11 .exp-dt-footer .page-item.active .page-link {
+.exp-mt-sec .exp-dt-footer .page-item.active .page-link {
     background-color: var(--md-teal-clinical, #19B7A5);
     border-color: var(--md-teal-clinical, #19B7A5);
     color: #ffffff;
@@ -1060,44 +1089,44 @@ main.container-fluid {
         padding: 0.6rem 0.75rem !important;
         border-radius: 0.85rem 0.85rem 0 0 !important;
     }
-    #tab11 .exp-cons-tier2,
-    #tab11 .exp-cons-tier3 {
+    .exp-mt-sec .exp-mt-tier2,
+    .exp-mt-sec .exp-mt-tier3 {
         padding: 0.55rem 0.75rem;
     }
-    #tab11 .exp-cons-tier2-actions {
+    .exp-mt-sec .exp-mt-tier2-actions {
         width: 100%;
     }
-    #tab11 .exp-btn-tier-primary,
-    #tab11 .exp-btn-tier-secondary {
+    .exp-mt-sec .exp-btn-tier-primary,
+    .exp-mt-sec .exp-btn-tier-secondary {
         min-height: 44px;
         flex: 1 1 auto;
     }
-    #tab11 .exp-tier-pills {
+    .exp-mt-sec .exp-mt-pills {
         width: 100%;
         border-radius: 0.75rem;
         justify-content: space-between;
     }
-    #tab11 .exp-filter-pill {
+    .exp-mt-sec .exp-mt-filter-pill {
         flex: 1 1 auto;
         justify-content: center;
         padding: 0.4rem 0.5rem;
         font-size: 0.7rem;
     }
-    #tab11 .exp-tier-search-pill {
+    .exp-mt-sec .exp-mt-search-pill {
         width: 100%;
         min-width: 0;
     }
-    #tab11 .exp-cons-export-bar {
+    .exp-mt-sec .exp-mt-export-bar {
         justify-content: center;
     }
-    #tab11 .exp-btn-export {
+    .exp-mt-sec .exp-btn-export {
         width: 36px !important;
         height: 36px !important;
         padding: 0 !important;
         border-radius: 50% !important;
     }
-    #tab11 .exp-dt-footer .dataTables_info,
-    #tab11 .exp-dt-footer .dataTables_paginate {
+    .exp-mt-sec .exp-dt-footer .dataTables_info,
+    .exp-mt-sec .exp-dt-footer .dataTables_paginate {
         width: 100%;
         text-align: center;
         display: flex;
