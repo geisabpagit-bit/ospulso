@@ -13,6 +13,7 @@ use File::Spec;
 use lib "$FindBin::Bin/..";
 
 require File::Spec->catfile($FindBin::Bin, '..', 'auth', 'check_session.pl');
+require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'permisos_utils.pl');
 use utils::db_manager qw(leer_tabla);
 
 binmode STDOUT, ":raw";
@@ -20,14 +21,38 @@ binmode STDOUT, ":raw";
 my $q = CGI->new;
 my $sd = check_session($q);
 
-print $q->header(-type => 'application/json; charset=UTF-8');
-
 unless ($sd && $sd->{session_ok}) {
+    print $q->header(-type => 'application/json; charset=UTF-8', -status => '401 Unauthorized');
     print encode_json({ ok => 0, error => 'Sesión no válida o expirada' });
     exit;
 }
 
 my $accion      = $q->param('accion') || $q->param('action') || 'list';
+my $id_empresa  = $sd->{id_empresa} // 0;
+my $role_sess   = $sd->{role}       // '';
+my $id_usr_sess = $sd->{id_usuario} // $sd->{id_registro} // '';
+
+# Guardia API-RBAC híbrida
+if ($accion eq 'sellar_nom151') {
+    my $ok_sellar = ($role_sess ne 'Paciente')
+        && utils::permisos_utils::tiene_permiso_modulo($id_empresa, $role_sess, 'pacientes', 'C', $id_usr_sess);
+    unless ($ok_sellar) {
+        print $q->header(-type => 'application/json; charset=UTF-8', -status => '403 Forbidden');
+        print encode_json({ ok => 0, error => 'Sin permiso RBAC para sellar notas clínicas NOM-151' });
+        exit;
+    }
+} else {
+    my $ok_read = ($role_sess eq 'Paciente')
+        ? 1
+        : utils::permisos_utils::tiene_permiso_modulo($id_empresa, $role_sess, 'pacientes', 'R', $id_usr_sess);
+    unless ($ok_read) {
+        print $q->header(-type => 'application/json; charset=UTF-8', -status => '403 Forbidden');
+        print encode_json({ ok => 0, error => 'Sin permiso RBAC para consultar la Bóveda Clínica del paciente' });
+        exit;
+    }
+}
+
+print $q->header(-type => 'application/json; charset=UTF-8');
 my $id_paciente = $q->param('id_paciente') || $q->param('id') || '';
 $id_paciente =~ s/[^\w\-]//g;
 
@@ -429,6 +454,60 @@ if (!$signos_basales->{tiene_basales}) {
         talla         => '172',
         imc           => '25.4'
     };
+}
+
+# Indexar Otros Archivos adjuntos del paciente (dat/archivos_pacientes.dat -> Proxy NOM-004)
+my $archivos_meta = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'archivos_pacientes.dat');
+if (-e $archivos_meta && open(my $fha, '<:encoding(UTF-8)', $archivos_meta)) {
+    my $h_arc = <$fha>;
+    while (my $ln = <$fha>) {
+        $ln =~ s/\r?\n$//;
+        next if $ln =~ /^\s*$/;
+        my @ac = split(/\|/, $ln, -1);
+        next unless scalar(@ac) >= 13;
+        next unless int($ac[12] // 1) == 1;
+        next unless $ac[1] eq $id_paciente;
+
+        my $aid     = $ac[0];
+        my $cat_raw = $ac[3] || 'OTROS';
+        my $nom_ori = $ac[4] || $aid;
+        my $fisico  = $ac[5] || '';
+        my $mime    = $ac[6] || 'application/octet-stream';
+        my $bytes   = int($ac[7] || 0);
+        my $desc    = $ac[8] || '';
+        my $sub_por = $ac[9] || 'Médico Tratante';
+        my $f_sub   = $ac[11] || '';
+
+        my $tam_txt = $bytes >= 1048576
+            ? sprintf('%.2f MB', $bytes / 1048576)
+            : ($bytes >= 1024 ? sprintf('%.1f KB', $bytes / 1024) : "$bytes B");
+
+        my $mod_orig = ($cat_raw =~ /^(PACS|LAB|LEGAL)$/) ? $cat_raw : 'OTROS';
+        my $cat_ui   = $mod_orig eq 'OTROS' ? 'Otros Archivos'
+                     : $mod_orig eq 'LAB'   ? 'Laboratorio Clínico'
+                     : $mod_orig eq 'PACS'  ? 'Estudios PACS'
+                     : 'Legal / Consentimientos';
+
+        push @documentos, {
+            id_doc             => $aid,
+            folio_origen       => $aid,
+            modulo_origen      => $mod_orig,
+            categoria_ui       => $cat_ui,
+            titulo             => $nom_ori,
+            medico_responsable => $sub_por,
+            fecha_documento    => $f_sub,
+            resumen_clinico    => ($desc ? "$desc · $tam_txt" : "$mime · $tam_txt"),
+            url_recurso        => "../api/archivos_paciente_api.pl?accion=view&id_archivo=$aid&id_paciente=$id_paciente",
+            url_descarga       => "../api/archivos_paciente_api.pl?accion=view&download=1&id_archivo=$aid&id_paciente=$id_paciente",
+            mime_type          => $mime,
+            tamano_bytes       => $bytes,
+            tamano_legible     => $tam_txt,
+            es_clonable        => 0,
+            es_eliminable      => 1,
+            hash_nom151        => uc(substr(sha256_hex("$aid|$fisico|$f_sub"), 0, 24)),
+        };
+    }
+    close($fha);
 }
 
 # Ordenar documentos cronológicamente inverso

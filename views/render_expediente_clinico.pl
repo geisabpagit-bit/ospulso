@@ -184,6 +184,12 @@ sub render_expediente_completo {
     my $cons_can_update = (!$es_paciente_rol && utils::permisos_utils::tiene_permiso_modulo($sess_emp, $sess_role, 'pacientes', 'U', $sess_uid)) ? 1 : 0;
     my $cons_can_delete = (!$es_paciente_rol && $sess_role =~ /^(Medico|Administrador Organizacion|Soporte)$/ && utils::permisos_utils::tiene_permiso_modulo($sess_emp, $sess_role, 'pacientes', 'D', $sess_uid)) ? 1 : 0;
     my $fin_can_create  = (!$es_paciente_rol && utils::permisos_utils::tiene_permiso_modulo($sess_emp, $sess_role, 'finanzas', 'C', $sess_uid)) ? 1 : 0;
+    # Subir y eliminar archivos en #tab13: ROL MEDICO EXCLUSIVAMENTE
+    my $arch_can_upload = ($sess_role eq 'Medico' && utils::permisos_utils::tiene_permiso_modulo($sess_emp, $sess_role, 'pacientes', 'C', $sess_uid)) ? 1 : 0;
+    my $arch_can_delete = ($sess_role eq 'Medico' && utils::permisos_utils::tiene_permiso_modulo($sess_emp, $sess_role, 'pacientes', 'D', $sess_uid)) ? 1 : 0;
+    my $btn_subir_archivos_html = $arch_can_upload
+        ? qq{<button type="button" class="exp-btn-tier-primary" onclick="abrirModalSubirArchivosExp()"><i class="bi bi-cloud-arrow-up-fill"></i><span>Subir Archivos</span></button>}
+        : '';
     my $btn_emitir_cons_html = $cons_can_create
         ? qq{<button type="button" class="exp-btn-tier-primary" onclick="abrirModalNuevoConsentimientoExp()"><i class="bi bi-plus-circle-fill"></i><span>Emitir Consentimiento</span></button>}
         : '';
@@ -318,7 +324,7 @@ HTML
     print <<'JS';
 <script>
     let odontogramaInit = false;
-    const MULTI_TIER_TABS = new Set(['tab1', 'tab2', 'tab3', 'tab5', 'tab6', 'tab7', 'tab10', 'tab11']);
+    const MULTI_TIER_TABS = new Set(['tab1', 'tab2', 'tab3', 'tab5', 'tab6', 'tab7', 'tab10', 'tab11', 'tab13']);
 
     function syncMultiTierHeader(tabId) {
         const mainHeader = document.getElementById('mainPatientHeader');
@@ -373,6 +379,14 @@ HTML
             setTimeout(() => {
                 if (typeof cargarConsentimientosHub === 'function') {
                     cargarConsentimientosHub();
+                }
+            }, 60);
+        }
+
+        if (id === 'tab13') {
+            setTimeout(() => {
+                if (typeof cargarArchivosBovedaTab === 'function') {
+                    cargarArchivosBovedaTab();
                 }
             }, 60);
         }
@@ -1494,6 +1508,98 @@ HTML
                                     <td colspan="8" class="text-center py-4 text-muted">
                                         <div class="spinner-border spinner-border-sm text-primary me-2" role="status"></div>
                                         Cargando repositorio de consentimientos...
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 13: ARCHIVOS & BÓVEDA CLÍNICA DEL PACIENTE (MULTI-TIER + OTROS ARCHIVOS <=10MB) -->
+        <section class="sdm-tab-sec exp-mt-sec d-none" id="tab13">
+            <div id="archRbacConfig" class="d-none"
+                 data-id-paciente="$d->{id_paciente}"
+                 data-can-upload="$arch_can_upload"
+                 data-can-delete="$arch_can_delete">
+            </div>
+
+            <div class="exp-mt-shell">
+                <div class="exp-mt-tier2">
+                    <div class="exp-mt-subtitle-wrap">
+                        <span class="exp-mt-subtitle-icon"><i class="bi bi-folder2-open"></i></span>
+                        <h3 class="exp-mt-subtitle">Archivos &amp; B&oacute;veda Cl&iacute;nica</h3>
+                        <span class="exp-mt-norm-badge">NOM-004 &middot; Proxy Seguro</span>
+                    </div>
+                    <div class="exp-mt-tier2-actions">
+                        <button type="button" class="exp-btn-tier-secondary" onclick="cargarArchivosBovedaTab()" title="Actualizar índice de archivos">
+                            <i class="bi bi-arrow-clockwise"></i><span>Actualizar</span>
+                        </button>
+                        $btn_subir_archivos_html
+                    </div>
+                </div>
+
+                <div class="exp-mt-tier3">
+                    <div class="exp-mt-pills" role="group" id="archFiltroPills" aria-label="Filtros por tipo de archivo">
+                        <button type="button" class="exp-mt-filter-pill active" data-filtro="ALL" onclick="seleccionarFiltroArchivos('ALL', this)">
+                            <span>Todos</span><span class="exp-mt-pill-count" id="cntArchALL">0</span>
+                        </button>
+                        <button type="button" class="exp-mt-filter-pill" data-filtro="OTROS" onclick="seleccionarFiltroArchivos('OTROS', this)">
+                            <span>Otros archivos</span><span class="exp-mt-pill-count" id="cntArchOTROS">0</span>
+                        </button>
+                        <button type="button" class="exp-mt-filter-pill" data-filtro="PACS" onclick="seleccionarFiltroArchivos('PACS', this)">
+                            <span>PACS</span><span class="exp-mt-pill-count" id="cntArchPACS">0</span>
+                        </button>
+                        <button type="button" class="exp-mt-filter-pill" data-filtro="LAB" onclick="seleccionarFiltroArchivos('LAB', this)">
+                            <span>Labs</span><span class="exp-mt-pill-count" id="cntArchLAB">0</span>
+                        </button>
+                        <button type="button" class="exp-mt-filter-pill" data-filtro="RECETA" onclick="seleccionarFiltroArchivos('RECETA', this)">
+                            <span>Recetas</span><span class="exp-mt-pill-count" id="cntArchRECETA">0</span>
+                        </button>
+                        <button type="button" class="exp-mt-filter-pill" data-filtro="ODONTO" onclick="seleccionarFiltroArchivos('ODONTO', this)">
+                            <span>Odonto</span><span class="exp-mt-pill-count" id="cntArchODONTO">0</span>
+                        </button>
+                        <button type="button" class="exp-mt-filter-pill" data-filtro="LEGAL" onclick="seleccionarFiltroArchivos('LEGAL', this)">
+                            <span>Legal</span><span class="exp-mt-pill-count" id="cntArchLEGAL">0</span>
+                        </button>
+                        <button type="button" class="exp-mt-filter-pill" data-filtro="SOAP" onclick="seleccionarFiltroArchivos('SOAP', this)">
+                            <span>SOAP</span><span class="exp-mt-pill-count" id="cntArchSOAP">0</span>
+                        </button>
+                    </div>
+
+                    <div class="exp-mt-search-pill">
+                        <i class="bi bi-search"></i>
+                        <input type="search" id="archBuscadorLocal" placeholder="Buscar archivo, folio o categor&iacute;a..." aria-label="Buscar archivo del paciente">
+                    </div>
+                </div>
+            </div>
+
+            <div class="card card-mobile-flush exp-mt-table-card mb-4">
+                <div class="card-body p-2.5 p-md-3">
+                    <div class="exp-mt-export-bar">
+                        <div id="archExportSlot" class="d-flex justify-content-center justify-content-md-start"></div>
+                        <div class="d-flex align-items-center gap-2 ms-auto">
+                            <span class="exp-mt-norm-badge" id="lblArchResumenTabla">0 archivos visibles</span>
+                        </div>
+                    </div>
+
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle w-100 exp-mt-table-diamond" id="tablaArchivosBoveda">
+                            <thead>
+                                <tr>
+                                    <th>TIPO</th>
+                                    <th>DOCUMENTO / T&Iacute;TULO</th>
+                                    <th>FECHA</th>
+                                    <th>RESPONSABLE / DETALLE</th>
+                                    <th class="text-end">ACCIONES</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tbodyArchivosBoveda">
+                                <tr>
+                                    <td colspan="5" class="text-center py-4 text-muted">
+                                        <div class="spinner-border spinner-border-sm text-primary me-2" role="status"></div>
+                                        Cargando b&oacute;veda de archivos del paciente...
                                     </td>
                                 </tr>
                             </tbody>
@@ -3277,6 +3383,77 @@ print <<HTML;
         </div>
     </div>
 </div>
+
+<!-- MODAL: SUBIR MÚLTIPLES ARCHIVOS AL EXPEDIENTE (EXCLUSIVO ROL MÉDICO · MÁX 10 MB C/U) -->
+<div class="modal fade modal-diamond" id="modalSubirArchivosExp" tabindex="-1" aria-hidden="true" style="z-index: 105520 !important;">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
+            <div class="modal-header text-white py-2.5 px-3" style="background: var(--md-blue-deep, #0A2A66); border-bottom: 2px solid var(--md-teal-clinical, #19B7A5);">
+                <div class="d-flex align-items-center gap-2">
+                    <i class="bi bi-cloud-arrow-up-fill text-teal fs-5"></i>
+                    <div>
+                        <h6 class="modal-title fw-bold text-white mb-0">Subir Archivos al Expediente</h6>
+                        <small class="text-white-50" style="font-size:0.72rem;">Carga m&uacute;ltiple &middot; M&aacute;ximo 10 MB por archivo &middot; PDF, JPG, PNG, WEBP, DOC, DOCX</small>
+                    </div>
+                </div>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <div class="modal-body p-3 p-md-4 bg-white">
+                <form id="formSubirArchivosExp" onsubmit="enviarArchivosMultiplesExp(event)">
+                    <div class="row g-3 mb-3">
+                        <div class="col-12 col-md-5">
+                            <label for="selCategoriaArchivoExp" class="form-label small fw-bold text-dark mb-1">Categor&iacute;a en B&oacute;veda</label>
+                            <select id="selCategoriaArchivoExp" name="categoria" class="form-select form-select-sm">
+                                <option value="OTROS" selected>Otros archivos (PDF / Documentos / Im&aacute;genes)</option>
+                                <option value="LAB">Laboratorio Cl&iacute;nico</option>
+                                <option value="PACS">Imagenolog&iacute;a / PACS</option>
+                                <option value="LEGAL">Legal / Documentaci&oacute;n</option>
+                            </select>
+                        </div>
+                        <div class="col-12 col-md-7">
+                            <label for="iptDescArchivoExp" class="form-label small fw-bold text-dark mb-1">Nota o Descripci&oacute;n breve (opcional)</label>
+                            <input type="text" id="iptDescArchivoExp" name="descripcion" class="form-control form-control-sm" placeholder="Ej: Biometr&iacute;a hem&aacute;tica externa, interconsulta, reporte PDF...">
+                        </div>
+                    </div>
+
+                    <div id="dropzoneArchivosExp" class="exp-upload-dropzone mb-3" onclick="document.getElementById('iptArchivosMultiExp').click()">
+                        <i class="bi bi-file-earmark-arrow-up fs-1 text-teal d-block mb-1"></i>
+                        <div class="fw-bold text-dark small">Arrastra uno o varios archivos aqu&iacute;, o haz clic para seleccionar</div>
+                        <div class="text-muted" style="font-size:0.74rem;">Permitidos: PDF, JPG, PNG, WEBP, DOC, DOCX &middot; L&iacute;mite estricto: 10 MB por archivo</div>
+                        <input type="file" id="iptArchivosMultiExp" class="d-none" multiple accept=".pdf,.jpg,.jpeg,.png,.webp,.doc,.docx">
+                    </div>
+
+                    <div id="colaArchivosExp" class="d-flex flex-column gap-2 mb-3"></div>
+
+                    <div class="d-flex justify-content-end gap-2 pt-2 border-top">
+                        <button type="button" class="btn btn-sm btn-light rounded-pill px-3 border fw-semibold" data-bs-dismiss="modal">Cancelar</button>
+                        <button type="submit" id="btnConfirmarSubidaArch" class="btn btn-sm btn-primary rounded-pill px-4 fw-bold" style="background:#0f766e;border-color:#0f766e;" disabled>
+                            <i class="bi bi-cloud-upload me-1"></i>Subir Seleccionados
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- MODAL LIGHTBOX: PREVISUALIZACIÓN SEGURA DE ARCHIVO (PROXY NOM-004) -->
+<div class="modal fade" id="modalLightboxArchivoExp" tabindex="-1" aria-hidden="true" style="z-index: 105530 !important;">
+    <div class="modal-dialog modal-dialog-centered modal-xl">
+        <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
+            <div class="modal-header text-white py-2.5 px-3" style="background: var(--md-blue-deep, #0A2A66); border-bottom: 2px solid var(--md-teal-clinical, #19B7A5);">
+                <h6 class="modal-title fw-bold text-white mb-0 text-truncate" id="lightboxArchivoTitulo">Vista Previa de Archivo</h6>
+                <div class="d-flex align-items-center gap-2 ms-auto">
+                    <a id="lightboxArchivoDescarga" href="#" target="_blank" class="btn btn-xs btn-outline-light rounded-pill px-2.5 py-0.5 fw-semibold">
+                        <i class="bi bi-download me-1"></i>Descargar
+                    </a>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+                </div>
+            </div>
+            <div class="modal-body p-3 bg-light text-center" id="lightboxArchivoBody"></div>
+        </div>
+    </div>
+</div>
     </div>
 HTML
 
@@ -3521,6 +3698,347 @@ HTML
         }
         if (e.target && e.target.id === 'inboxBuscadorLocal') {
             aplicarFiltrosInboxTab();
+        }
+        if (e.target && e.target.id === 'archBuscadorLocal' && dtArchivosBoveda) {
+            dtArchivosBoveda.search(e.target.value).draw();
+        }
+    });
+
+    // --- CONTROLADOR DE ARCHIVOS & BÓVEDA CLÍNICA (#tab13 · CARGA MÚLTIPLE <=10MB · SOLO MÉDICO) ---
+    const MAX_ARCHIVO_BYTES = 10 * 1024 * 1024;
+    const EXT_PERMITIDAS_ARCH = ['pdf', 'jpg', 'jpeg', 'png', 'webp', 'doc', 'docx'];
+    let dtArchivosBoveda = null;
+    let archBovedaCache = [];
+    let archFiltroActivo = 'ALL';
+    let colaArchivosSubida = [];
+
+    function getArchConfig() {
+        const el = document.getElementById('archRbacConfig');
+        return {
+            idPaciente: el ? (el.dataset.idPaciente || '') : '',
+            canUpload:  el ? el.dataset.canUpload === '1' : false,
+            canDelete:  el ? el.dataset.canDelete === '1' : false
+        };
+    }
+
+    function fmtBytesArch(bytes) {
+        const b = Number(bytes || 0);
+        if (b >= 1048576) return (b / 1048576).toFixed(2) + ' MB';
+        if (b >= 1024) return (b / 1024).toFixed(1) + ' KB';
+        return b + ' B';
+    }
+
+    function badgeModuloArchivo(mod) {
+        const m = String(mod || 'OTROS').toUpperCase();
+        const map = {
+            OTROS:  ['exp-pill-teal',    'bi-paperclip',           'Otros archivos'],
+            PACS:   ['exp-pill-cyan',    'bi-camera-video',        'PACS'],
+            LAB:    ['exp-pill-indigo',  'bi-eyedropper',          'Laboratorio'],
+            RECETA: ['exp-pill-emerald', 'bi-prescription2',       'Receta'],
+            ODONTO: ['exp-pill-navy',    'bi-diagram-3',           'Odontograma'],
+            LEGAL:  ['exp-pill-amber',   'bi-file-earmark-check',  'Legal'],
+            SOAP:   ['exp-pill-slate',   'bi-journal-medical',     'Nota SOAP']
+        };
+        const cfg = map[m] || map.OTROS;
+        return `<span class="exp-pill-badge ${cfg[0]}"><i class="bi ${cfg[1]}"></i>${cfg[2]}</span>`;
+    }
+
+    function seleccionarFiltroArchivos(filtro, btn) {
+        archFiltroActivo = filtro || 'ALL';
+        document.querySelectorAll('#archFiltroPills .exp-mt-filter-pill').forEach(p => p.classList.remove('active'));
+        if (btn) btn.classList.add('active');
+        renderArchivosBovedaTable();
+    }
+
+    async function cargarArchivosBovedaTab() {
+        const cfg = getArchConfig();
+        const tbody = document.getElementById('tbodyArchivosBoveda');
+        if (!cfg.idPaciente || !tbody) return;
+        try {
+            const res = await fetch(`../api/boveda_paciente_api.pl?accion=list&id_paciente=${encodeURIComponent(cfg.idPaciente)}`, { credentials: 'same-origin' });
+            const data = await res.json();
+            archBovedaCache = (data && data.ok && Array.isArray(data.documentos)) ? data.documentos : [];
+
+            const counts = { ALL: archBovedaCache.length, OTROS: 0, PACS: 0, LAB: 0, RECETA: 0, ODONTO: 0, LEGAL: 0, SOAP: 0 };
+            archBovedaCache.forEach(d => {
+                const k = String(d.modulo_origen || 'OTROS').toUpperCase();
+                if (Object.prototype.hasOwnProperty.call(counts, k)) counts[k]++;
+            });
+            Object.keys(counts).forEach(k => {
+                const el = document.getElementById('cntArch' + k);
+                if (el) el.textContent = String(counts[k]);
+            });
+
+            renderArchivosBovedaTable();
+        } catch (err) {
+            console.error('[OSpulso::Archivos] Error al cargar bóveda:', err);
+            tbody.innerHTML = '<tr><td colspan="5" class="text-center text-danger py-4">Error al conectar con la bóveda de archivos.</td></tr>';
+        }
+    }
+
+    function renderArchivosBovedaTable() {
+        const cfg = getArchConfig();
+        const filtrados = archFiltroActivo === 'ALL'
+            ? archBovedaCache.slice()
+            : archBovedaCache.filter(d => String(d.modulo_origen || '').toUpperCase() === archFiltroActivo);
+
+        const lbl = document.getElementById('lblArchResumenTabla');
+        if (lbl) lbl.textContent = `${filtrados.length} ${filtrados.length === 1 ? 'archivo visible' : 'archivos visibles'}`;
+
+        if (window.jQuery && $.fn.DataTable && $.fn.DataTable.isDataTable('#tablaArchivosBoveda')) {
+            $('#tablaArchivosBoveda').DataTable().destroy();
+            dtArchivosBoveda = null;
+        }
+        const slot = document.getElementById('archExportSlot');
+        if (slot) slot.innerHTML = '';
+
+        const tbody = document.getElementById('tbodyArchivosBoveda');
+        if (!tbody) return;
+
+        if (filtrados.length === 0) {
+            const btnUp = cfg.canUpload
+                ? '<button type="button" class="exp-btn-tier-primary mt-2" onclick="abrirModalSubirArchivosExp()"><i class="bi bi-cloud-arrow-up-fill"></i><span>Subir Archivos</span></button>'
+                : '';
+            tbody.innerHTML = `<tr><td colspan="5" class="text-center py-4 text-muted"><i class="bi bi-folder2-open fs-2 opacity-50 d-block mb-2"></i><div class="fw-semibold text-dark mb-1">Sin archivos en esta categoría</div>${btnUp}</td></tr>`;
+            return;
+        }
+
+        tbody.innerHTML = filtrados.map((d, idx) => {
+            const urlVer = d.url_recurso || '';
+            const urlDesc = d.url_descarga || urlVer;
+            const mime = String(d.mime_type || '');
+            const idDoc = escapeConsHtml(d.id_doc || d.folio_origen || '');
+            const titEsc = escapeConsHtml(d.titulo || 'Documento');
+            const resEsc = escapeConsHtml(d.resumen_clinico || '');
+            const medEsc = escapeConsHtml(d.medico_responsable || '--');
+            const fecEsc = escapeConsHtml(d.fecha_documento || '--');
+
+            const btnVer = urlVer
+                ? `<button type="button" class="exp-action-pill is-view" data-url="${escapeConsHtml(urlVer)}" data-desc="${escapeConsHtml(urlDesc)}" data-mime="${escapeConsHtml(mime)}" data-titulo="${titEsc}" onclick="abrirLightboxArchivoExp(this)"><i class="bi bi-eye-fill"></i><span>Ver</span></button>`
+                : `<span class="exp-pill-badge exp-pill-slate">Índice</span>`;
+            const btnDesc = urlDesc
+                ? `<a href="${escapeConsHtml(urlDesc)}" target="_blank" class="exp-action-pill is-toggle" title="Descargar"><i class="bi bi-download"></i><span>Descargar</span></a>`
+                : '';
+            const btnDel = (cfg.canDelete && Number(d.es_eliminable) === 1)
+                ? `<button type="button" class="exp-action-pill is-delete" data-id-archivo="${idDoc}" data-titulo="${titEsc}" onclick="eliminarArchivoExpediente(this)" title="Eliminar archivo (Solo Médico)"><i class="bi bi-trash3"></i><span>Eliminar</span></button>`
+                : '';
+
+            return `
+                <tr>
+                    <td>${badgeModuloArchivo(d.modulo_origen)}</td>
+                    <td>
+                        <div class="exp-proc-title">${titEsc}</div>
+                        <div class="exp-proc-sub" title="${resEsc}">${resEsc}</div>
+                    </td>
+                    <td>${fecEsc}</td>
+                    <td><span class="small text-muted">${medEsc}</span></td>
+                    <td class="text-end">
+                        <div class="exp-action-group">
+                            ${btnVer}
+                            ${btnDesc}
+                            ${btnDel}
+                        </div>
+                    </td>
+                </tr>
+            `;
+        }).join('');
+
+        if (window.jQuery && $.fn.DataTable) {
+            dtArchivosBoveda = $('#tablaArchivosBoveda').DataTable({
+                deferRender: true,
+                pageLength: 10,
+                order: [[2, 'desc']],
+                language: { url: 'https://cdn.datatables.net/plug-ins/1.13.6/i18n/es-MX.json' },
+                dom: 'Brt<"exp-dt-footer d-flex flex-column flex-md-row justify-content-between align-items-center gap-2"i p>',
+                columnDefs: [{ orderable: false, searchable: false, targets: 4 }],
+                buttons: {
+                    dom: {
+                        container: { className: 'dt-buttons exp-export-toolbar' },
+                        button: { className: 'exp-btn-export' }
+                    },
+                    buttons: [
+                        { extend: 'copy', text: '<i class="bi bi-clipboard"></i><span class="d-none d-md-inline">Copiar</span>', titleAttr: 'Copiar', exportOptions: { columns: [0, 1, 2, 3] } },
+                        { extend: 'excel', text: '<i class="bi bi-file-earmark-excel"></i><span class="d-none d-md-inline">Excel</span>', titleAttr: 'Excel', exportOptions: { columns: [0, 1, 2, 3] } },
+                        { extend: 'pdf', text: '<i class="bi bi-file-earmark-pdf"></i><span class="d-none d-md-inline">PDF</span>', titleAttr: 'PDF', exportOptions: { columns: [0, 1, 2, 3] } },
+                        { extend: 'print', text: '<i class="bi bi-printer"></i><span class="d-none d-md-inline">Imprimir</span>', titleAttr: 'Imprimir', exportOptions: { columns: [0, 1, 2, 3] } }
+                    ]
+                }
+            });
+            dtArchivosBoveda.buttons().container().appendTo('#archExportSlot');
+            const busq = document.getElementById('archBuscadorLocal');
+            if (busq && busq.value) dtArchivosBoveda.search(busq.value).draw();
+        }
+    }
+
+    function abrirModalSubirArchivosExp() {
+        colaArchivosSubida = [];
+        const f = document.getElementById('formSubirArchivosExp');
+        if (f) f.reset();
+        renderColaArchivosExp();
+        const el = document.getElementById('modalSubirArchivosExp');
+        if (el && el.parentNode !== document.body) document.body.appendChild(el);
+        if (el && window.bootstrap) bootstrap.Modal.getOrCreateInstance(el).show();
+    }
+
+    function agregarArchivosAColaExp(fileList) {
+        if (!fileList || !fileList.length) return;
+        Array.from(fileList).forEach(file => {
+            const parts = String(file.name || '').split('.');
+            const ext = parts.length > 1 ? parts.pop().toLowerCase() : '';
+            let error = '';
+            if (!EXT_PERMITIDAS_ARCH.includes(ext)) {
+                error = `Formato .${ext || '?'} no permitido`;
+            } else if (file.size > MAX_ARCHIVO_BYTES) {
+                error = `Excede 10 MB (${fmtBytesArch(file.size)})`;
+            } else if (file.size === 0) {
+                error = 'Archivo vacío';
+            }
+            colaArchivosSubida.push({ file: file, error: error });
+        });
+        renderColaArchivosExp();
+    }
+
+    function quitarArchivoColaExp(idx) {
+        colaArchivosSubida.splice(idx, 1);
+        renderColaArchivosExp();
+    }
+
+    function renderColaArchivosExp() {
+        const cont = document.getElementById('colaArchivosExp');
+        const btn = document.getElementById('btnConfirmarSubidaArch');
+        if (!cont) return;
+        const validos = colaArchivosSubida.filter(x => !x.error);
+        if (btn) btn.disabled = validos.length === 0;
+        if (colaArchivosSubida.length === 0) {
+            cont.innerHTML = '';
+            return;
+        }
+        cont.innerHTML = colaArchivosSubida.map((item, i) => `
+            <div class="exp-upload-queue-item ${item.error ? 'is-invalid-file' : ''}">
+                <div class="d-flex align-items-center gap-2 min-w-0">
+                    <i class="bi ${item.error ? 'bi-exclamation-circle-fill text-danger' : 'bi-file-earmark-check text-teal'}"></i>
+                    <span class="fw-semibold text-truncate">${escapeConsHtml(item.file.name)}</span>
+                    <span class="text-muted">(${fmtBytesArch(item.file.size)})</span>
+                    ${item.error ? `<span class="badge bg-danger-subtle text-danger">${escapeConsHtml(item.error)}</span>` : ''}
+                </div>
+                <button type="button" class="btn btn-xs btn-outline-secondary rounded-pill px-2 py-0" onclick="quitarArchivoColaExp(${i})">&times;</button>
+            </div>
+        `).join('');
+    }
+
+    async function enviarArchivosMultiplesExp(e) {
+        e.preventDefault();
+        const cfg = getArchConfig();
+        const validos = colaArchivosSubida.filter(x => !x.error);
+        if (!cfg.idPaciente || validos.length === 0) return;
+
+        const fd = new FormData();
+        fd.append('accion', 'upload');
+        fd.append('id_paciente', cfg.idPaciente);
+        fd.append('categoria', document.getElementById('selCategoriaArchivoExp')?.value || 'OTROS');
+        fd.append('descripcion', document.getElementById('iptDescArchivoExp')?.value || '');
+        validos.forEach(item => fd.append('archivos', item.file, item.file.name));
+
+        const btn = document.getElementById('btnConfirmarSubidaArch');
+        if (btn) btn.disabled = true;
+
+        try {
+            const res = await fetch('../api/archivos_paciente_api.pl', { method: 'POST', body: fd, credentials: 'same-origin' });
+            const data = await res.json();
+            if (data.ok) {
+                const modalEl = document.getElementById('modalSubirArchivosExp');
+                if (modalEl && window.bootstrap) bootstrap.Modal.getOrCreateInstance(modalEl).hide();
+                Swal.fire({ title: 'Archivos cargados', text: data.msg || 'Subida completada.', icon: 'success', timer: 2000, showConfirmButton: false });
+                await cargarArchivosBovedaTab();
+            } else {
+                Swal.fire('No se pudo subir', data.error || data.msg || 'Verifica permisos o formato de archivo.', 'warning');
+            }
+        } catch (err) {
+            console.error('[OSpulso::Archivos] Error en subida múltiple:', err);
+            Swal.fire('Error de conexión', 'No se pudo completar la carga de archivos.', 'error');
+        } finally {
+            if (btn) btn.disabled = false;
+        }
+    }
+
+    function abrirLightboxArchivoExp(btn) {
+        const url  = btn?.dataset?.url || '';
+        const desc = btn?.dataset?.desc || url;
+        const mime = String(btn?.dataset?.mime || '');
+        const tit  = btn?.dataset?.titulo || 'Vista Previa';
+        if (!url) return;
+
+        const elTit = document.getElementById('lightboxArchivoTitulo');
+        const elDesc = document.getElementById('lightboxArchivoDescarga');
+        const elBody = document.getElementById('lightboxArchivoBody');
+        if (elTit) elTit.textContent = tit;
+        if (elDesc) elDesc.href = desc;
+        if (elBody) {
+            if (mime.startsWith('image/')) {
+                elBody.innerHTML = `<img src="${escapeConsHtml(url)}" alt="${escapeConsHtml(tit)}" class="exp-lightbox-img">`;
+            } else if (mime === 'application/pdf' || url.includes('imprimir_')) {
+                elBody.innerHTML = `<iframe src="${escapeConsHtml(url)}" class="exp-lightbox-frame" title="${escapeConsHtml(tit)}"></iframe>`;
+            } else {
+                elBody.innerHTML = `<div class="py-5"><i class="bi bi-file-earmark-word fs-1 text-primary d-block mb-2"></i><p class="small text-muted mb-3">Este formato de documento se abre mejor descargándolo en tu equipo.</p><a href="${escapeConsHtml(desc)}" target="_blank" class="btn btn-primary rounded-pill px-4"><i class="bi bi-download me-1"></i>Descargar ${escapeConsHtml(tit)}</a></div>`;
+            }
+        }
+        const modalEl = document.getElementById('modalLightboxArchivoExp');
+        if (modalEl && modalEl.parentNode !== document.body) document.body.appendChild(modalEl);
+        if (modalEl && window.bootstrap) bootstrap.Modal.getOrCreateInstance(modalEl).show();
+    }
+
+    async function eliminarArchivoExpediente(btn) {
+        const cfg = getArchConfig();
+        const idArch = btn?.dataset?.idArchivo || '';
+        const tit = btn?.dataset?.titulo || idArch;
+        if (!cfg.idPaciente || !idArch) return;
+
+        const conf = await Swal.fire({
+            title: '¿Eliminar archivo del expediente?',
+            text: `Se eliminará "${tit}" de forma permanente (acción exclusiva de Médico).`,
+            icon: 'warning',
+            showCancelButton: true,
+            confirmButtonText: 'Sí, eliminar',
+            cancelButtonText: 'Cancelar',
+            confirmButtonColor: '#be123c'
+        });
+        if (!conf.isConfirmed) return;
+
+        const fd = new FormData();
+        fd.append('accion', 'delete');
+        fd.append('id_paciente', cfg.idPaciente);
+        fd.append('id_archivo', idArch);
+
+        try {
+            const res = await fetch('../api/archivos_paciente_api.pl', { method: 'POST', body: fd, credentials: 'same-origin' });
+            const data = await res.json();
+            if (data.ok) {
+                Swal.fire({ title: 'Eliminado', text: data.msg || 'Archivo eliminado.', icon: 'success', timer: 1800, showConfirmButton: false });
+                await cargarArchivosBovedaTab();
+            } else {
+                Swal.fire('Acceso denegado', data.error || 'No se pudo eliminar el archivo.', 'warning');
+            }
+        } catch (err) {
+            console.error('[OSpulso::Archivos] Error al eliminar:', err);
+            Swal.fire('Error', 'Error de conexión al eliminar el archivo.', 'error');
+        }
+    }
+
+    document.addEventListener('DOMContentLoaded', function () {
+        const iptFiles = document.getElementById('iptArchivosMultiExp');
+        if (iptFiles) {
+            iptFiles.addEventListener('change', function () {
+                agregarArchivosAColaExp(this.files);
+                this.value = '';
+            });
+        }
+        const dz = document.getElementById('dropzoneArchivosExp');
+        if (dz) {
+            ['dragenter', 'dragover'].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.add('is-dragover'); }));
+            ['dragleave', 'drop'].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.remove('is-dragover'); }));
+            dz.addEventListener('drop', e => {
+                if (e.dataTransfer && e.dataTransfer.files) agregarArchivosAColaExp(e.dataTransfer.files);
+            });
         }
     });
 

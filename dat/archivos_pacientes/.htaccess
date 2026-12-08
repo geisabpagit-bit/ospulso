@@ -1,0 +1,6 @@
+# Política Zero-Trust NOM-004: Bloqueo absoluto de acceso web directo a archivos clínicos de pacientes.
+# Todo documento debe servirse exclusivamente vía proxy autenticado api/archivos_paciente_api.pl?accion=view
+Options -Indexes
+<FilesMatch ".*">
+    Require all denied
+</FilesMatch>

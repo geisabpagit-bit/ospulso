@@ -437,3 +437,16 @@ Para organizaciones institucionales o gubernamentales registradas con clave CLUE
 | 3 | `ESP_NOMBRE_SUBESPECIALIDAD` | String | Nombre oficial descriptivo de la subespecialidad | `Medicina Materno-Fetal` |
 
 
+
+
+---
+
+## Repositorio de Archivos Adjuntos del Paciente (`dat/archivos_pacientes.dat` · NOM-004 Zero-Trust)
+
+* **Metadatos:** `dat/archivos_pacientes.dat` (delimitador `|`, 13 columnas):
+  `id_archivo|id_paciente|id_empresa|categoria|nombre_original|nombre_fisico|mime_type|tamano_bytes|descripcion|subido_por|id_medico|fecha_subida|activo`
+* **Almacenamiento físico protegido:** `dat/archivos_pacientes/<id_paciente>/<ARC-...>.<ext>` blindado con `dat/archivos_pacientes/.htaccess` (`Require all denied`, `Options -Indexes`).
+* **Proxy autenticado y gobernanza RBAC (`api/archivos_paciente_api.pl`):**
+  * Formatos permitidos: `pdf`, `jpg`, `jpeg`, `png`, `webp`, `doc`, `docx` (máximo **10 MB por archivo**, soporte de **carga múltiple**).
+  * **Subir (`upload`) y Eliminar (`delete`):** exclusivos para el rol **`Medico`** con permisos `C`/`D` en módulo `pacientes`.
+  * **Indexación cero duplicidad:** `api/boveda_paciente_api.pl` indexa los registros activos bajo `OTROS`/`LAB`/`PACS`/`LEGAL`, visibles tanto en `#tab13` (*Archivos*) del Expediente como en el Drawer de Bóveda del Wizard SOAP.

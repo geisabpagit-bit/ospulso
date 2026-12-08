@@ -33,4 +33,7 @@ dat/estudiosRX/*
 !dat/estudiosRX/.htaccess
 dat/odontogramas/
 dat/consentimientos/*.json
+dat/archivos_pacientes/*
+!dat/archivos_pacientes/.htaccess
+!dat/archivos_pacientes/.gitkeep
 

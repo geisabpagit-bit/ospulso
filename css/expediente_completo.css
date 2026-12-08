@@ -1133,3 +1133,57 @@ main.container-fluid {
         justify-content: center;
     }
 }
+
+/* =========================================================================
+   TAB 13 — ARCHIVOS & BÓVEDA CLÍNICA (DROPZONE MULTI-ARCHIVO <= 10 MB)
+   ========================================================================= */
+.exp-upload-dropzone {
+    border: 2px dashed rgba(25, 183, 165, 0.55);
+    border-radius: 0.95rem;
+    background: #f8fbff;
+    padding: 1.5rem 1rem;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.18s ease;
+}
+
+.exp-upload-dropzone:hover,
+.exp-upload-dropzone.is-dragover {
+    background: #f0fdfa;
+    border-color: var(--md-blue-deep, #0A2A66);
+    box-shadow: 0 0 0 4px rgba(25, 183, 165, 0.14);
+}
+
+.exp-upload-queue-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.45rem 0.7rem;
+    border-radius: 0.65rem;
+    border: 1px solid #e2e8f0;
+    background: #ffffff;
+    font-family: 'Inter', sans-serif;
+    font-size: 0.76rem;
+}
+
+.exp-upload-queue-item.is-invalid-file {
+    border-color: #fecdd3;
+    background: #fff1f2;
+    color: #9f1239;
+}
+
+.exp-lightbox-frame {
+    width: 100%;
+    height: 70vh;
+    border: 1px solid #e2e8f0;
+    border-radius: 0.75rem;
+    background: #f8fafc;
+}
+
+.exp-lightbox-img {
+    max-width: 100%;
+    max-height: 70vh;
+    border-radius: 0.75rem;
+    box-shadow: 0 6px 20px rgba(15, 23, 42, 0.12);
+}

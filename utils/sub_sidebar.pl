@@ -474,6 +474,7 @@ HTML
         my $link_ficha     = $lnk->('tab3',  'bi bi-person-gear',          'Ficha de Identificación', 0);
         my $link_consultas = $lnk->('tab10', 'bi bi-activity',             'Consultas',              (!$is_in_expediente ? 1 : 0));
         my $link_consentimientos = $lnk->('tab11', 'bi bi-file-earmark-check-fill', 'Consentimientos Legales', 0);
+        my $link_archivos        = $lnk->('tab13', 'bi bi-folder2-open',            'Archivos',                0);
         my $link_quirofano = ($has_hospitalizacion && $total_quirofanos_org > 0) ? $lnk->('tab12', 'bi bi-heart-pulse-fill text-danger', 'Quirófano & Cirugías', 0) : '';
         my $link_odonto    = $mostrar_odonto ? $lnk->('tab6',  'bi bi-diagram-3-fill',       'Odontograma',            0) : '';
         my $link_rayos_x   = $mostrar_imagenologia ? $lnk->('tab7',  'bi bi-camera-video-fill',    'Imagenología',           0) : '';
@@ -516,6 +517,7 @@ HTML
                         $link_ficha
                         $link_consultas
                         $link_consentimientos
+                        $link_archivos
                         $link_quirofano
                     </div>
                 </div>
