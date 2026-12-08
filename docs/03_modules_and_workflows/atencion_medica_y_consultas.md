@@ -416,3 +416,22 @@ graph LR
 
 
 
+
+
+---
+
+## 5. Refactor Multi-Tier del Wizard SOAP, Práctica Médica, Resiliencia de Red y Bóveda Two-Tier (Bloque 1)
+
+1. **Cabecera Multi-Tier Normativa (`views/render_consultas_privado.pl`, `css/consulta_flow.css`)**:
+   - **Tier 1 (`.soap-mt-tier1`)**: Identidad clínica del paciente, cédula profesional, reloj, cronómetro en vivo, badge `NOM-004 · NOM-024` e indicador reactivo de conectividad (`#soap-net-status-pill`).
+   - **Tier 2 (`.soap-mt-tier2`)**: Selector de paciente / Importar Municipio + accesos rápidos homologados (`Atajos`, `Borrador`, `Bóveda`, `Contexto Clínico`).
+   - **Tier 3 (`.soap-mt-tier3`)**: Agrupación de los 6 pasos SOAP en **3 macro-fases clínicas** (`1. Antes`, `2. Durante · Práctica Médica`, `3. Cierre`) sin añadir pantallas extra.
+2. **Señal de Práctica Médica con Confirmación Obligatoria ante Consentimientos (`PracticaMedicaController`)**:
+   - En consultas ordinarias, `Iniciar / Concluir Práctica Médica` es opcional de 1 clic para cero fricción (registra `practica_inicio_ts`, `practica_fin_ts`, `practica_duracion_seg`).
+   - Cuando el paciente cuenta con un consentimiento informado vigente de procedimiento o cirugía (`CONSULTA_PROCEDIMIENTO`, `CIRUGIA_MAYOR`, `ANESTESIA`, `HEMODERIVADOS`), se despliega un banner NOM-004 y **se exige confirmación explícita obligatoria** antes de iniciar la práctica médica o cerrar la consulta (`finalizarConsulta`), persistiendo `practica_consentimiento_verificado` y `practica_consentimiento_folio`.
+3. **Cobertura Total de Dictado por Voz (`js/dictado_voz.js`)**:
+   - Se completaron los 4 `<textarea>` faltantes de los 6 pasos activos: `indicaciones_higienico` y `datos_alarma` en `step_soap.pl`, más `procedimiento_riesgos` y `procedimiento_alternativas` en `step_comunicacion.pl`.
+4. **Resiliencia de Red y Consola sin Fuga PHI (`SoapNet`)**:
+   - Helper unificado `SoapNet.fetchJson()` con timeout, detección `online`/`offline`, manejo explícito de HTTP `401/403/500`, validación JSON y logs estructurados `[OSpulso::SOAP]` libres de datos clínicos sensibles (PHI).
+5. **Drawer Bóveda Clínica Two-Tier (`#boveda-drawer-panel`, `js/consulta_flow_privado.js`)**:
+   - Refactorizado a Tier 1 (cabecera navy + acceso directo a `#tab13` Archivos) y Tier 2 (buscador en píldora, selector `2 Niveles / Timeline` y píldoras de filtro con contadores en tiempo real incluyendo categoría `OTROS`).

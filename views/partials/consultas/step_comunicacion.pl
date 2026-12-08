@@ -194,12 +194,26 @@ sub render_step_comunicacion {
                                         </div>
                                     </div>
                                     <div class="col-12 col-md-6">
+                                        <div class="d-flex justify-content-between align-items-center mb-1">
+                                            <span class="small fw-semibold text-secondary">Riesgos y Complicaciones</span>
+                                            <div class="d-flex gap-1">
+                                                <button type="button" class="btn btn-sm btn-dictado-voz rounded-pill px-2 py-0" onclick="toggleDictadoVoz('textarea[name=procedimiento_riesgos]', this)" title="Dictar riesgos por voz"><i class="bi bi-mic-fill"></i></button>
+                                                <button type="button" class="btn btn-sm btn-limpiar-campo rounded-pill px-2 py-0" onclick="limpiarCampoTexto('textarea[name=procedimiento_riesgos]')" title="Limpiar riesgos"><i class="bi bi-eraser-fill"></i></button>
+                                            </div>
+                                        </div>
                                         <div class="form-floating">
                                             <textarea class="form-control wizard-input" name="procedimiento_riesgos" id="wiz_cons_ries" placeholder=" " style="height:75px;"></textarea>
                                             <label for="wiz_cons_ries">Riesgos y Complicaciones</label>
                                         </div>
                                     </div>
                                     <div class="col-12 col-md-6">
+                                        <div class="d-flex justify-content-between align-items-center mb-1">
+                                            <span class="small fw-semibold text-secondary">Alternativas Terapéuticas</span>
+                                            <div class="d-flex gap-1">
+                                                <button type="button" class="btn btn-sm btn-dictado-voz rounded-pill px-2 py-0" onclick="toggleDictadoVoz('textarea[name=procedimiento_alternativas]', this)" title="Dictar alternativas por voz"><i class="bi bi-mic-fill"></i></button>
+                                                <button type="button" class="btn btn-sm btn-limpiar-campo rounded-pill px-2 py-0" onclick="limpiarCampoTexto('textarea[name=procedimiento_alternativas]')" title="Limpiar alternativas"><i class="bi bi-eraser-fill"></i></button>
+                                            </div>
+                                        </div>
                                         <div class="form-floating">
                                             <textarea class="form-control wizard-input" name="procedimiento_alternativas" id="wiz_cons_alt" placeholder=" " style="height:75px;"></textarea>
                                             <label for="wiz_cons_alt">Alternativas Terapéuticas</label>

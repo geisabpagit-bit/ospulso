@@ -615,80 +615,111 @@ print <<HTML;
 
 <div class="wizard-container container-mobile-flush animate__animated animate__fadeIn p-1 p-md-2">
 
-    <!-- CABECERA EJECUTIVA NORMATIVA DE 2 NIVELES (HOMOLOGADA CON TABLERO QUIRÓFANO TEAL RAISED) -->
-    <header class="qx-executive-three-tier">
-        <!-- FILA 1: CABECERA NAVY CONTEXTUAL + RELOJ + CRONÓMETRO + CÉDULA + BÓVEDA (Alt+B) -->
-        <div class="qx-tier1-navy">
-            <div class="qx-tier1-brand flex-wrap">
-                <span class="qx-tier1-icon">
+    <!-- CABECERA MULTI-TIER NORMATIVA (TIER 1 IDENTIDAD · TIER 2 OPERACIÓN · TIER 3 FLUJO SOAP Y PRÁCTICA MÉDICA) -->
+    <header class="soap-mt-header">
+        <!-- TIER 1: IDENTIDAD DEL PACIENTE, CÉDULA, RELOJ, CRONÓMETRO Y ESTADO DE RED -->
+        <div class="soap-mt-tier1">
+            <div class="soap-mt-t1-brand">
+                <span class="soap-mt-t1-icon">
                     <i class="bi bi-heart-pulse-fill"></i>
                 </span>
-                <span>Wizard Consulta SOAP</span>
-                <span class="qx-tier1-date-pill">
-                    <i class="bi bi-shield-lock-fill text-teal"></i>
-                    <span>NOM-004 &middot; NOM-024 &middot; TLS 1.3</span>
-                </span>
-                <span class="qx-tier1-date-pill">
-                    <i class="bi bi-person-vcard"></i>
+                <span class="soap-mt-t1-title">Wizard Consulta SOAP</span>
+                <span class="soap-mt-t1-pill">
+                    <i class="bi bi-person-vcard text-teal"></i>
                     <span>Exp #$id_paciente &middot; $paciente->{nombre} ($paciente->{edad}, $paciente->{sexo})</span>
                 </span>
                 $badge_cedula_hdr
+                <span class="soap-mt-t1-pill d-none d-xl-inline-flex">
+                    <i class="bi bi-shield-lock-fill text-teal"></i>
+                    <span>NOM-004 &middot; NOM-024</span>
+                </span>
             </div>
 
             <div class="d-flex align-items-center flex-wrap gap-1.5 ms-auto">
-                <span class="qx-tier1-date-pill" title="Reloj del Sistema">
+                <span class="soap-mt-t1-pill" title="Reloj del Sistema">
                     <i class="bi bi-clock text-teal"></i>
                     <span id="hdr-reloj-live">--:--:--</span>
                 </span>
-                <span class="qx-tier1-date-pill" title="Cronómetro de Consulta en Vivo (Se congela al sellar NOM-151)">
+                <span class="soap-mt-t1-pill" title="Cronómetro de Consulta en Vivo (Se congela al sellar NOM-151)">
                     <span class="pulse-live"></span>
-                    <span>Duración:</span>
+                    <span>Duraci&oacute;n:</span>
                     <strong id="hdr-cronometro-live" class="font-monospace">00:00</strong>
                 </span>
-                <button type="button" class="btn-qx-tier1-ghost" onclick="SOAPReactiveEngine.toggleCommandPalette()" title="Paleta de Comandos y Atajos (Alt+K)">
+                <span id="soap-net-status-pill" class="soap-mt-net-pill" title="Estado de conectividad y autoguardado">
+                    <i class="bi bi-wifi"></i>
+                    <span id="soap-net-status-txt">En l&iacute;nea</span>
+                </span>
+            </div>
+        </div>
+
+        <!-- TIER 2: SELECTOR DE PACIENTE + ACCIONES OPERATIVAS RÁPIDAS -->
+        <div class="soap-mt-tier2">
+            <div class="soap-mt-t2-left">
+                <div class="qx-filter-pill-box" title="Cambiar paciente activo (Base: pacientes.dat)">
+                    <i class="bi bi-people-fill text-teal"></i>
+                    <select id="hdr-selector-paciente" class="qx-filter-select-clean" onchange="if(this.value) window.location.href='render_consultas_privado.pl?id='+encodeURIComponent(this.value);">
+                        $html_selector_pacientes
+                    </select>
+                </div>
+                $btn_import_municipio_hdr
+            </div>
+
+            <div class="soap-mt-t2-right">
+                <button type="button" class="soap-mt-btn-sec" onclick="SOAPReactiveEngine.toggleCommandPalette()" title="Paleta de Comandos y Atajos (Alt+K)">
                     <i class="bi bi-command text-teal"></i>
                     <span class="d-none d-xl-inline">Atajos (Alt+K)</span>
                 </button>
-                <button type="button" class="btn-qx-tier1-ghost" onclick="if(typeof AutosaveService!=='undefined') AutosaveService.triggerSave(true);" title="Guardar Borrador Ahora (Alt+S)">
+                <button type="button" class="soap-mt-btn-sec" onclick="if(typeof AutosaveService!=='undefined') AutosaveService.triggerSave(true);" title="Guardar Borrador Ahora (Alt+S)">
                     <i class="bi bi-cloud-arrow-up-fill text-teal"></i>
                     <span class="d-none d-md-inline">Borrador (Alt+S)</span>
                 </button>
-                <button type="button" class="btn-qx-tier1-action" onclick="BovedaService.openDrawer('ALL')" title="Abrir Bóveda Contextual del Paciente (Alt+B)">
-                    <i class="bi bi-safe2-fill"></i>
-                    <span>Bóveda (<span id="hdr-boveda-count">0</span>)</span>
+                <button type="button" class="soap-mt-btn-navy" onclick="BovedaService.openDrawer('ALL')" title="Abrir Bóveda Contextual del Paciente (Alt+B)">
+                    <i class="bi bi-safe2-fill text-teal"></i>
+                    <span>B&oacute;veda (<span id="hdr-boveda-count">0</span>)</span>
                 </button>
-                <button type="button" class="btn-qx-tier1-action" data-bs-toggle="offcanvas" data-bs-target="#offcanvasContextoClinico" aria-controls="offcanvasContextoClinico" id="btnToggleContextoClinico" title="Ver / Ocultar Contexto Clínico en Vivo (Alt+C)" style="background: linear-gradient(135deg, #00C0B5 0%, #00847D 100%); border-color: #00C0B5;">
+                <button type="button" class="soap-mt-btn-teal" data-bs-toggle="offcanvas" data-bs-target="#offcanvasContextoClinico" aria-controls="offcanvasContextoClinico" id="btnToggleContextoClinico" title="Ver / Ocultar Contexto Clínico en Vivo (Alt+C)">
                     <i class="bi bi-heart-pulse-fill"></i>
-                    <span>Contexto Clínico (Alt+C)</span>
-                    <span id="badge-top-alergia" class="badge bg-danger ms-1 d-none" style="font-size:0.62rem;">¡Alergia!</span>
+                    <span>Contexto Cl&iacute;nico (Alt+C)</span>
+                    <span id="badge-top-alergia" class="badge bg-danger ms-1 d-none" style="font-size:0.62rem;">&iexcl;Alergia!</span>
                 </button>
             </div>
         </div>
 
-        <!-- FILA 2: NAVEGACIÓN RÁPIDA 6 PASOS SOAP (IMAGE 1 SPEC) + SELECTOR DE PACIENTE -->
-        <div class="soap-top-flow-card">
-            <div class="soap-top-flow-header">
-                <span class="soap-top-flow-title">
-                    <i class="bi bi-diagram-3-fill text-teal me-1.5"></i>FLUJO SOAP (6 PASOS)
-                </span>
+        <!-- TIER 3: MACRO-FASES (ANTES / DURANTE / CIERRE) + PRÁCTICA MÉDICA + 6 PASOS SOAP -->
+        <div class="soap-mt-tier3">
+            <div class="soap-mt-phase-bar">
+                <div class="soap-mt-phase-pills" role="group" aria-label="Momentos clínicos de la consulta">
+                    <button type="button" class="soap-mt-phase-chip is-active" data-phase="antes" onclick="WizardController.jumpToStep(0)" title="Antes de la práctica: alergias, motivo y signos basales">
+                        <i class="bi bi-clipboard2-pulse"></i><span>1. Antes (Preparaci&oacute;n)</span>
+                    </button>
+                    <button type="button" class="soap-mt-phase-chip" data-phase="durante" onclick="WizardController.jumpToStep(1)" title="Durante la práctica: exploración, diagnóstico y plan">
+                        <i class="bi bi-stethoscope"></i><span>2. Durante (Pr&aacute;ctica M&eacute;dica)</span>
+                    </button>
+                    <button type="button" class="soap-mt-phase-chip" data-phase="cierre" onclick="WizardController.jumpToStep(3)" title="Cierre: acuerdos, firma NOM-151 y caja">
+                        <i class="bi bi-shield-check"></i><span>3. Cierre (Legal, Firma y Caja)</span>
+                    </button>
+                </div>
 
-                <div class="d-flex align-items-center flex-wrap gap-2">
-                    <!-- Selector de Paciente Registrado en CRUD pacientes.pl (Particulares + Municipio si PACIENTES_ESTADO=1) -->
-                    <div class="qx-filter-pill-box" title="Cambiar paciente activo (Base: pacientes.dat)">
-                        <i class="bi bi-people-fill text-teal"></i>
-                        <select id="hdr-selector-paciente" class="qx-filter-select-clean" onchange="if(this.value) window.location.href='render_consultas_privado.pl?id='+encodeURIComponent(this.value);">
-                            $html_selector_pacientes
-                        </select>
-                    </div>
-                    $btn_import_municipio_hdr
-
-                    <!-- Badge de Progreso Porcentual (Image 1 Spec) -->
+                <div class="soap-mt-practica-wrap">
+                    <button type="button" id="btn-practica-medica" class="soap-mt-practica-btn" onclick="PracticaMedicaController.toggle()" title="Marcar inicio y conclusión del acto médico">
+                        <i class="bi bi-play-circle-fill" id="icon-practica-medica"></i>
+                        <span id="lbl-practica-medica">Iniciar Pr&aacute;ctica M&eacute;dica</span>
+                    </button>
                     <span id="soap-flow-percent-badge" class="soap-flow-percent-badge" title="Progreso del Flujo SOAP">17%</span>
-
-                    <!-- Retrocompatibilidad JS para progreso -->
                     <span id="hdr-step-progress-lbl" class="d-none">Paso 1 de 6</span>
                     <div id="wizard-progress-fill" class="d-none" style="width: 17%;"></div>
                 </div>
+            </div>
+
+            <!-- BANNER CONTEXTUAL NOM-004: APARECE SOLO SI EXISTE CONSENTIMIENTO DE PROCEDIMIENTO / CIRUGÍA -->
+            <div id="soap-consent-practice-banner" class="soap-mt-consent-banner d-none">
+                <div class="d-flex align-items-center gap-2 flex-wrap">
+                    <i class="bi bi-shield-exclamation fs-6"></i>
+                    <span id="soap-consent-banner-txt">Consentimiento informado de procedimiento/cirug&iacute;a detectado. Requiere confirmaci&oacute;n obligatoria antes de la pr&aacute;ctica m&eacute;dica.</span>
+                </div>
+                <button type="button" class="soap-mt-btn-sec" id="btn-verificar-consent-practica" onclick="PracticaMedicaController.confirmarConsentimientoObligatorio()">
+                    <i class="bi bi-check2-circle text-teal"></i><span>Confirmar Consentimiento</span>
+                </button>
             </div>
 
             <!-- GRID DE 6 SALTOS ANALÍTICOS SOAP (3 COLS X 2 FILAS) -->
@@ -712,7 +743,7 @@ print <<HTML;
                 <button type="button" class="soap-top-step-btn" data-step="2" onclick="WizardController.jumpToStep(2)" title="Paso 3: Análisis (A), Plan y Receta">
                     <div class="soap-top-step-content">
                         <i class="bi bi-file-earmark-plus soap-top-step-icon"></i>
-                        <span class="soap-top-step-title">3. Análisis (A), Plan y Receta</span>
+                        <span class="soap-top-step-title">3. An&aacute;lisis (A), Plan y Receta</span>
                     </div>
                     <span id="top-dot-step-2" class="qx-traffic-dot dot-gris"></span>
                 </button>
@@ -728,7 +759,7 @@ print <<HTML;
                 <button type="button" class="soap-top-step-btn" data-step="4" onclick="WizardController.jumpToStep(4)" title="Paso 5: Firma Clínica (NOM-151)">
                     <div class="soap-top-step-content">
                         <i class="bi bi-pencil-square soap-top-step-icon"></i>
-                        <span class="soap-top-step-title">5. Firma Clínica (NOM-151)</span>
+                        <span class="soap-top-step-title">5. Firma Cl&iacute;nica (NOM-151)</span>
                     </div>
                     <span id="top-dot-step-4" class="qx-traffic-dot dot-gris"></span>
                 </button>
@@ -746,7 +777,7 @@ print <<HTML;
 
     <!-- OFFCANVAS LATERAL: CONTEXTO CLÍNICO EN VIVO (Alt+C) -->
     <div class="offcanvas offcanvas-end shadow-lg" tabindex="-1" id="offcanvasContextoClinico" aria-labelledby="offcanvasContextoClinicoLabel" style="width: 370px; max-width: 92vw; z-index: 105500;">
-        <div class="offcanvas-header py-2.5 px-3 text-white" style="background: linear-gradient(135deg, var(--md-blue-deep, #0A2A66) 0%, #0D2238 100%);">
+        <div class="offcanvas-header ctx-mt-header text-white">
             <div class="d-flex align-items-center gap-2">
                 <i class="bi bi-heart-pulse-fill text-teal fs-5" style="color: #00C0B5 !important;"></i>
                 <div>
@@ -871,6 +902,11 @@ print <<HTML;
             </div>
 
             <form id="wizard-form" autocomplete="off">
+            <input type="hidden" name="practica_inicio_ts" id="f_practica_inicio_ts" value="">
+            <input type="hidden" name="practica_fin_ts" id="f_practica_fin_ts" value="">
+            <input type="hidden" name="practica_duracion_seg" id="f_practica_duracion_seg" value="0">
+            <input type="hidden" name="practica_consentimiento_verificado" id="f_practica_consentimiento_verificado" value="0">
+            <input type="hidden" name="practica_consentimiento_folio" id="f_practica_consentimiento_folio" value="">
                 <input type="hidden" name="id_cita" value="$id_cita">
                 <input type="hidden" name="id_paciente" value="$id_paciente">
                 <input type="hidden" name="id_medico" value="$id_medico">
@@ -888,40 +924,48 @@ print <<HTML;
 </div>
 
 <!-- =====================================================================
-     DRAWER DESLIZABLE: BÓVEDA DEL PACIENTE (2 NIVELES + TIMELINE)
+     DRAWER DESLIZABLE: BÓVEDA DEL PACIENTE (TWO-TIER + TIMELINE)
      ===================================================================== -->
 <div id="boveda-drawer-backdrop" class="boveda-drawer-backdrop" onclick="BovedaService.closeDrawer()"></div>
 <aside id="boveda-drawer-panel" class="boveda-drawer-panel">
-    <div class="qx-monitor-header d-flex justify-content-between align-items-center">
-        <div class="d-flex align-items-center gap-2">
-            <i class="bi bi-safe2-fill text-teal fs-5"></i>
-            <div>
-                <h6 class="fw-bold text-white mb-0">Bóveda Clínica del Paciente</h6>
-                <small class="text-white-50" style="font-size:0.7rem;">Índice Virtual Cero Duplicidad &middot; $paciente->{nombre}</small>
+    <!-- TIER 1: CABECERA NAVY CONTEXTUAL -->
+    <div class="boveda-mt-tier1">
+        <div class="d-flex align-items-center gap-2 min-w-0">
+            <span class="soap-mt-t1-icon"><i class="bi bi-safe2-fill"></i></span>
+            <div class="min-w-0">
+                <h6 class="fw-bold text-white mb-0 text-truncate" style="font-size:0.9rem;">B&oacute;veda Cl&iacute;nica del Paciente</h6>
+                <small class="text-white-50 d-block text-truncate" style="font-size:0.7rem;">&Iacute;ndice Virtual Cero Duplicidad &middot; $paciente->{nombre}</small>
             </div>
         </div>
-        <button type="button" class="btn-close btn-close-white" onclick="BovedaService.closeDrawer()"></button>
+        <div class="d-flex align-items-center gap-1.5 flex-shrink-0">
+            <a href="render_expediente_clinico.pl?id=$id_paciente#tab13" target="_blank" class="soap-mt-t1-pill text-decoration-none" title="Administrar archivos en Expediente Clínico">
+                <i class="bi bi-folder2-open text-teal"></i><span class="d-none d-sm-inline">Archivos</span>
+            </a>
+            <button type="button" class="btn-close btn-close-white" onclick="BovedaService.closeDrawer()" aria-label="Cerrar Bóveda"></button>
+        </div>
     </div>
 
-    <div class="p-2.5 bg-white border-bottom">
-        <div class="d-flex justify-content-between align-items-center gap-2 mb-2">
-            <div class="input-group input-group-sm">
-                <span class="input-group-text bg-light"><i class="bi bi-search text-teal"></i></span>
-                <input type="text" id="boveda-search-input" class="form-control" placeholder="Buscar por título, folio, fármaco o fecha..." oninput="BovedaService.renderDocs()">
+    <!-- TIER 2: BUSCADOR EN PÍLDORA + MODO + PÍLDORAS POR CATEGORÍA CON CONTADORES -->
+    <div class="boveda-mt-tier2">
+        <div class="boveda-mt-search-row">
+            <div class="boveda-mt-search-pill">
+                <i class="bi bi-search text-teal"></i>
+                <input type="search" id="boveda-search-input" placeholder="Buscar título, folio, fármaco o fecha..." oninput="BovedaService.renderDocs()">
             </div>
-            <div class="btn-group btn-group-sm flex-shrink-0">
-                <button type="button" id="btn-boveda-mode-cat" class="btn btn-navy-outline active fw-semibold" style="font-size:0.7rem;" onclick="BovedaService.toggleViewMode('CATEGORIES')" title="Vista 2 Niveles por Categoría">2 Niveles</button>
-                <button type="button" id="btn-boveda-mode-time" class="btn btn-navy-outline fw-semibold" style="font-size:0.7rem;" onclick="BovedaService.toggleViewMode('TIMELINE')" title="Vista Línea de Tiempo">Timeline</button>
+            <div class="boveda-mt-mode-group" role="group" aria-label="Modo de visualización">
+                <button type="button" id="btn-boveda-mode-cat" class="boveda-mt-mode-btn active" onclick="BovedaService.toggleViewMode('CATEGORIES')" title="Vista 2 Niveles por Categoría">2 Niveles</button>
+                <button type="button" id="btn-boveda-mode-time" class="boveda-mt-mode-btn" onclick="BovedaService.toggleViewMode('TIMELINE')" title="Vista Línea de Tiempo">Timeline</button>
             </div>
         </div>
-        <div class="d-flex flex-wrap gap-1">
-            <button type="button" class="btn btn-xs btn-navy rounded-pill px-2.5 py-0.5 fw-semibold boveda-filter-chip" data-filter="ALL" onclick="BovedaService.setFilter('ALL')">Todos</button>
-            <button type="button" class="btn btn-xs btn-outline-secondary rounded-pill px-2.5 py-0.5 fw-semibold boveda-filter-chip" data-filter="PACS" onclick="BovedaService.setFilter('PACS')">PACS</button>
-            <button type="button" class="btn btn-xs btn-outline-secondary rounded-pill px-2.5 py-0.5 fw-semibold boveda-filter-chip" data-filter="LAB" onclick="BovedaService.setFilter('LAB')">Labs</button>
-            <button type="button" class="btn btn-xs btn-outline-secondary rounded-pill px-2.5 py-0.5 fw-semibold boveda-filter-chip" data-filter="RECETA" onclick="BovedaService.setFilter('RECETA')">Recetas</button>
-            <button type="button" class="btn btn-xs btn-outline-secondary rounded-pill px-2.5 py-0.5 fw-semibold boveda-filter-chip" data-filter="ODONTO" onclick="BovedaService.setFilter('ODONTO')">Odonto</button>
-            <button type="button" class="btn btn-xs btn-outline-secondary rounded-pill px-2.5 py-0.5 fw-semibold boveda-filter-chip" data-filter="LEGAL" onclick="BovedaService.setFilter('LEGAL')">Legal</button>
-            <button type="button" class="btn btn-xs btn-outline-secondary rounded-pill px-2.5 py-0.5 fw-semibold boveda-filter-chip" data-filter="SOAP" onclick="BovedaService.setFilter('SOAP')">SOAP</button>
+        <div class="boveda-mt-pills">
+            <button type="button" class="boveda-mt-pill active boveda-filter-chip" data-filter="ALL" onclick="BovedaService.setFilter('ALL')">Todos <span class="boveda-cnt" data-boveda-cnt="ALL">0</span></button>
+            <button type="button" class="boveda-mt-pill boveda-filter-chip" data-filter="PACS" onclick="BovedaService.setFilter('PACS')">PACS <span class="boveda-cnt" data-boveda-cnt="PACS">0</span></button>
+            <button type="button" class="boveda-mt-pill boveda-filter-chip" data-filter="LAB" onclick="BovedaService.setFilter('LAB')">Labs <span class="boveda-cnt" data-boveda-cnt="LAB">0</span></button>
+            <button type="button" class="boveda-mt-pill boveda-filter-chip" data-filter="RECETA" onclick="BovedaService.setFilter('RECETA')">Recetas <span class="boveda-cnt" data-boveda-cnt="RECETA">0</span></button>
+            <button type="button" class="boveda-mt-pill boveda-filter-chip" data-filter="ODONTO" onclick="BovedaService.setFilter('ODONTO')">Odonto <span class="boveda-cnt" data-boveda-cnt="ODONTO">0</span></button>
+            <button type="button" class="boveda-mt-pill boveda-filter-chip" data-filter="LEGAL" onclick="BovedaService.setFilter('LEGAL')">Legal <span class="boveda-cnt" data-boveda-cnt="LEGAL">0</span></button>
+            <button type="button" class="boveda-mt-pill boveda-filter-chip" data-filter="SOAP" onclick="BovedaService.setFilter('SOAP')">SOAP <span class="boveda-cnt" data-boveda-cnt="SOAP">0</span></button>
+            <button type="button" class="boveda-mt-pill boveda-filter-chip" data-filter="OTROS" onclick="BovedaService.setFilter('OTROS')">Otros <span class="boveda-cnt" data-boveda-cnt="OTROS">0</span></button>
         </div>
     </div>
 
@@ -1245,6 +1289,262 @@ $draft_json
 HTML
 print <<'JS';
 <script>
+// =========================================================================
+// MOTOR DE CONECTIVIDAD, LOGGER SIN PHI (NOM-004) Y CONTROL DE PRÁCTICA MÉDICA
+// =========================================================================
+window.SoapNet = {
+    debug: true,
+    log: function(level, eventName, meta) {
+        const prefix = '[OSpulso::SOAP]';
+        const payload = Object.assign({ event: eventName, ts: new Date().toISOString() }, meta || {});
+        if (level === 'error') {
+            console.error(prefix, payload);
+        } else if (level === 'warn') {
+            console.warn(prefix, payload);
+        } else if (this.debug) {
+            console.info(prefix, payload);
+        }
+    },
+    updateStatusPill: function(state, text) {
+        const pill = document.getElementById('soap-net-status-pill');
+        const txt  = document.getElementById('soap-net-status-txt');
+        if (!pill || !txt) return;
+        pill.classList.remove('is-offline', 'is-saving');
+        if (state === 'offline') {
+            pill.classList.add('is-offline');
+            pill.querySelector('i').className = 'bi bi-wifi-off';
+            txt.textContent = text || 'Sin conexión';
+        } else if (state === 'saving') {
+            pill.classList.add('is-saving');
+            pill.querySelector('i').className = 'bi bi-arrow-repeat';
+            txt.textContent = text || 'Sincronizando...';
+        } else {
+            pill.querySelector('i').className = 'bi bi-wifi';
+            txt.textContent = text || 'En línea';
+        }
+    },
+    fetchJson: async function(url, options, label, timeoutMs) {
+        const op = label || 'api_call';
+        const ms = timeoutMs || 18000;
+        if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+            this.updateStatusPill('offline', 'Sin conexión');
+            this.log('error', 'network_offline', { op: op, url: url });
+            throw new Error('Sin conexión a internet. Verifica tu red antes de continuar.');
+        }
+        const t0 = performance.now();
+        const ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+        const timer = ctrl ? setTimeout(() => ctrl.abort(), ms) : null;
+        this.updateStatusPill('saving', 'Conectando...');
+        try {
+            const opts = Object.assign({ credentials: 'same-origin' }, options || {});
+            if (ctrl) opts.signal = ctrl.signal;
+            const res = await fetch(url, opts);
+            const dur = Math.round(performance.now() - t0);
+            if (!res.ok) {
+                this.log('error', 'http_error', { op: op, status: res.status, ms: dur });
+                if (res.status === 401) throw new Error('Sesión expirada (HTTP 401). Vuelve a iniciar sesión.');
+                if (res.status === 403) throw new Error('Acceso denegado por política RBAC (HTTP 403).');
+                throw new Error('Error de servidor (HTTP ' + res.status + ') en ' + op + '.');
+            }
+            const text = await res.text();
+            let json;
+            try {
+                json = JSON.parse(text);
+            } catch (parseErr) {
+                this.log('error', 'json_parse_error', { op: op, status: res.status, ms: dur });
+                throw new Error('Respuesta JSON inválida desde el servidor en ' + op + '.');
+            }
+            const now = new Date();
+            const hhmm = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
+            this.updateStatusPill('online', 'En línea · ' + hhmm);
+            this.log('info', 'api_ok', { op: op, status: res.status, ms: dur });
+            return json;
+        } catch (err) {
+            if (err && err.name === 'AbortError') {
+                this.updateStatusPill('offline', 'Tiempo agotado');
+                this.log('error', 'request_timeout', { op: op, timeoutMs: ms });
+                throw new Error('Tiempo de espera agotado al contactar el servidor (' + op + ').');
+            }
+            if (!navigator.onLine) {
+                this.updateStatusPill('offline', 'Sin conexión');
+            } else {
+                this.updateStatusPill('online', 'En línea');
+            }
+            this.log('error', 'fetch_exception', { op: op, message: err ? err.message : 'unknown' });
+            throw err;
+        } finally {
+            if (timer) clearTimeout(timer);
+        }
+    }
+};
+
+window.addEventListener('online', () => {
+    SoapNet.updateStatusPill('online', 'Conexión restablecida');
+    SoapNet.log('info', 'browser_online', {});
+});
+window.addEventListener('offline', () => {
+    SoapNet.updateStatusPill('offline', 'Sin conexión');
+    SoapNet.log('warn', 'browser_offline', {});
+});
+
+window.PracticaMedicaController = {
+    state: 'idle', // idle | running | done
+    startedAt: null,
+    finishedAt: null,
+    consentimientosProcedimiento: [],
+    consentimientoVerificado: false,
+    consentimientoFolio: '',
+
+    init: async function(idPaciente) {
+        this.syncPhase(typeof WizardController !== 'undefined' ? WizardController.currentStep : 0);
+        if (!idPaciente) return;
+        try {
+            const data = await SoapNet.fetchJson(
+                '../api/consentimientos_api.pl?accion=list&id_paciente=' + encodeURIComponent(idPaciente),
+                { method: 'GET' },
+                'check_consentimientos_practica'
+            );
+            const list = (data && data.ok && Array.isArray(data.consentimientos)) ? data.consentimientos : [];
+            const tiposProc = ['CONSULTA_PROCEDIMIENTO', 'CIRUGIA_MAYOR', 'ANESTESIA', 'HEMODERIVADOS'];
+            this.consentimientosProcedimiento = list.filter(c => {
+                const tipo = String(c.tipo || '').toUpperCase();
+                const utilizado = Number(c.utilizado) === 1;
+                return tiposProc.includes(tipo) && !utilizado;
+            });
+            this.renderConsentBanner();
+            SoapNet.log('info', 'consentimientos_checked', {
+                total: list.length,
+                disponibles_procedimiento: this.consentimientosProcedimiento.length
+            });
+        } catch (e) {
+            SoapNet.log('warn', 'consentimientos_check_failed', { reason: e.message });
+        }
+    },
+
+    requiereConfirmacionObligatoria: function() {
+        const chkCons = document.getElementById('check_requiere_consentimiento');
+        const idConsVinc = document.getElementById('id_consentimiento_vinculado');
+        const tieneVinc = Boolean(idConsVinc && idConsVinc.value);
+        const tieneDisponibles = this.consentimientosProcedimiento.length > 0;
+        const emitidoEnPaso4 = Boolean(chkCons && chkCons.checked && document.getElementById('wiz_cons_proc')?.value?.trim());
+        return (tieneDisponibles || tieneVinc || emitidoEnPaso4) && !this.consentimientoVerificado;
+    },
+
+    renderConsentBanner: function() {
+        const banner = document.getElementById('soap-consent-practice-banner');
+        const txt = document.getElementById('soap-consent-banner-txt');
+        const btn = document.getElementById('btn-verificar-consent-practica');
+        if (!banner || !txt) return;
+
+        if (this.consentimientosProcedimiento.length === 0 && !this.consentimientoVerificado) {
+            banner.classList.add('d-none');
+            return;
+        }
+        banner.classList.remove('d-none');
+        if (this.consentimientoVerificado) {
+            banner.classList.add('is-verified');
+            txt.textContent = 'Consentimiento informado verificado y confirmado (' + (this.consentimientoFolio || 'OK') + '). Práctica médica habilitada conforme a NOM-004.';
+            if (btn) btn.classList.add('d-none');
+        } else {
+            banner.classList.remove('is-verified');
+            const primero = this.consentimientosProcedimiento[0];
+            const folio = primero ? (primero.id_consentimiento || 'Vigente') : 'Activo';
+            const proc  = primero ? (primero.procedimiento || primero.tipo || 'Procedimiento') : 'Procedimiento/Cirugía';
+            txt.textContent = 'Consentimiento informado disponible (' + folio + ' · ' + proc + '). Se exige confirmación obligatoria antes de la práctica médica y cierre.';
+            if (btn) btn.classList.remove('d-none');
+        }
+    },
+
+    confirmarConsentimientoObligatorio: async function() {
+        const primero = this.consentimientosProcedimiento[0] || {};
+        const folio = primero.id_consentimiento || (document.getElementById('id_consentimiento_vinculado')?.value || 'CONS-ACTIVO');
+        const proc = primero.procedimiento || (document.getElementById('wiz_cons_proc')?.value || 'Procedimiento / Cirugía');
+        const res = await Swal.fire({
+            title: 'Confirmación Obligatoria (NOM-004)',
+            html: '<div class="text-start small">' +
+                  '<p class="mb-2">El paciente cuenta con un <strong>Consentimiento Informado</strong> de procedimiento/cirugía:</p>' +
+                  '<div class="p-2 rounded bg-light border mb-2"><strong>Folio:</strong> ' + folio + '<br><strong>Procedimiento:</strong> ' + proc + '</div>' +
+                  '<p class="mb-0 text-muted">Confirma que se verificó identidad del paciente, consentimiento firmado y autorización para proceder con la práctica médica.</p>' +
+                  '</div>',
+            icon: 'warning',
+            showCancelButton: true,
+            confirmButtonText: 'Sí, confirmo y procedo',
+            cancelButtonText: 'Revisar primero',
+            confirmButtonColor: '#0f766e'
+        });
+        if (res.isConfirmed) {
+            this.consentimientoVerificado = true;
+            this.consentimientoFolio = folio;
+            const elVer = document.getElementById('f_practica_consentimiento_verificado');
+            const elFol = document.getElementById('f_practica_consentimiento_folio');
+            if (elVer) elVer.value = '1';
+            if (elFol) elFol.value = folio;
+            this.renderConsentBanner();
+            SoapNet.log('info', 'consentimiento_confirmado_practica', { folio: folio });
+            return true;
+        }
+        return false;
+    },
+
+    toggle: async function() {
+        const btn = document.getElementById('btn-practica-medica');
+        const lbl = document.getElementById('lbl-practica-medica');
+        const ico = document.getElementById('icon-practica-medica');
+        if (!btn || !lbl || !ico) return;
+
+        if (this.state === 'idle') {
+            if (this.requiereConfirmacionObligatoria()) {
+                const ok = await this.confirmarConsentimientoObligatorio();
+                if (!ok) return;
+            }
+            this.state = 'running';
+            this.startedAt = new Date();
+            const elIni = document.getElementById('f_practica_inicio_ts');
+            if (elIni) elIni.value = this.startedAt.toISOString();
+            btn.classList.remove('is-done');
+            btn.classList.add('in-progress');
+            ico.className = 'bi bi-stop-circle-fill';
+            const hhmm = String(this.startedAt.getHours()).padStart(2, '0') + ':' + String(this.startedAt.getMinutes()).padStart(2, '0');
+            lbl.textContent = 'En Práctica (' + hhmm + ') · Concluir';
+            SoapNet.log('info', 'practica_medica_iniciada', { consent_verified: this.consentimientoVerificado });
+            if (typeof WizardController !== 'undefined' && WizardController.currentStep === 0) {
+                WizardController.jumpToStep(1);
+            }
+        } else if (this.state === 'running') {
+            this.state = 'done';
+            this.finishedAt = new Date();
+            const durSeg = Math.max(1, Math.round((this.finishedAt - this.startedAt) / 1000));
+            const mins = Math.max(1, Math.round(durSeg / 60));
+            const elFin = document.getElementById('f_practica_fin_ts');
+            const elDur = document.getElementById('f_practica_duracion_seg');
+            if (elFin) elFin.value = this.finishedAt.toISOString();
+            if (elDur) elDur.value = String(durSeg);
+            btn.classList.remove('in-progress');
+            btn.classList.add('is-done');
+            ico.className = 'bi bi-check-circle-fill';
+            lbl.textContent = 'Práctica Concluida (' + mins + ' min)';
+            SoapNet.log('info', 'practica_medica_concluida', { duracion_seg: durSeg });
+        } else {
+            this.state = 'running';
+            btn.classList.remove('is-done');
+            btn.classList.add('in-progress');
+            ico.className = 'bi bi-stop-circle-fill';
+            lbl.textContent = 'Reanudada · Concluir Práctica';
+            SoapNet.log('info', 'practica_medica_reanudada', {});
+        }
+    },
+
+    syncPhase: function(stepIndex) {
+        const s = Number(stepIndex) || 0;
+        const phase = (s === 0) ? 'antes' : ((s === 1 || s === 2) ? 'durante' : 'cierre');
+        document.querySelectorAll('.soap-mt-phase-chip').forEach(chip => {
+            const p = chip.getAttribute('data-phase');
+            chip.classList.toggle('is-active', p === phase);
+            chip.classList.toggle('is-practica', p === 'durante' && this.state === 'running');
+        });
+    }
+};
+
 document.addEventListener('DOMContentLoaded', () => {
     const configEl = document.getElementById('js-config');
     const draftJsonEl = document.getElementById('draft-json-data');
@@ -1254,8 +1554,11 @@ document.addEventListener('DOMContentLoaded', () => {
     const idCita = configEl ? configEl.getAttribute('data-id-cita') : '';
     const idMedico = configEl ? configEl.getAttribute('data-id-medico') : '';
 
-    // 1. Inicializar Wizard
+    SoapNet.log('info', 'wizard_boot', { draft_step: draftStep, has_cita: Boolean(idCita) });
+
+    // 1. Inicializar Wizard y Control de Práctica Médica
     WizardController.init(draftStep);
+    PracticaMedicaController.init(idPaciente);
 
     // Notificar a la agenda en tiempo real el inicio/continuación de la consulta
     try {
@@ -1427,11 +1730,10 @@ function ejecutarBusquedaEmpleadoWizard() {
 
     cont.innerHTML = '<div class="text-center py-4 text-muted small"><span class="spinner-border spinner-border-sm text-primary me-2"></span>Consultando padrón municipal...</div>';
 
-    fetch('../api/buscar_empleadosmun.pl', {
+    SoapNet.fetchJson('../api/buscar_empleadosmun.pl', {
         method: 'POST',
         body: new URLSearchParams({ q: qStr, clues: clues })
-    })
-    .then(r => r.json())
+    }, 'buscar_empleadosmun')
     .then(data => {
         if (!Array.isArray(data) || data.length === 0) {
             cont.innerHTML = '<div class="text-center py-4 text-muted small">No se encontraron empleados en el padrón con ese criterio.</div>';
@@ -1516,6 +1818,15 @@ async function importarYAtenderEmpleadoWizard(encodedEmp) {
 
 async function finalizarConsulta(skipStepValidation = false) {
     if (!skipStepValidation && !WizardController.validateCurrentStep()) return;
+
+    // Verificación obligatoria NOM-004 cuando el paciente tiene consentimiento de procedimiento/cirugía
+    if (window.PracticaMedicaController && PracticaMedicaController.requiereConfirmacionObligatoria()) {
+        const confirmado = await PracticaMedicaController.confirmarConsentimientoObligatorio();
+        if (!confirmado) {
+            SoapNet.log('warn', 'cierre_bloqueado_sin_confirmacion_consentimiento', {});
+            return;
+        }
+    }
     
     // Serializar todo el formulario del wizard
     const formEl = document.getElementById('wizard-form');
@@ -1564,11 +1875,10 @@ async function finalizarConsulta(skipStepValidation = false) {
     });
     
     try {
-        const res = await fetch('../api/cerrar_consulta_privado.pl', {
+        const json = await SoapNet.fetchJson('../api/cerrar_consulta_privado.pl', {
             method: 'POST',
             body: data
-        });
-        const json = await res.json();
+        }, 'cerrar_consulta_privado', 25000);
         
         if (json.ok) {
             AutosaveService.stop();
@@ -1604,7 +1914,7 @@ async function finalizarConsulta(skipStepValidation = false) {
             Swal.fire('Error', json.msg || 'No se pudo guardar la consulta', 'warning');
         }
     } catch(e) {
-        Swal.fire('Error', 'Fallo de conexion.', 'error');
+        Swal.fire('Error de conexión', (e && e.message) ? e.message : 'Fallo de conexión al guardar la consulta.', 'error');
     }
 }
 

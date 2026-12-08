@@ -161,6 +161,12 @@ const WizardController = {
         if (typeof SOAPReactiveEngine !== 'undefined') {
             SOAPReactiveEngine.syncAll();
         }
+        if (typeof PracticaMedicaController !== 'undefined') {
+            PracticaMedicaController.syncPhase(this.currentStep);
+        }
+        if (typeof SoapNet !== 'undefined') {
+            SoapNet.log('info', 'wizard_step_rendered', { step: this.currentStep + 1 });
+        }
     },
 
     updateProgressBar: function() {
@@ -2040,9 +2046,11 @@ const BovedaService = {
     init: async function(idPaciente) {
         if (!idPaciente) return;
         try {
-            const res = await fetch(`../api/boveda_paciente_api.pl?accion=list&id_paciente=${encodeURIComponent(idPaciente)}`);
-            const data = await res.json();
-            if (data.ok) {
+            const urlBov = `../api/boveda_paciente_api.pl?accion=list&id_paciente=${encodeURIComponent(idPaciente)}`;
+            const data = (typeof SoapNet !== 'undefined')
+                ? await SoapNet.fetchJson(urlBov, { method: 'GET' }, 'boveda_list')
+                : await (await fetch(urlBov)).json();
+            if (data && data.ok) {
                 this.documentos = data.documentos || [];
                 this.signosBasales = data.signos_basales || { tiene_basales: 0 };
 
@@ -2064,6 +2072,7 @@ const BovedaService = {
                 setTxt('ctx-basal-peso', b.peso ? `${b.peso} kg` : '--');
                 setTxt('ctx-basal-imc', b.imc || '--');
 
+                this.updateFilterChips();
                 this.renderDocs();
             }
         } catch (err) {
@@ -2104,13 +2113,22 @@ const BovedaService = {
     },
 
     updateFilterChips: function() {
+        const counts = { ALL: this.documentos.length, PACS: 0, LAB: 0, RECETA: 0, ODONTO: 0, LEGAL: 0, SOAP: 0, OTROS: 0 };
+        this.documentos.forEach(d => {
+            const mod = String(d.modulo_origen || '').toUpperCase();
+            if (Object.prototype.hasOwnProperty.call(counts, mod)) {
+                counts[mod]++;
+            }
+        });
+        document.querySelectorAll('[data-boveda-cnt]').forEach(sp => {
+            const k = sp.getAttribute('data-boveda-cnt');
+            if (Object.prototype.hasOwnProperty.call(counts, k)) {
+                sp.textContent = String(counts[k]);
+            }
+        });
         document.querySelectorAll('.boveda-filter-chip').forEach(btn => {
             const f = btn.getAttribute('data-filter');
-            if (f === this.currentFilter) {
-                btn.className = 'btn btn-xs btn-primary rounded-pill px-2.5 py-0.5 fw-bold boveda-filter-chip';
-            } else {
-                btn.className = 'btn btn-xs btn-outline-secondary rounded-pill px-2.5 py-0.5 fw-semibold boveda-filter-chip';
-            }
+            btn.classList.toggle('active', f === this.currentFilter);
         });
     },
 

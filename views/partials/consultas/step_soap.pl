@@ -216,6 +216,13 @@ sub render_step_soap {
 
                     <!-- Indicaciones Higiénico-Dietéticas y Datos de Alarma -->
                     <div class="col-12 col-md-6">
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <span class="wizard-section-title">Medidas Higiénico-Dietéticas</span>
+                            <div class="d-flex gap-1">
+                                <button type="button" class="btn btn-sm btn-dictado-voz rounded-pill px-2 py-0" onclick="toggleDictadoVoz('textarea[name=indicaciones_higienico]', this)" title="Dictar medidas por voz"><i class="bi bi-mic-fill"></i></button>
+                                <button type="button" class="btn btn-sm btn-limpiar-campo rounded-pill px-2 py-0" onclick="limpiarCampoTexto('textarea[name=indicaciones_higienico]'); SOAPReactiveEngine.syncAll();" title="Limpiar medidas"><i class="bi bi-eraser-fill"></i></button>
+                            </div>
+                        </div>
                         <div class="form-floating">
                             <textarea name="indicaciones_higienico" id="f_indicaciones_higienico" class="form-control wizard-input" placeholder=" " style="height: 85px;" oninput="SOAPReactiveEngine.syncAll()"></textarea>
                             <label for="f_indicaciones_higienico">Medidas Higiénico-Dietéticas (Hidratación, reposo...)</label>
@@ -227,6 +234,13 @@ sub render_step_soap {
                     </div>
 
                     <div class="col-12 col-md-6">
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <span class="wizard-section-title text-danger">Datos de Alarma (Urgencias)</span>
+                            <div class="d-flex gap-1">
+                                <button type="button" class="btn btn-sm btn-dictado-voz rounded-pill px-2 py-0" onclick="toggleDictadoVoz('textarea[name=datos_alarma]', this)" title="Dictar datos de alarma por voz"><i class="bi bi-mic-fill"></i></button>
+                                <button type="button" class="btn btn-sm btn-limpiar-campo rounded-pill px-2 py-0" onclick="limpiarCampoTexto('textarea[name=datos_alarma]'); SOAPReactiveEngine.syncAll();" title="Limpiar datos de alarma"><i class="bi bi-eraser-fill"></i></button>
+                            </div>
+                        </div>
                         <div class="form-floating">
                             <textarea name="datos_alarma" id="f_datos_alarma" class="form-control wizard-input border-danger-subtle" placeholder=" " style="height: 85px;" oninput="SOAPReactiveEngine.syncAll()"></textarea>
                             <label for="f_datos_alarma"><i class="bi bi-exclamation-octagon-fill text-danger me-1"></i>Datos de Alarma (Destacados en Rojo)</label>

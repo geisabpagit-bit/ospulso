@@ -1074,3 +1074,441 @@
     background: #fef2f2;
     border-color: #fecaca;
 }
+
+/* =========================================================================
+   WIZARD SOAP MULTI-TIER (TIER 1, TIER 2, TIER 3) + PRÁCTICA MÉDICA + BÓVEDA
+   Homologado con estándar .exp-mt-* y NOM-004 / NOM-024
+   ========================================================================= */
+
+.soap-mt-header {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 1rem;
+    box-shadow: 0 4px 16px rgba(10, 42, 102, 0.08);
+    overflow: hidden;
+    margin-bottom: 1rem;
+}
+
+/* TIER 1: Identidad Clínica, Cédula, Reloj, Cronómetro y Estado de Red */
+.soap-mt-tier1 {
+    background: var(--md-blue-deep, #0A2A66);
+    color: #ffffff;
+    border-bottom: 2px solid var(--md-teal-clinical, #19B7A5);
+    padding: 0.65rem 1.1rem;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.55rem 0.9rem;
+}
+
+.soap-mt-t1-brand {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+
+.soap-mt-t1-icon {
+    width: 34px;
+    height: 34px;
+    border-radius: 9px;
+    background: rgba(25, 183, 165, 0.2);
+    border: 1px solid rgba(25, 183, 165, 0.45);
+    color: #2dd4bf;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1rem;
+    flex-shrink: 0;
+}
+
+.soap-mt-t1-title {
+    font-family: 'Inter', 'Plus Jakarta Sans', sans-serif;
+    font-size: 0.96rem;
+    font-weight: 700;
+    color: #ffffff;
+    letter-spacing: -0.2px;
+}
+
+.soap-mt-t1-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    background: rgba(255, 255, 255, 0.13);
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    border-radius: 999px;
+    padding: 0.2rem 0.65rem;
+    font-family: 'Inter', sans-serif;
+    font-size: 0.72rem;
+    font-weight: 600;
+    color: #f8fafc;
+    white-space: nowrap;
+}
+
+.soap-mt-net-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    border-radius: 999px;
+    padding: 0.2rem 0.65rem;
+    font-family: 'Inter', sans-serif;
+    font-size: 0.7rem;
+    font-weight: 700;
+    white-space: nowrap;
+    border: 1px solid rgba(16, 185, 129, 0.45);
+    background: rgba(16, 185, 129, 0.18);
+    color: #a7f3d0;
+    transition: all 0.2s ease;
+}
+
+.soap-mt-net-pill.is-offline {
+    border-color: rgba(244, 63, 94, 0.65);
+    background: rgba(244, 63, 94, 0.28);
+    color: #ffe4e6;
+}
+
+.soap-mt-net-pill.is-saving {
+    border-color: rgba(245, 158, 11, 0.55);
+    background: rgba(245, 158, 11, 0.22);
+    color: #fef3c7;
+}
+
+/* TIER 2: Selector de Paciente + Acciones Operativas Rápidas */
+.soap-mt-tier2 {
+    background: #f8fbff;
+    border-bottom: 1px solid #e2e8f0;
+    padding: 0.58rem 1.1rem;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.55rem;
+}
+
+.soap-mt-t2-left,
+.soap-mt-t2-right {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.45rem;
+}
+
+.soap-mt-btn-sec {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.35rem;
+    background: #ffffff;
+    color: var(--md-blue-deep, #0A2A66);
+    border: 1px solid #cbd5e1;
+    border-radius: 999px;
+    padding: 0.34rem 0.78rem;
+    font-family: 'Inter', sans-serif;
+    font-size: 0.75rem;
+    font-weight: 600;
+    cursor: pointer;
+    text-decoration: none;
+    transition: all 0.16s ease;
+}
+
+.soap-mt-btn-sec:hover {
+    background: #eff6ff;
+    border-color: var(--md-blue-deep, #0A2A66);
+    color: var(--md-blue-deep, #0A2A66);
+}
+
+.soap-mt-btn-teal {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.35rem;
+    background: #0f766e;
+    color: #ffffff;
+    border: 1px solid #0d9488;
+    border-radius: 999px;
+    padding: 0.34rem 0.82rem;
+    font-family: 'Inter', sans-serif;
+    font-size: 0.75rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.16s ease;
+}
+
+.soap-mt-btn-teal:hover {
+    background: #115e59;
+    color: #ffffff;
+}
+
+.soap-mt-btn-navy {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.35rem;
+    background: var(--md-blue-deep, #0A2A66);
+    color: #ffffff;
+    border: 1px solid var(--md-blue-deep, #0A2A66);
+    border-radius: 999px;
+    padding: 0.34rem 0.82rem;
+    font-family: 'Inter', sans-serif;
+    font-size: 0.75rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.16s ease;
+}
+
+.soap-mt-btn-navy:hover {
+    background: #123c8a;
+    color: #ffffff;
+}
+
+/* TIER 3: Macro-Fases (Antes / Durante / Cierre) + 6 Pasos + Práctica Médica */
+.soap-mt-tier3 {
+    background: #ffffff;
+    padding: 0.65rem 1.1rem 0.75rem 1.1rem;
+}
+
+.soap-mt-phase-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin-bottom: 0.6rem;
+}
+
+.soap-mt-phase-pills {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.35rem;
+    background: #f1f5f9;
+    border: 1px solid #e2e8f0;
+    border-radius: 999px;
+    padding: 3px;
+}
+
+.soap-mt-phase-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.32rem;
+    padding: 0.24rem 0.72rem;
+    border-radius: 999px;
+    font-family: 'Inter', sans-serif;
+    font-size: 0.71rem;
+    font-weight: 700;
+    color: #475569;
+    background: transparent;
+    border: none;
+    cursor: pointer;
+    transition: all 0.16s ease;
+}
+
+.soap-mt-phase-chip.is-active {
+    background: var(--md-blue-deep, #0A2A66);
+    color: #ffffff;
+    box-shadow: 0 2px 5px rgba(10, 42, 102, 0.2);
+}
+
+.soap-mt-phase-chip.is-practica {
+    background: #0f766e;
+    color: #ffffff;
+}
+
+.soap-mt-practica-wrap {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+}
+
+.soap-mt-practica-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.38rem;
+    padding: 0.3rem 0.85rem;
+    border-radius: 999px;
+    font-family: 'Inter', sans-serif;
+    font-size: 0.74rem;
+    font-weight: 700;
+    border: 1.5px solid #0d9488;
+    background: #f0fdfa;
+    color: #0f766e;
+    cursor: pointer;
+    transition: all 0.18s ease;
+}
+
+.soap-mt-practica-btn:hover {
+    background: #0f766e;
+    color: #ffffff;
+}
+
+.soap-mt-practica-btn.in-progress {
+    background: #10b981;
+    border-color: #059669;
+    color: #ffffff;
+    box-shadow: 0 2px 8px rgba(16, 185, 129, 0.3);
+}
+
+.soap-mt-practica-btn.is-done {
+    background: #ecfdf5;
+    border-color: #6ee7b7;
+    color: #065f46;
+}
+
+.soap-mt-consent-banner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin-bottom: 0.6rem;
+    padding: 0.48rem 0.85rem;
+    border-radius: 0.65rem;
+    background: #fffbeb;
+    border: 1px solid #fde68a;
+    color: #92400e;
+    font-family: 'Inter', sans-serif;
+    font-size: 0.75rem;
+    font-weight: 600;
+}
+
+.soap-mt-consent-banner.is-verified {
+    background: #ecfdf5;
+    border-color: #a7f3d0;
+    color: #065f46;
+}
+
+/* DRAWER BÓVEDA CLÍNICA — ESTILO TWO-TIER HOMOLOGADO */
+#boveda-drawer-panel .boveda-mt-tier1 {
+    background: var(--md-blue-deep, #0A2A66);
+    border-bottom: 2px solid var(--md-teal-clinical, #19B7A5);
+    padding: 0.75rem 1rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.6rem;
+}
+
+#boveda-drawer-panel .boveda-mt-tier2 {
+    background: #f8fbff;
+    border-bottom: 1px solid #e2e8f0;
+    padding: 0.65rem 0.9rem;
+}
+
+#boveda-drawer-panel .boveda-mt-search-row {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    margin-bottom: 0.55rem;
+}
+
+#boveda-drawer-panel .boveda-mt-search-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    background: #ffffff;
+    border: 1.5px solid var(--md-teal-clinical, #19B7A5);
+    border-radius: 999px;
+    padding: 0.25rem 0.75rem;
+    flex: 1 1 auto;
+}
+
+#boveda-drawer-panel .boveda-mt-search-pill input {
+    border: none;
+    outline: none;
+    background: transparent;
+    font-family: 'Inter', sans-serif;
+    font-size: 0.76rem;
+    color: #102A43;
+    width: 100%;
+}
+
+#boveda-drawer-panel .boveda-mt-mode-group {
+    display: inline-flex;
+    background: #e2e8f0;
+    padding: 2px;
+    border-radius: 999px;
+    flex-shrink: 0;
+}
+
+#boveda-drawer-panel .boveda-mt-mode-btn {
+    border: none;
+    background: transparent;
+    color: #334155;
+    font-family: 'Inter', sans-serif;
+    font-size: 0.68rem;
+    font-weight: 700;
+    padding: 0.22rem 0.6rem;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+
+#boveda-drawer-panel .boveda-mt-mode-btn.active {
+    background: var(--md-blue-deep, #0A2A66);
+    color: #ffffff;
+}
+
+#boveda-drawer-panel .boveda-mt-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem;
+}
+
+#boveda-drawer-panel .boveda-mt-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.28rem;
+    background: #ffffff;
+    color: #334155;
+    border: 1px solid #cbd5e1;
+    border-radius: 999px;
+    padding: 0.2rem 0.6rem;
+    font-family: 'Inter', sans-serif;
+    font-size: 0.7rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+
+#boveda-drawer-panel .boveda-mt-pill.active {
+    background: var(--md-blue-deep, #0A2A66);
+    color: #ffffff;
+    border-color: var(--md-blue-deep, #0A2A66);
+}
+
+#boveda-drawer-panel .boveda-mt-pill .boveda-cnt {
+    background: #e2e8f0;
+    color: #0f172a;
+    border-radius: 999px;
+    padding: 0 5px;
+    font-size: 0.64rem;
+    font-weight: 700;
+}
+
+#boveda-drawer-panel .boveda-mt-pill.active .boveda-cnt {
+    background: var(--md-teal-clinical, #19B7A5);
+    color: #ffffff;
+}
+
+/* OFFCANVAS CONTEXTO CLÍNICO — CABECERA HOMOLOGADA */
+#offcanvasContextoClinico .ctx-mt-header {
+    background: var(--md-blue-deep, #0A2A66);
+    border-bottom: 2px solid var(--md-teal-clinical, #19B7A5);
+    padding: 0.75rem 1rem;
+}
+
+@media (max-width: 767.98px) {
+    .soap-mt-tier1,
+    .soap-mt-tier2,
+    .soap-mt-tier3 {
+        padding: 0.55rem 0.7rem;
+    }
+    .soap-mt-btn-sec,
+    .soap-mt-btn-teal,
+    .soap-mt-btn-navy,
+    .soap-mt-practica-btn {
+        min-height: 40px;
+    }
+}
