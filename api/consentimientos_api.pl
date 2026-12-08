@@ -13,6 +13,7 @@ use MIME::Base64 qw(decode_base64);
 
 use lib "$FindBin::Bin/..";
 require File::Spec->catfile($FindBin::Bin, '..', 'auth', 'check_session.pl');
+require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'permisos_utils.pl');
 use utils::db_manager qw(leer_tabla actualizar_archivo);
 
 binmode STDOUT, ':raw';
@@ -20,17 +21,48 @@ binmode STDOUT, ':raw';
 my $q = CGI->new;
 my $session_data = check_session($q);
 
-print $q->header(-type => 'application/json', -charset => 'UTF-8');
-
 unless ($session_data && $session_data->{session_ok}) {
+    print $q->header(-type => 'application/json', -charset => 'UTF-8', -status => '401 Unauthorized');
     print encode_json({ ok => 0, error => 'Sesión no válida o expirada' });
     exit;
 }
 
-my $usuario_sesion = $session_data->{usuario} || '';
-my $id_medico_sesion = $session_data->{id_medico} // $session_data->{id_registro} // '';
+my $usuario_sesion    = $session_data->{usuario} || '';
+my $id_medico_sesion  = $session_data->{id_medico} // $session_data->{id_registro} // '';
+my $id_empresa_sesion = $session_data->{id_empresa} // 0;
+my $role_sesion       = $session_data->{role} // '';
+my $id_usuario_sesion = $session_data->{id_usuario} // $session_data->{id_registro} // '';
 
 my $accion = $q->param('accion') || $q->param('action') || 'list';
+
+# --- GUARDIA API-RBAC HÍBRIDA (5 PARÁMETROS + SEGREGACIÓN DE ROLES) ---
+sub _denegar_rbac {
+    my ($msg) = @_;
+    print $q->header(-type => 'application/json', -charset => 'UTF-8', -status => '403 Forbidden');
+    print encode_json({ ok => 0, error => ($msg || 'Acceso denegado por política RBAC') });
+    exit;
+}
+
+if ($accion eq 'list' || $accion eq 'get') {
+    my $puede_leer = ($role_sesion eq 'Paciente')
+        ? 1
+        : utils::permisos_utils::tiene_permiso_modulo($id_empresa_sesion, $role_sesion, 'pacientes', 'R', $id_usuario_sesion);
+    _denegar_rbac('Sin permiso para consultar consentimientos informados.') unless $puede_leer;
+} elsif ($accion eq 'save') {
+    my $puede_crear = ($role_sesion ne 'Paciente')
+        && utils::permisos_utils::tiene_permiso_modulo($id_empresa_sesion, $role_sesion, 'pacientes', 'C', $id_usuario_sesion);
+    _denegar_rbac('Sin permiso RBAC para emitir consentimientos informados.') unless $puede_crear;
+} elsif ($accion eq 'marcar_uso') {
+    my $puede_actualizar = ($role_sesion ne 'Paciente')
+        && utils::permisos_utils::tiene_permiso_modulo($id_empresa_sesion, $role_sesion, 'pacientes', 'U', $id_usuario_sesion);
+    _denegar_rbac('Sin permiso RBAC para modificar el estado de uso del consentimiento.') unless $puede_actualizar;
+} elsif ($accion eq 'delete') {
+    my $puede_eliminar = ($role_sesion =~ /^(Medico|Administrador Organizacion|Soporte)$/)
+        && utils::permisos_utils::tiene_permiso_modulo($id_empresa_sesion, $role_sesion, 'pacientes', 'D', $id_usuario_sesion);
+    _denegar_rbac('Sin permiso RBAC para revocar/eliminar consentimientos informados.') unless $puede_eliminar;
+}
+
+print $q->header(-type => 'application/json', -charset => 'UTF-8');
 my $id_paciente = $q->param('id_paciente') || '';
 $id_paciente =~ s/[^\w\-]//g;
 

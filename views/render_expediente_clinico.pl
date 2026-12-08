@@ -18,6 +18,7 @@ require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'sub_header.pl');
 require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'sub_footer.pl');
 require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'sub_bottom_nav.pl');
 require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'sub_sidebar.pl');
+require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'permisos_utils.pl');
 use utils::db_manager qw(leer_tabla);
 
 my $q = CGI->new;
@@ -174,6 +175,18 @@ sub render_expediente_completo {
     my $curp = $d->{curp} || 'Sin CURP';
     my $sexo = $d->{sexo} || 'N/A';
 
+    # --- CAPACIDADES UI-RBAC PARA CONSENTIMIENTOS (#tab11) ---
+    my $sess_emp  = $session_data->{id_empresa} // 0;
+    my $sess_role = $session_data->{role} // '';
+    my $sess_uid  = $session_data->{id_usuario} // $session_data->{id_registro} // '';
+    my $es_paciente_rol = ($sess_role eq 'Paciente') ? 1 : 0;
+    my $cons_can_create = (!$es_paciente_rol && utils::permisos_utils::tiene_permiso_modulo($sess_emp, $sess_role, 'pacientes', 'C', $sess_uid)) ? 1 : 0;
+    my $cons_can_update = (!$es_paciente_rol && utils::permisos_utils::tiene_permiso_modulo($sess_emp, $sess_role, 'pacientes', 'U', $sess_uid)) ? 1 : 0;
+    my $cons_can_delete = (!$es_paciente_rol && $sess_role =~ /^(Medico|Administrador Organizacion|Soporte)$/ && utils::permisos_utils::tiene_permiso_modulo($sess_emp, $sess_role, 'pacientes', 'D', $sess_uid)) ? 1 : 0;
+    my $btn_emitir_cons_html = $cons_can_create
+        ? qq{<button type="button" class="exp-btn-tier-primary" onclick="abrirModalNuevoConsentimientoExp()"><i class="bi bi-plus-circle-fill"></i><span>Emitir Consentimiento</span></button>}
+        : '';
+
     # --- MÉTRICAS Y KPIS PARA DASHBOARD CLÍNICO 1.4 ---
     my $ultima_cons = (@$consultas_ref) ? $consultas_ref->[0] : undef;
     
@@ -307,13 +320,23 @@ HTML
         if(target) target.classList.remove('d-none');
 
         // Ocultar header azul si la pestaña activa es tab3 (Ficha de Identificación) por información repetitiva
+        // Integrar #mainPatientHeader como Tier 1 unificado cuando la pestaña activa es tab11
         const mainHeader = document.getElementById('mainPatientHeader');
+        const tabsContainer = document.getElementById('expTabsContainer');
         if (mainHeader) {
             if (id === 'tab3') {
                 mainHeader.classList.add('d-none');
+                mainHeader.classList.remove('two-tier-attached');
+            } else if (id === 'tab11') {
+                mainHeader.classList.remove('d-none');
+                mainHeader.classList.add('two-tier-attached');
             } else {
                 mainHeader.classList.remove('d-none');
+                mainHeader.classList.remove('two-tier-attached');
             }
+        }
+        if (tabsContainer) {
+            tabsContainer.classList.toggle('tab11-attached', id === 'tab11');
         }
 
         if (b && b.classList.contains('sub-link')) {
@@ -394,7 +417,7 @@ JS
             </div>
         </header>
 
-        <div class="mt-4">
+        <div id="expTabsContainer" class="mt-4 exp-tabs-container">
 HTML
 
     # --- PROCESAMIENTO DEL HUB MULTI-ODONTOGRAMA ---
@@ -1397,71 +1420,90 @@ HTML
 
         <!-- 11: REPOSITORIO DE CONSENTIMIENTOS INFORMADOS Y DOCS LEGALES (NOM-004-SSA3) -->
         <section class="sdm-tab-sec d-none" id="tab11">
-            <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-3">
-                <div>
-                    <h3 class="fw-black m-0 text-navy d-flex align-items-center gap-2">
-                        <i class="bi bi-file-earmark-check-fill text-primary"></i>
-                        Expediente Legal & Consentimientos
-                    </h3>
-                    <p class="text-muted small fw-bold mb-0">REPOSITORIO DE DOCUMENTOS NOM-004-SSA3 / NOM-006-SSA3 Y FIRMAS DIGITALES</p>
+            <div id="consRbacConfig" class="d-none"
+                 data-can-create="$cons_can_create"
+                 data-can-update="$cons_can_update"
+                 data-can-delete="$cons_can_delete">
+            </div>
+
+            <!-- SHELL INTEGRADO BAJO TIER 1 (#mainPatientHeader.two-tier-attached) -->
+            <div class="exp-cons-shell">
+                <!-- TIER 2: SUBTÍTULO CONTEXTUAL + ACCIONES -->
+                <div class="exp-cons-tier2">
+                    <div class="exp-cons-subtitle-wrap">
+                        <span class="exp-cons-subtitle-icon">
+                            <i class="bi bi-file-earmark-check-fill"></i>
+                        </span>
+                        <h3 class="exp-cons-subtitle">Expediente Legal &amp; Consentimientos</h3>
+                        <span class="exp-cons-norm-badge">NOM-004-SSA3 / NOM-006-SSA3</span>
+                    </div>
+                    <div class="exp-cons-tier2-actions">
+                        <button type="button" class="exp-btn-tier-secondary" onclick="cargarConsentimientosHub()" title="Actualizar repositorio de consentimientos">
+                            <i class="bi bi-arrow-clockwise"></i>
+                            <span>Actualizar</span>
+                        </button>
+                        $btn_emitir_cons_html
+                    </div>
                 </div>
-                <div class="d-flex gap-2 flex-wrap">
-                    <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3 shadow-xs d-flex align-items-center" onclick="cargarConsentimientosHub()">
-                        <i class="bi bi-arrow-clockwise me-1.5"></i> Actualizar
-                    </button>
-                    <button type="button" class="btn btn-sm btn-primary rounded-pill px-4 shadow-sm fw-bold d-flex align-items-center" onclick="abrirModalNuevoConsentimientoExp()">
-                        <i class="bi bi-plus-circle-fill me-1.5"></i> Emitir Consentimiento
-                    </button>
+
+                <!-- TIER 3: PÍLDORAS INTERACTIVAS DE FILTRO + BUSCADOR -->
+                <div class="exp-cons-tier3">
+                    <div class="exp-tier-pills" role="group" id="consFiltroPills" aria-label="Filtros de consentimientos">
+                        <button type="button" class="exp-filter-pill active" data-filtro="todos" onclick="seleccionarFiltroCons('todos', this)">
+                            <span>Total de documentos</span>
+                            <span class="exp-pill-count" id="kpi-cons-total">0</span>
+                        </button>
+                        <button type="button" class="exp-filter-pill" data-filtro="firmados" onclick="seleccionarFiltroCons('firmados', this)">
+                            <span>Firmados por paciente</span>
+                            <span class="exp-pill-count" id="kpi-cons-firmados">0</span>
+                        </button>
+                        <button type="button" class="exp-filter-pill" data-filtro="procedimientos" onclick="seleccionarFiltroCons('procedimientos', this)">
+                            <span>Procedimientos m&eacute;dicos</span>
+                            <span class="exp-pill-count" id="kpi-cons-procedimientos">0</span>
+                        </button>
+                    </div>
+
+                    <div class="exp-tier-search-pill">
+                        <i class="bi bi-search"></i>
+                        <input type="search" id="consBuscadorLocal" placeholder="Buscar folio, procedimiento o m&eacute;dico..." aria-label="Buscar consentimiento">
+                    </div>
                 </div>
             </div>
 
-            <!-- KPIs de Documentación Legal -->
-            <div class="row g-3 mb-4">
-                <div class="col-12 col-sm-4">
-                    <div class="card border-0 shadow-xs rounded-4 p-3 bg-white h-100" style="border-left: 4px solid #0A2A66 !important;">
-                        <span class="text-muted small fw-bold d-block mb-1">Total de Documentos</span>
-                        <h4 class="fw-bold mb-0 text-dark" id="kpi-cons-total">0</h4>
+            <!-- TARJETA DATATABLE HOMOLOGADA + BARRA DE EXPORTACIÓN -->
+            <div class="card card-mobile-flush exp-cons-table-card mb-4">
+                <div class="card-body p-2.5 p-md-3">
+                    <div class="exp-cons-export-bar">
+                        <div id="consExportSlot" class="d-flex justify-content-center justify-content-md-start"></div>
+                        <div class="d-flex align-items-center gap-2 ms-auto">
+                            <span class="exp-cons-norm-badge" id="lblConsResumenTabla">0 documentos visibles</span>
+                        </div>
                     </div>
-                </div>
-                <div class="col-12 col-sm-4">
-                    <div class="card border-0 shadow-xs rounded-4 p-3 bg-white h-100" style="border-left: 4px solid #10b981 !important;">
-                        <span class="text-muted small fw-bold d-block mb-1">Firmados por Paciente</span>
-                        <h4 class="fw-bold mb-0 text-success" id="kpi-cons-firmados">0</h4>
-                    </div>
-                </div>
-                <div class="col-12 col-sm-4">
-                    <div class="card border-0 shadow-xs rounded-4 p-3 bg-white h-100" style="border-left: 4px solid #3b82f6 !important;">
-                        <span class="text-muted small fw-bold d-block mb-1">Procedimientos Médicos</span>
-                        <h4 class="fw-bold mb-0 text-primary" id="kpi-cons-procedimientos">0</h4>
-                    </div>
-                </div>
-            </div>
 
-            <!-- Tabla de Consentimientos -->
-            <div class="card border-0 shadow-sm rounded-4 bg-white p-3 p-md-4">
-                <div class="table-responsive">
-                    <table class="table table-hover align-middle w-100" id="tablaConsentimientosHub">
-                        <thead class="table-light">
-                            <tr class="text-secondary small fw-bold">
-                                <th>FOLIO</th>
-                                <th>FECHA / HORA</th>
-                                <th>ÁMBITO</th>
-                                <th>TIPO DOCUMENTO</th>
-                                <th>PROCEDIMIENTO</th>
-                                <th>MÉDICO RESPONSABLE</th>
-                                <th>SEMÁFORO USO</th>
-                                <th class="text-end">ACCIONES</th>
-                            </tr>
-                        </thead>
-                        <tbody id="tbodyConsentimientosHub">
-                            <tr>
-                                <td colspan="8" class="text-center py-4 text-muted">
-                                    <div class="spinner-border spinner-border-sm text-primary me-2" role="status"></div>
-                                    Cargando repositorio de consentimientos...
-                                </td>
-                            </tr>
-                        </tbody>
-                    </table>
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle w-100" id="tablaConsentimientosHub">
+                            <thead>
+                                <tr>
+                                    <th>FOLIO</th>
+                                    <th>FECHA / HORA</th>
+                                    <th>&Aacute;MBITO</th>
+                                    <th>TIPO DOCUMENTO</th>
+                                    <th>PROCEDIMIENTO</th>
+                                    <th>M&Eacute;DICO RESPONSABLE</th>
+                                    <th>SEM&Aacute;FORO USO</th>
+                                    <th class="text-end">ACCIONES</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tbodyConsentimientosHub">
+                                <tr>
+                                    <td colspan="8" class="text-center py-4 text-muted">
+                                        <div class="spinner-border spinner-border-sm text-primary me-2" role="status"></div>
+                                        Cargando repositorio de consentimientos...
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
                 </div>
             </div>
         </section>
@@ -3074,6 +3116,283 @@ HTML
         }
     }
 
+    let dtConsentimientosHub = null;
+    let consItemsCache = [];
+    let consFiltroActivo = 'todos';
+
+    function getConsRbacFlags() {
+        const el = document.getElementById('consRbacConfig');
+        return {
+            canCreate: el ? el.dataset.canCreate === '1' : false,
+            canUpdate: el ? el.dataset.canUpdate === '1' : false,
+            canDelete: el ? el.dataset.canDelete === '1' : false
+        };
+    }
+
+    function escapeConsHtml(str) {
+        return String(str ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;');
+    }
+
+    function esConsentimientoFirmadoPaciente(c) {
+        return Boolean(c && c.firmas && c.firmas.paciente && String(c.firmas.paciente).trim() !== '');
+    }
+
+    function esProcedimientoMedicoCons(c) {
+        if (!c) return false;
+        const t = String(c.tipo || '').toUpperCase();
+        return ['CONSULTA_PROCEDIMIENTO', 'CIRUGIA_MAYOR', 'ANESTESIA', 'HEMODERIVADOS'].includes(t);
+    }
+
+    function seleccionarFiltroCons(filtro, btn) {
+        consFiltroActivo = filtro || 'todos';
+        document.querySelectorAll('#consFiltroPills .exp-filter-pill').forEach(p => p.classList.remove('active'));
+        if (btn) btn.classList.add('active');
+        renderConsentimientosDataTable();
+    }
+
+    function renderConsentimientosDataTable() {
+        const pacId = getPacienteIdConsentimientos();
+        const rbac = getConsRbacFlags();
+
+        let filtrados = consItemsCache.slice();
+        if (consFiltroActivo === 'firmados') {
+            filtrados = filtrados.filter(esConsentimientoFirmadoPaciente);
+        } else if (consFiltroActivo === 'procedimientos') {
+            filtrados = filtrados.filter(esProcedimientoMedicoCons);
+        }
+
+        const lblResumen = document.getElementById('lblConsResumenTabla');
+        if (lblResumen) {
+            lblResumen.textContent = `${filtrados.length} ${filtrados.length === 1 ? 'documento visible' : 'documentos visibles'}`;
+        }
+
+        if (window.jQuery && $.fn.DataTable && $.fn.DataTable.isDataTable('#tablaConsentimientosHub')) {
+            $('#tablaConsentimientosHub').DataTable().destroy();
+            dtConsentimientosHub = null;
+        }
+
+        const exportSlot = document.getElementById('consExportSlot');
+        if (exportSlot) exportSlot.innerHTML = '';
+
+        const tbody = document.getElementById('tbodyConsentimientosHub');
+        if (!tbody) return;
+
+        if (filtrados.length === 0) {
+            const btnEmitir = rbac.canCreate
+                ? `<button type="button" class="exp-btn-tier-primary mt-2" onclick="abrirModalNuevoConsentimientoExp()"><i class="bi bi-plus-circle-fill"></i><span>Emitir Consentimiento</span></button>`
+                : '';
+            const msgVacio = consItemsCache.length === 0
+                ? 'Este paciente no cuenta con procedimientos invasivos ni documentos legales registrados.'
+                : 'No hay documentos que coincidan con el filtro seleccionado.';
+            tbody.innerHTML = `
+                <tr>
+                    <td colspan="8" class="text-center py-4 text-muted">
+                        <i class="bi bi-file-earmark-check fs-2 text-muted opacity-50 d-block mb-2"></i>
+                        <div class="fw-semibold text-dark mb-1">Sin Consentimientos Informados</div>
+                        <div class="small text-muted mb-2">${msgVacio}</div>
+                        ${btnEmitir}
+                    </td>
+                </tr>
+            `;
+            return;
+        }
+
+        const rowsHtml = filtrados.map(c => {
+            const cid = String(c.id_consentimiento || '');
+            const cidEsc = escapeConsHtml(cid);
+            const cidUri = encodeURIComponent(cid);
+
+            const esQuirofano = (c.ambito_uso === 'USO_QUIROFANO' || c.tipo === 'CIRUGIA_MAYOR' || c.tipo === 'ANESTESIA');
+            const badgeAmbito = esQuirofano
+                ? '<span class="exp-pill-badge exp-pill-indigo"><i class="bi bi-heart-pulse"></i>Quir&oacute;fano</span>'
+                : '<span class="exp-pill-badge exp-pill-navy"><i class="bi bi-hospital"></i>Consulta</span>';
+
+            let badgeTipo = '<span class="exp-pill-badge exp-pill-slate">General</span>';
+            if (c.tipo === 'CIRUGIA_MAYOR') {
+                badgeTipo = '<span class="exp-pill-badge exp-pill-rose"><i class="bi bi-heart-pulse"></i>Cirug&iacute;a Mayor</span>';
+            } else if (c.tipo === 'ANESTESIA') {
+                badgeTipo = '<span class="exp-pill-badge exp-pill-cyan"><i class="bi bi-lungs"></i>Anestesia</span>';
+            } else if (c.tipo === 'HEMODERIVADOS') {
+                badgeTipo = '<span class="exp-pill-badge exp-pill-amber"><i class="bi bi-droplet"></i>Hemoderivados</span>';
+            } else if (c.tipo === 'CONSULTA_PROCEDIMIENTO') {
+                badgeTipo = '<span class="exp-pill-badge exp-pill-teal"><i class="bi bi-file-medical"></i>Procedimiento</span>';
+            }
+
+            const esUtilizado = (Number(c.utilizado) === 1 || Boolean(c.id_consulta) || Boolean(c.id_cirugia));
+            const semaforoUso = esUtilizado
+                ? '<span class="exp-pill-badge exp-pill-emerald"><i class="bi bi-check-circle-fill"></i>Utilizado</span>'
+                : '<span class="exp-pill-badge exp-pill-amber"><i class="bi bi-clock-history"></i>Disponible</span>';
+
+            const nextFlag = esUtilizado ? 0 : 1;
+            const toggleLabel = esUtilizado ? 'Liberar' : 'Marcar uso';
+            const toggleIcon = esUtilizado ? 'bi-arrow-counterclockwise' : 'bi-check2-circle';
+
+            const btnToggle = rbac.canUpdate
+                ? `<button type="button" class="exp-action-pill is-toggle" data-cid="${cidEsc}" data-next-flag="${nextFlag}" onclick="toggleUsoConsentimiento(this)" title="${toggleLabel}"><i class="bi ${toggleIcon}"></i><span>${toggleLabel}</span></button>`
+                : '';
+
+            const btnRevocar = rbac.canDelete
+                ? `<button type="button" class="exp-action-pill is-delete" data-cid="${cidEsc}" onclick="revocarConsentimiento(this)" title="Revocar consentimiento"><i class="bi bi-trash3"></i><span>Revocar</span></button>`
+                : '';
+
+            return `
+                <tr>
+                    <td><span class="exp-folio-code">${cidEsc}</span></td>
+                    <td>
+                        <div class="fw-semibold">${escapeConsHtml(c.fecha || '--')}</div>
+                        <div class="text-muted small">${escapeConsHtml(c.hora || '')} hrs</div>
+                    </td>
+                    <td>${badgeAmbito}</td>
+                    <td>${badgeTipo}</td>
+                    <td>
+                        <div class="exp-proc-title">${escapeConsHtml(c.procedimiento || 'Procedimiento')}</div>
+                        <div class="exp-proc-sub" title="${escapeConsHtml(c.objetivo || '')}">${escapeConsHtml(c.objetivo || '')}</div>
+                    </td>
+                    <td>${escapeConsHtml(c.nombre_medico || 'Médico Asignado')}</td>
+                    <td>${semaforoUso}</td>
+                    <td class="text-end">
+                        <div class="exp-action-group">
+                            <a href="../api/imprimir_consentimiento_api.pl?id_consentimiento=${cidUri}&id_paciente=${encodeURIComponent(pacId)}" target="_blank" class="exp-action-pill is-view" title="Ver o imprimir PDF">
+                                <i class="bi bi-file-pdf"></i><span>Ver / PDF</span>
+                            </a>
+                            ${btnToggle}
+                            ${btnRevocar}
+                        </div>
+                    </td>
+                </tr>
+            `;
+        }).join('');
+
+        tbody.innerHTML = rowsHtml;
+
+        if (window.jQuery && $.fn.DataTable) {
+            dtConsentimientosHub = $('#tablaConsentimientosHub').DataTable({
+                deferRender: true,
+                pageLength: 10,
+                order: [[1, 'desc']],
+                language: { url: 'https://cdn.datatables.net/plug-ins/1.13.6/i18n/es-MX.json' },
+                dom: 'Brt<"exp-dt-footer d-flex flex-column flex-md-row justify-content-between align-items-center gap-2"i p>',
+                columnDefs: [
+                    { orderable: false, searchable: false, targets: 7 }
+                ],
+                buttons: {
+                    dom: {
+                        container: { className: 'dt-buttons exp-export-toolbar' },
+                        button: { className: 'exp-btn-export' }
+                    },
+                    buttons: [
+                        {
+                            extend: 'copy',
+                            text: '<i class="bi bi-clipboard"></i><span class="d-none d-md-inline">Copiar</span>',
+                            titleAttr: 'Copiar al portapapeles',
+                            exportOptions: { columns: [0, 1, 2, 3, 4, 5, 6] }
+                        },
+                        {
+                            extend: 'excel',
+                            text: '<i class="bi bi-file-earmark-excel"></i><span class="d-none d-md-inline">Excel</span>',
+                            titleAttr: 'Exportar a Excel',
+                            title: 'Expediente Legal y Consentimientos',
+                            exportOptions: { columns: [0, 1, 2, 3, 4, 5, 6] }
+                        },
+                        {
+                            extend: 'pdf',
+                            text: '<i class="bi bi-file-earmark-pdf"></i><span class="d-none d-md-inline">PDF</span>',
+                            titleAttr: 'Exportar a PDF',
+                            title: 'Expediente Legal y Consentimientos',
+                            exportOptions: { columns: [0, 1, 2, 3, 4, 5, 6] }
+                        },
+                        {
+                            extend: 'print',
+                            text: '<i class="bi bi-printer"></i><span class="d-none d-md-inline">Imprimir</span>',
+                            titleAttr: 'Imprimir listado',
+                            title: 'Expediente Legal y Consentimientos',
+                            exportOptions: { columns: [0, 1, 2, 3, 4, 5, 6] }
+                        }
+                    ]
+                }
+            });
+
+            dtConsentimientosHub.buttons().container().appendTo('#consExportSlot');
+
+            const inputBusq = document.getElementById('consBuscadorLocal');
+            if (inputBusq && inputBusq.value) {
+                dtConsentimientosHub.search(inputBusq.value).draw();
+            }
+        }
+    }
+
+    document.addEventListener('input', function (e) {
+        if (e.target && e.target.id === 'consBuscadorLocal' && dtConsentimientosHub) {
+            dtConsentimientosHub.search(e.target.value).draw();
+        }
+    });
+
+    async function toggleUsoConsentimiento(btn) {
+        const pacId = getPacienteIdConsentimientos();
+        const cid = btn?.dataset?.cid || '';
+        const nextFlag = btn?.dataset?.nextFlag ?? '1';
+        if (!pacId || !cid) return;
+
+        const formData = new FormData();
+        formData.append('accion', 'marcar_uso');
+        formData.append('id_paciente', pacId);
+        formData.append('id_consentimiento', cid);
+        formData.append('utilizado', nextFlag);
+
+        try {
+            const res = await fetch('../api/consentimientos_api.pl', { method: 'POST', body: formData });
+            const data = await res.json();
+            if (data.ok) {
+                await cargarConsentimientosHub();
+            } else {
+                Swal.fire('Sin permiso o error', data.error || 'No se pudo actualizar el estado.', 'warning');
+            }
+        } catch (err) {
+            console.error('Error al actualizar uso de consentimiento', err);
+            Swal.fire('Error', 'No se pudo conectar con el servidor.', 'error');
+        }
+    }
+
+    async function revocarConsentimiento(btn) {
+        const pacId = getPacienteIdConsentimientos();
+        const cid = btn?.dataset?.cid || '';
+        if (!pacId || !cid) return;
+
+        const conf = await Swal.fire({
+            title: '¿Revocar consentimiento?',
+            text: `Se revocará y eliminará el folio ${cid} del repositorio del paciente.`,
+            icon: 'warning',
+            showCancelButton: true,
+            confirmButtonText: 'Sí, revocar',
+            cancelButtonText: 'Cancelar',
+            confirmButtonColor: '#be123c'
+        });
+        if (!conf.isConfirmed) return;
+
+        const formData = new FormData();
+        formData.append('accion', 'delete');
+        formData.append('id_paciente', pacId);
+        formData.append('id_consentimiento', cid);
+
+        try {
+            const res = await fetch('../api/consentimientos_api.pl', { method: 'POST', body: formData });
+            const data = await res.json();
+            if (data.ok) {
+                Swal.fire({ title: 'Revocado', text: data.msg || 'Consentimiento revocado.', icon: 'success', timer: 1800, showConfirmButton: false });
+                await cargarConsentimientosHub();
+            } else {
+                Swal.fire('Acceso denegado', data.error || 'No fue posible revocar el documento.', 'warning');
+            }
+        } catch (err) {
+            console.error('Error al revocar consentimiento', err);
+            Swal.fire('Error', 'No se pudo conectar con el servidor.', 'error');
+        }
+    }
+
     async function cargarConsentimientosHub() {
         const tbody = document.getElementById('tbodyConsentimientosHub');
         if (!tbody) return;
@@ -3084,87 +3403,19 @@ HTML
             const res = await fetch(`../api/consentimientos_api.pl?accion=list&id_paciente=${encodeURIComponent(pacId)}`);
             const data = await res.json();
 
-            if (!data.ok || !Array.isArray(data.consentimientos) || data.consentimientos.length === 0) {
-                tbody.innerHTML = `
-                    <tr>
-                        <td colspan="8" class="text-center py-5 text-muted">
-                            <i class="bi bi-file-earmark-check fs-1 text-muted opacity-40 d-block mb-2"></i>
-                            <h6 class="fw-bold text-dark mb-1">Sin Consentimientos Informados</h6>
-                            <p class="small text-muted mb-3" style="max-width: 480px; margin: 0 auto;">Este paciente no cuenta con procedimientos invasivos ni documentos legales registrados. Puede emitir uno nuevo usando el botón superior.</p>
-                            <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3 fw-semibold" onclick="abrirModalNuevoConsentimientoExp()">
-                                <i class="bi bi-plus-circle me-1"></i> Emitir Primer Consentimiento
-                            </button>
-                        </td>
-                    </tr>
-                `;
-                const kTotal = document.getElementById('kpi-cons-total');
-                const kFirm = document.getElementById('kpi-cons-firmados');
-                const kProc = document.getElementById('kpi-cons-procedimientos');
-                if (kTotal) kTotal.innerText = '0';
-                if (kFirm) kFirm.innerText = '0';
-                if (kProc) kProc.innerText = '0';
-                return;
-            }
+            consItemsCache = (data.ok && Array.isArray(data.consentimientos)) ? data.consentimientos : [];
 
-            const items = data.consentimientos;
-            let rowsHtml = '';
-            let firmadosCount = 0;
+            const firmadosCount = consItemsCache.filter(esConsentimientoFirmadoPaciente).length;
+            const procCount = consItemsCache.filter(esProcedimientoMedicoCons).length;
 
-            items.forEach(c => {
-                const tieneFirma = (c.firmas && (c.firmas.paciente || c.firmas.medico));
-                if (tieneFirma) firmadosCount++;
-
-                // Badge de Ámbito
-                const esQuirofano = (c.ambito_uso === 'USO_QUIROFANO' || c.tipo === 'CIRUGIA_MAYOR' || c.tipo === 'ANESTESIA');
-                const badgeAmbito = esQuirofano 
-                    ? '<span class="badge text-white px-2.5 py-1 rounded-pill fw-bold" style="background-color: #6366f1 !important;"><i class="bi bi-heart-pulse me-1"></i>Quirófano</span>'
-                    : '<span class="badge bg-primary text-white px-2.5 py-1 rounded-pill fw-bold"><i class="bi bi-hospital me-1"></i>Consulta</span>';
-
-                // Badge de Tipo de Consentimiento
-                let badgeTipo = '<span class="badge bg-secondary rounded-pill px-2 py-1">General</span>';
-                if (c.tipo === 'CIRUGIA_MAYOR') badgeTipo = '<span class="badge bg-danger rounded-pill px-2 py-1"><i class="bi bi-heart-pulse me-1"></i>Cirugía Mayor</span>';
-                else if (c.tipo === 'ANESTESIA') badgeTipo = '<span class="badge bg-info text-dark rounded-pill px-2 py-1"><i class="bi bi-lungs me-1"></i>Anestesia</span>';
-                else if (c.tipo === 'HEMODERIVADOS') badgeTipo = '<span class="badge bg-danger bg-opacity-75 rounded-pill px-2 py-1"><i class="bi bi-droplet me-1"></i>Hemoderivados</span>';
-                else if (c.tipo === 'CONSULTA_PROCEDIMIENTO') badgeTipo = '<span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill px-2 py-1"><i class="bi bi-file-medical me-1"></i>Procedimiento</span>';
-
-                // Semáforo de Uso (Utilizado vs Disponible)
-                const esUtilizado = (c.utilizado == 1 || c.id_consulta || c.id_cirugia);
-                const semaforoUso = esUtilizado
-                    ? '<span class="badge bg-success bg-opacity-15 text-success border border-success border-opacity-25 rounded-pill px-2.5 py-1 fw-bold"><i class="bi bi-check-circle-fill me-1 text-success"></i>Utilizado</span>'
-                    : '<span class="badge bg-warning bg-opacity-15 text-warning-emphasis border border-warning border-opacity-25 rounded-pill px-2.5 py-1 fw-bold"><i class="bi bi-clock-history me-1 text-warning"></i>Disponible</span>';
-
-                rowsHtml += `
-                    <tr>
-                        <td class="fw-bold text-dark font-monospace small">${c.id_consentimiento}</td>
-                        <td class="small">
-                            <div class="fw-semibold text-dark">${c.fecha || '--'}</div>
-                            <div class="text-muted fs-8">${c.hora || ''} hrs</div>
-                        </td>
-                        <td>${badgeAmbito}</td>
-                        <td>${badgeTipo}</td>
-                        <td>
-                            <div class="fw-bold text-navy small">${c.procedimiento || 'Procedimiento'}</div>
-                            <div class="text-muted fs-8 text-truncate" style="max-width: 240px;">${c.objetivo || ''}</div>
-                        </td>
-                        <td class="small text-muted">${c.nombre_medico || 'Médico Asignado'}</td>
-                        <td>${semaforoUso}</td>
-                        <td class="text-end">
-                            <a href="../api/imprimir_consentimiento_api.pl?id_consentimiento=${encodeURIComponent(c.id_consentimiento)}&id_paciente=${encodeURIComponent(pacId)}" target="_blank" class="btn btn-xs btn-outline-primary rounded-pill px-3 py-1 shadow-xs fw-semibold">
-                                <i class="bi bi-file-pdf me-1"></i> Ver / Imprimir
-                            </a>
-                        </td>
-                    </tr>
-                `;
-            });
-
-            tbody.innerHTML = rowsHtml;
             const kTotal = document.getElementById('kpi-cons-total');
             const kFirm = document.getElementById('kpi-cons-firmados');
             const kProc = document.getElementById('kpi-cons-procedimientos');
-            if (kTotal) kTotal.innerText = items.length;
-            if (kFirm) kFirm.innerText = firmadosCount;
-            if (kProc) kProc.innerText = items.length;
+            if (kTotal) kTotal.textContent = String(consItemsCache.length);
+            if (kFirm) kFirm.textContent = String(firmadosCount);
+            if (kProc) kProc.textContent = String(procCount);
 
+            renderConsentimientosDataTable();
         } catch (e) {
             console.error("Error al cargar consentimientos", e);
             tbody.innerHTML = `<tr><td colspan="8" class="text-center text-danger py-4">Error al conectar con el repositorio de consentimientos.</td></tr>`;

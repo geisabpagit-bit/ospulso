@@ -609,3 +609,18 @@ Para que la plataforma se renderice en dispositivos móviles con la apariencia d
    - Registro en `index.html` de `sw.js` con precaché de recursos estáticos críticos (HTML, CSS, íconos y manifiesto) bajo estrategia Stale-While-Revalidate, permitiendo la instalación directa como PWA nativa y disponibilidad ante intermitencias de red.
 
 
+
+---
+
+## 9. Homologación Multi-Tier del Tab `#tab11` — Expediente Legal & Consentimientos (`views/render_expediente_clinico.pl`, `css/expediente_completo.css`, `api/consentimientos_api.pl`)
+
+1. **Integración sin Duplicidad de Tier 1 (`#mainPatientHeader.two-tier-attached`)**:
+   - Al activar `#tab11`, `swTab()` aplica `.two-tier-attached` sobre `#mainPatientHeader` y `.tab11-attached` sobre `#expTabsContainer`, compactando el encabezado del paciente (`Nombre`, `CURP`, `Edad`, `Sexo`) como **Tier 1** fusionado al shell de consentimientos sin alterar el Hero original de las demás pestañas.
+2. **Tier 2 y Tier 3 Encapsulados en `#tab11` (`css/expediente_completo.css`)**:
+   - **Tier 2 (`.exp-cons-tier2`)**: Subtítulo institucional *Expediente Legal & Consentimientos*, badge normativo `NOM-004-SSA3 / NOM-006-SSA3` y botones `Actualizar` (`.exp-btn-tier-secondary`) + `Emitir Consentimiento` (`.exp-btn-tier-primary`, condicionado por UI-RBAC `C`).
+   - **Tier 3 (`.exp-cons-tier3`)**: 3 píldoras interactivas con contador y filtrado en vivo (`Total de documentos`, `Firmados por paciente`, `Procedimientos médicos`) más buscador en píldora (`.exp-tier-search-pill`) conectado a DataTables.
+3. **DataTable Homologada, Exportación y Píldoras WCAG AA**:
+   - `#tablaConsentimientosHub` opera como DataTable con `deferRender: true`, `pageLength: 10`, tipografía idéntica a `.table-diamond` (`'Inter'`, `thead th` `0.75rem`/`500`, `tbody td` `0.8125rem`/`400`), barra de exportación `.exp-cons-export-bar` (icon-only circular en móvil) y footer en 2 filas (`.exp-dt-footer`).
+   - Las píldoras de **Ámbito**, **Tipo**, **Semáforo de Uso** (`.exp-pill-badge`) y **Acciones por Fila** (`.exp-action-pill`) están encapsuladas bajo `#tab11` con contraste homogéneo.
+4. **Blindaje RBAC Híbrido (UI-RBAC + API-RBAC)**:
+   - `views/render_expediente_clinico.pl` expone capacidades mediante atributos `data-*` en `#consRbacConfig` y `api/consentimientos_api.pl` valida `utils::permisos_utils::tiene_permiso_modulo` (5 parámetros) en `list/get` (`R`), `save` (`C`), `marcar_uso` (`U`) y `delete` (`D`, restringido a `Medico`, `Administrador Organizacion` y `Soporte`).
