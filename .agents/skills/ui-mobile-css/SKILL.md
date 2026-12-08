@@ -33,5 +33,6 @@ Aplica estas reglas en cualquier cambio visual, responsivo o de impresión.
 
 ## Ejemplos y Referencias (Carga Bajo Demanda)
 
+- Patrón nombrado **Two-Tier CRUD + Exportación DataTables** (homologado con Pacientes/Agendas/Empleados): [two_tier_crud_pattern.md](./examples/two_tier_crud_pattern.md)
 - Patrones de layout móvil, botones 48px y toolbar `.no-print`: [mobile_and_print_patterns.md](./examples/mobile_and_print_patterns.md)
 - Tokens de diseño y punteros a la guía oficial UI/UX: [design_tokens_and_docs.md](./references/design_tokens_and_docs.md)
