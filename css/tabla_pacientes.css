@@ -184,15 +184,16 @@
  * RESPONSIVIDAD: Transformación de Tabla a Cards
  * --------------------------------------------------- */
 @media (max-width: 768px) {
+
     /* Ocultar Cabeceras */
     .table-medentia thead {
         display: none;
     }
 
     /* Transformar tabla a flex container de tarjetas */
-    .table-medentia, 
-    .table-medentia tbody, 
-    .table-medentia tr, 
+    .table-medentia,
+    .table-medentia tbody,
+    .table-medentia tr,
     .table-medentia td {
         display: block;
         width: 100%;
@@ -201,7 +202,7 @@
     .table-medentia tr {
         background-color: #ffffff;
         border-radius: 12px;
-        box-shadow: 0 4px 12px rgba(0,0,0,0.05);
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
         margin-bottom: 1.5rem;
         padding: 1rem;
         border: 1px solid var(--medentia-border);
@@ -232,11 +233,12 @@
         margin-bottom: 0.25rem;
         display: block;
     }
-    
+
     /* Mostrar sub-informacion en linea en tarjetas */
     .patient-info-sub {
         display: block !important;
     }
+
     .patient-info-sub span {
         display: block;
         margin-bottom: 0.2rem;
@@ -263,6 +265,7 @@
         gap: 1rem;
         padding: 1rem;
     }
+
     .dt-buttons {
         width: 100%;
         display: flex;
@@ -270,7 +273,7 @@
         flex-wrap: wrap;
         gap: 0.5rem;
     }
-    
+
     /* Paginador centrado */
     .medentia-pagination {
         justify-content: center;
@@ -313,9 +316,11 @@
         gap: 12px !important;
         padding: 0 16px !important;
         margin: 0 auto 0.75rem auto !important;
-        border-radius: 5px !important; /* Mismo radio que .sdm-main-bottom-nav */
+        border-radius: 5px !important;
+        /* Mismo radio que .sdm-main-bottom-nav */
         border: 1px solid var(--md-teal-clinical, #19B7A5) !important;
-        background: rgba(232, 243, 255, 0.96) !important; /* Mismo azul tenue del dock flotante */
+        background: rgba(232, 243, 255, 0.96) !important;
+        /* Mismo azul tenue del dock flotante */
         backdrop-filter: blur(15px) !important;
         -webkit-backdrop-filter: blur(15px) !important;
         box-shadow: 0 8px 24px rgba(0, 0, 0, 0.08) !important;
@@ -368,9 +373,9 @@
         display: none !important;
     }
 
-    #tablaPacientes, 
-    #tablaPacientes tbody, 
-    #tablaPacientes tr, 
+    #tablaPacientes,
+    #tablaPacientes tbody,
+    #tablaPacientes tr,
     #tablaPacientes td {
         display: block !important;
         width: 100% !important;
@@ -436,7 +441,8 @@
     /* 2. Solucion al Solapamiento: position: static para que la etiqueta quede limpia arriba */
     #tablaPacientes.table-diamond tbody td::before {
         content: attr(data-label) !important;
-        position: static !important; /* CRÍTICO: Desactiva position: absolute para evitar solapamiento */
+        position: static !important;
+        /* CRÍTICO: Desactiva position: absolute para evitar solapamiento */
         top: auto !important;
         left: auto !important;
         transform: none !important;
@@ -556,6 +562,7 @@
     #tablaPacientes_wrapper {
         padding-bottom: 75px !important;
     }
+
     .card-mobile-flush,
     .container-mobile-flush {
         margin-bottom: 20px !important;
@@ -742,55 +749,55 @@
         width: calc(100% - 12px) !important;
         max-width: 100% !important;
     }
-    
+
     #expedienteModal .modal-content {
         border-radius: 14px !important;
     }
-    
+
     #expedienteModal .modal-header {
         padding: 8px 12px !important;
         min-height: 42px !important;
     }
-    
+
     #expedienteModal .modal-title {
         font-size: 0.90rem !important;
     }
-    
+
     #expedienteModal .modal-body {
         padding: 8px 8px !important;
         overflow: hidden !important;
     }
-    
+
     #expedienteModal .kpi-acrilico-compact {
         padding: 3px 2px !important;
         min-height: 38px !important;
         text-align: center !important;
     }
-    
+
     #expedienteModal .kpi-acrilico-compact span {
         font-size: 0.52rem !important;
         text-align: center !important;
         margin-bottom: 1px !important;
     }
-    
+
     #expedienteModal .kpi-acrilico-compact h4,
     #expedienteModal .kpi-acrilico-compact h3 {
         font-size: 0.82rem !important;
         text-align: center !important;
         margin: 0 !important;
     }
-    
+
     .bento-action-btn-compact {
         min-height: 42px !important;
         padding: 4px 1px !important;
         border-radius: 8px !important;
     }
-    
+
     .bento-action-btn-compact i {
         font-size: 1.05rem !important;
         margin-bottom: 1px !important;
     }
-    
+
     .bento-action-btn-compact span {
         font-size: 0.46rem !important;
         letter-spacing: 0.1px !important;
@@ -971,19 +978,23 @@ tr.dtrg-group.dtrg-start.rama-group-privado td {
         border-radius: 14px;
         justify-content: space-between;
     }
+
     .btn-pac-filter-pill {
         flex: 1 1 auto;
         text-align: center;
         padding: 0.4rem 0.5rem;
         font-size: 0.72rem;
     }
+
     .pacientes-dep-select-wrap {
         width: 100%;
     }
+
     .pacientes-dep-select-wrap select {
         max-width: 100%;
         width: 100%;
     }
+
     .btn-rama-toggle {
         width: 100%;
         justify-content: center;
@@ -991,20 +1002,22 @@ tr.dtrg-group.dtrg-start.rama-group-privado td {
 }
 
 /* =========================================================================
-   REFACTOR ANTI-DESBORDAMIENTO Y TIPOGRAFÍA COMPACTA DE #tablaPacientes
+   REFACTOR ANTI-DESBORDAMIENTO Y TIPOGRAFÍA COMPACTA DE #tablaPacientes y #dtEmpleados
    ========================================================================= */
 .pacientes-table-card .table-responsive {
     overflow-x: hidden;
     width: 100%;
 }
 
-#tablaPacientes_wrapper {
+#tablaPacientes_wrapper,
+#dtEmpleados_wrapper {
     width: 100%;
     max-width: 100%;
     overflow-x: hidden;
 }
 
-#tablaPacientes.table-diamond {
+#tablaPacientes.table-diamond,
+#dtEmpleados.table-diamond {
     table-layout: fixed !important;
     width: 100% !important;
     max-width: 100% !important;
@@ -1012,7 +1025,8 @@ tr.dtrg-group.dtrg-start.rama-group-privado td {
     font-family: 'Inter', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
 }
 
-#tablaPacientes.table-diamond thead th {
+#tablaPacientes.table-diamond thead th,
+#dtEmpleados.table-diamond thead th {
     font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
     font-size: 0.68rem !important;
     font-weight: 700 !important;
@@ -1024,7 +1038,8 @@ tr.dtrg-group.dtrg-start.rama-group-privado td {
     text-overflow: ellipsis;
 }
 
-#tablaPacientes.table-diamond tbody td {
+#tablaPacientes.table-diamond tbody td,
+#dtEmpleados.table-diamond tbody td {
     padding: 0.58rem 0.65rem !important;
     vertical-align: middle !important;
     overflow: hidden;
@@ -1101,7 +1116,8 @@ tr.dtrg-group.dtrg-start.rama-group-privado td {
 }
 
 /* Botones de Acción Compactos Anti-Desbordamiento */
-#tablaPacientes.table-diamond tbody td[data-label="ACCIONES"] {
+#tablaPacientes.table-diamond tbody td[data-label="ACCIONES"],
+#dtEmpleados.table-diamond tbody td[data-label="ACCIONES"] {
     padding-left: 0.35rem !important;
     padding-right: 0.6rem !important;
     overflow: visible !important;
@@ -1176,22 +1192,164 @@ tr.dtrg-group.dtrg-start.rama-group-privado td {
     color: #FFFFFF;
 }
 
+.pac-act-btn.pac-act-add {
+    color: #059669;
+    background: rgba(16, 185, 129, 0.08);
+    border-color: rgba(16, 185, 129, 0.32);
+}
+
+.pac-act-btn.pac-act-add:hover {
+    background: #059669;
+    border-color: #059669;
+    color: #FFFFFF;
+}
+
+/* Badges de Estatus para Empleados Municipales */
+.badge-emp-activo {
+    background: rgba(25, 183, 165, 0.14);
+    color: #0f766e;
+    border: 1px solid rgba(25, 183, 165, 0.35);
+    font-size: 0.67rem;
+    font-weight: 700;
+    padding: 0.22rem 0.6rem;
+    width: fit-content;
+}
+
+.badge-emp-baja {
+    background: #fee2e2;
+    color: #b91c1c;
+    border: 1px solid #fecaca;
+    font-size: 0.67rem;
+    font-weight: 700;
+    padding: 0.22rem 0.6rem;
+    width: fit-content;
+}
+
+/* Barra de Exportación Compacta en Desktop para Directorios (Pacientes / Empleados) */
+.directorio-export-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    padding-bottom: 0.65rem;
+    margin-bottom: 0.65rem;
+    border-bottom: 1px solid #f1f5f9;
+}
+
+.directorio-export-bar .export-toolbar {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+    margin: 0 !important;
+}
+
+.directorio-export-bar .export-toolbar .btn-export {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 32px;
+    padding: 0 0.78rem;
+    border-radius: 999px;
+    border: 1px solid rgba(25, 183, 165, 0.4);
+    background: #ffffff;
+    color: var(--md-blue-deep, #0A2A66);
+    font-family: 'Inter', sans-serif;
+    font-size: 0.72rem;
+    font-weight: 600;
+    transition: all 0.18s ease;
+    cursor: pointer;
+}
+
+.directorio-export-bar .export-toolbar .btn-export i {
+    color: var(--md-teal-clinical, #19B7A5);
+    font-size: 0.85rem;
+}
+
+.directorio-export-bar .export-toolbar .btn-export:hover {
+    background: #f0fdfa;
+    border-color: var(--md-teal-clinical, #19B7A5);
+    color: var(--md-blue-deep, #0A2A66);
+    transform: translateY(-1px);
+    box-shadow: 0 3px 10px rgba(25, 183, 165, 0.16);
+}
+
 @media (max-width: 767.98px) {
+    #dtEmpleados thead {
+        display: none !important;
+    }
+    #dtEmpleados,
+    #dtEmpleados tbody,
+    #dtEmpleados tr,
+    #dtEmpleados td {
+        display: block !important;
+        width: 100% !important;
+    }
+    #dtEmpleados.table-diamond {
+        table-layout: auto !important;
+    }
+    #dtEmpleados.table-diamond tr {
+        background-color: #ffffff !important;
+        border-radius: 12px !important;
+        box-shadow: 0 2px 6px rgba(10, 42, 102, 0.04) !important;
+        margin-bottom: 8px !important;
+        padding: 0 !important;
+        border: 1px solid rgba(25, 183, 165, 0.25) !important;
+        border-left: 3.5px solid var(--medentia-success, #19b7a5) !important;
+        position: relative !important;
+        overflow: hidden !important;
+        box-sizing: border-box !important;
+    }
+    #dtEmpleados.table-diamond tbody td {
+        border: none !important;
+        border-bottom: 1px dashed rgba(226, 232, 240, 0.8) !important;
+        padding: 6px 12px !important;
+        display: flex !important;
+        flex-direction: column !important;
+        align-items: flex-start !important;
+        text-align: left !important;
+        box-sizing: border-box !important;
+    }
+    #dtEmpleados.table-diamond tbody td::before {
+        content: attr(data-label) !important;
+        position: static !important;
+        display: block !important;
+        width: 100% !important;
+        font-family: 'Inter', sans-serif !important;
+        font-size: 0.65rem !important;
+        font-weight: 600 !important;
+        letter-spacing: 0.5px !important;
+        text-transform: uppercase !important;
+        color: #64748b !important;
+        margin: 0 0 4px 0 !important;
+    }
+    #dtEmpleados.table-diamond tbody td[data-label="EMPLEADO / BENEFICIARIO"] {
+        background: linear-gradient(135deg, rgba(25, 183, 165, 0.07) 0%, rgba(10, 42, 102, 0.02) 100%) !important;
+        border-bottom: 1px solid rgba(10, 42, 102, 0.08) !important;
+    }
+    #dtEmpleados.table-diamond tbody td[data-label="EMPLEADO / BENEFICIARIO"]::before {
+        display: none !important;
+    }
     #tablaPacientes.table-diamond {
         table-layout: auto !important;
     }
+
     #tablaPacientes.table-diamond tbody td[data-label="PACIENTE"] {
         background: linear-gradient(135deg, rgba(25, 183, 165, 0.07) 0%, rgba(10, 42, 102, 0.02) 100%) !important;
         border-bottom: 1px solid rgba(10, 42, 102, 0.08) !important;
     }
+
     .pac-name {
         font-size: 0.92rem;
     }
+
     .pac-actions-wrap {
         width: 100%;
         justify-content: space-between;
         gap: 6px;
     }
+
     .pac-act-btn {
         flex: 1 1 0;
         height: 38px;
@@ -1307,16 +1465,20 @@ tr.dtrg-group.dtrg-start.rama-group-privado td {
         width: 100%;
         justify-content: flex-start;
     }
+
     .pacientes-header-two-tier .tier2-view-group .btn-view-toggle {
         flex: 1 1 auto;
     }
+
     .tier2-search-pill {
         width: 100%;
         max-width: 100%;
     }
+
     .tier2-dep-select {
         width: 100%;
     }
+
     .tier2-dep-select select {
         max-width: 100%;
         width: 100%;

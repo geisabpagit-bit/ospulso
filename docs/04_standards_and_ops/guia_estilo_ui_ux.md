@@ -205,7 +205,7 @@ Todas las tarjetas KPI superiores exhibidas en el Dashboard Principal (`views/in
 
 ### 6.6 Arquitectura de Barra de Herramientas en Dos Niveles (Two-Tier Toolbar)
 
-Las vistas de agendas (`views/agenda_main.pl` y `views/agenda_espacios.pl`) y el Directorio Clínico de Pacientes (`views/pacientes.pl`) comparten el estándar global de barra en dos niveles (`.agenda-header-two-tier`), centralizado en `css/ospulso_master_v2.css` para desacoplar el contexto institucional de los controles operativos diarios:
+Las vistas de agendas (`views/agenda_main.pl` y `views/agenda_espacios.pl`), el Directorio Clínico de Pacientes (`views/pacientes.pl`) y el Padrón de Empleados Municipales (`views/crud_empleados.pl`) comparten el estándar global de barra en dos niveles (`.agenda-header-two-tier`), centralizado en `css/ospulso_master_v2.css` para desacoplar el contexto institucional de los controles operativos diarios:
 
 1. **Nivel 1 (Cabecera Navy Contextual `.agenda-toolbar-tier1`)**:
    - Fondo institucional azul profundo `var(--md-blue-deep, #0A2A66)` con borde inferior teal clínico `var(--md-teal-clinical, #19B7A5)`.
