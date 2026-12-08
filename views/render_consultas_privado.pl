@@ -1295,14 +1295,14 @@ print <<'JS';
 window.SoapNet = {
     debug: true,
     log: function(level, eventName, meta) {
-        const prefix = '[OSpulso::SOAP]';
-        const payload = Object.assign({ event: eventName, ts: new Date().toISOString() }, meta || {});
+        const tag = '[OSpulso::SOAP] ' + (eventName || 'event');
+        const payload = Object.assign({ ts: new Date().toISOString() }, meta || {});
         if (level === 'error') {
-            console.error(prefix, payload);
+            console.error(tag, payload);
         } else if (level === 'warn') {
-            console.warn(prefix, payload);
+            console.warn(tag, payload);
         } else if (this.debug) {
-            console.info(prefix, payload);
+            console.info(tag, payload);
         }
     },
     updateStatusPill: function(state, text) {

@@ -5,6 +5,7 @@ use warnings;
 use utf8;
 use CGI qw(-utf8);
 use JSON qw(encode_json decode_json);
+use JSON::PP ();
 use Encode qw(encode_utf8);
 use FindBin;
 use File::Spec;
@@ -63,8 +64,8 @@ unless ($session_data->{session_ok}) {
 }
 
 my %payload;
-foreach my $p ($q->param) {
-    my @v = $q->param($p);
+foreach my $p ($q->multi_param) {
+    my @v = $q->multi_param($p);
     my $val = scalar(@v) > 1 ? \@v : $v[0];
     if (!ref($val)) {
         utf8::decode($val) if !utf8::is_utf8($val);
@@ -449,6 +450,13 @@ $payload{soap} = {
         hallazgos_clinicos           => $payload{exploracion_hallazgos} // '',
         observaciones_estudios       => $payload{resultados_estudios} // '',
         pacs_estudios_seleccionados  => $payload{pacs_estudios_seleccionados} // '',
+        practica_medica              => {
+            inicio_ts                 => $payload{practica_inicio_ts} // '',
+            fin_ts                    => $payload{practica_fin_ts} // '',
+            duracion_seg              => int($payload{practica_duracion_seg} || 0),
+            consentimiento_verificado => ($payload{practica_consentimiento_verificado} && $payload{practica_consentimiento_verificado} eq '1') ? 1 : 0,
+            consentimiento_folio      => $payload{practica_consentimiento_folio} // ''
+        },
         especialidad_data            => $esp_data_hash
     },
     assessment => {

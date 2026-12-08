@@ -8,6 +8,7 @@ use CGI;
 use CGI::Session;
 use CGI::Carp qw(fatalsToBrowser);
 use JSON qw(decode_json encode_json);
+use JSON::PP ();
 use FindBin;
 use lib "$FindBin::Bin/..";
 use File::Spec;

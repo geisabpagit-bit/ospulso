@@ -61,3 +61,12 @@
 
 
 
+
+
+---
+
+## 5. Importación Explícita de `JSON::PP` en Entornos con `JSON::XS`
+
+- **Causa Raíz:** En entornos donde `use JSON;` resuelve automáticamente el backend `JSON::XS` (como XAMPP Windows / Strawberry Perl o servidores Linux con `JSON::XS`), invocar `JSON::PP->new` sin haber declarado `use JSON::PP ();` produce el error fatal en tiempo de ejecución: `Can't locate object method "new" via package "JSON::PP"`.
+- **Regla Mandatoria:** Todo script `.pl` que invoque `JSON::PP->new` debe declarar explícitamente `use JSON::PP ();` en su cabecera (corregido en `api/cerrar_consulta_privado.pl` y `views/render_expediente_clinico.pl`).
+- **Parámetros CGI en Contexto Lista:** Utilizar `$q->multi_param(...)` en lugar de `$q->param(...)` en contexto de lista para evitar advertencias de seguridad de `CGI.pm`.
