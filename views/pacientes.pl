@@ -161,7 +161,7 @@ if (!$found_pacientes_estado && ($id_empresa eq '0' || $id_empresa eq '') && len
 }
 
 print <<HTML;
-<link rel="stylesheet" href="../css/ospulso_master_v2.css">
+<link rel="stylesheet" href="../css/ospulso_master_v2.css?v=$^T">
 <link rel="stylesheet" href="../css/expediente_completo.css?v=3">
 <link rel="stylesheet" href="../css/tabla_pacientes.css?v=$^T">
 <link rel="stylesheet" href="../css/sdm_mobile_standards.css?v=1.1">
@@ -199,7 +199,6 @@ if ($has_pacientes_estado && $org_clues ne '') {
 }
 
 my $kpi_avance_html = '';
-my $toolbar_filtros_html = '';
 my $thead_cols_html = '';
 
 if ($has_pacientes_estado) {
@@ -259,43 +258,6 @@ if ($has_pacientes_estado) {
     </div>
     };
 
-    $toolbar_filtros_html = qq{
-    <!-- BARRA DE FILTROS EJECUTIVOS (ESTÁNDAR FINANZAS - SOLO SI PACIENTES_ESTADO = 1) -->
-    <div class="card card-mobile-flush shadow-sm mb-3 pacientes-filter-toolbar">
-        <div class="card-body p-2.5 p-md-3">
-            <div class="d-flex flex-column flex-xl-row justify-content-between align-items-stretch align-items-xl-center gap-2.5">
-                <div class="pacientes-pill-group" role="group" id="pacientesOrigenPills">
-                    <button type="button" class="btn btn-pac-filter-pill active" data-origen="todos" onclick="seleccionarFiltroOrigen('todos', this)">Todos <span class="pill-count" id="pillCntTodos">0</span></button>
-                    <button type="button" class="btn btn-pac-filter-pill" data-origen="privado" onclick="seleccionarFiltroOrigen('privado', this)">Privados <span class="pill-count" id="pillCntPrivados">0</span></button>
-                    <button type="button" class="btn btn-pac-filter-pill" data-origen="municipio" onclick="seleccionarFiltroOrigen('municipio', this)">Municipio <span class="pill-count" id="pillCntMunicipio">0</span></button>
-                    <button type="button" class="btn btn-pac-filter-pill" data-origen="incompleta" onclick="seleccionarFiltroOrigen('incompleta', this)">Sin completar <span class="pill-count" id="pillCntIncompletas">0</span></button>
-                    <button type="button" class="btn btn-pac-filter-pill" data-origen="archivados" onclick="seleccionarFiltroOrigen('archivados', this)">Archivados <span class="pill-count" id="pillCntArchivados">0</span></button>
-                </div>
-                <div class="d-flex flex-column flex-sm-row align-items-stretch align-items-sm-center gap-2">
-                    <div class="pacientes-dep-select-wrap">
-                        <i class="bi bi-building text-muted small"></i>
-                        <select id="selFiltroDependencia" class="form-select form-select-sm py-1" onchange="aplicarFiltroDependencia()">
-                            $options_dep_html
-                        </select>
-                    </div>
-                    <button type="button" id="btnToggleAgruparRama" class="btn btn-sm btn-rama-toggle d-inline-flex align-items-center gap-1.5" onclick="toggleAgruparPorRama()" title="Agrupar tabla por Rama Familiar (Titular y Beneficiarios)">
-                        <i class="bi bi-diagram-3-fill"></i><span>Agrupar por Rama</span>
-                    </button>
-                </div>
-            </div>
-            <div id="chipFiltroRamaActivo" class="mt-2 pt-2 border-top border-light d-none align-items-center justify-content-between flex-wrap gap-2">
-                <span class="small fw-bold" style="color: var(--md-blue-deep, #0A2A66);">
-                    <i class="bi bi-funnel-fill me-1" style="color: var(--md-teal-clinical, #19B7A5);"></i>
-                    Filtrando Rama Familiar <span id="chipRamaNumLabel" class="badge rounded-pill text-white ms-1" style="background: var(--md-blue-deep, #0A2A66);"></span>
-                </span>
-                <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3 py-0.5 fw-semibold" style="font-size:0.74rem;" onclick="limpiarFiltroRama()">
-                    <i class="bi bi-x-lg me-1"></i>Ver todo el directorio
-                </button>
-            </div>
-        </div>
-    </div>
-    };
-
     $thead_cols_html = qq{
                         <th class="py-2.5 border-top-0" style="width: 31%;">PACIENTE</th>
                         <th class="py-2.5 border-top-0" style="width: 22%;">ORIGEN / ADSCRIPCI&Oacute;N</th>
@@ -314,71 +276,177 @@ if ($has_pacientes_estado) {
 }
 
 my $search_placeholder = $has_pacientes_estado
-    ? "Nombre, CURP, tel., No. empleado o dependencia..."
+    ? "Nombre, CURP, tel., No. empleado..."
     : "Buscar por nombre, CURP o teléfono...";
 my $badge_tabla_label = $has_pacientes_estado ? "Privados + Padrón Municipal" : "Padrón Clínico";
-my $priv_status_pills_html = '';
-if (!$has_pacientes_estado) {
-    $priv_status_pills_html = qq{
-                <div class="pacientes-pill-group" role="group" id="pacientesOrigenPills">
-                    <button type="button" class="btn btn-pac-filter-pill active" data-origen="todos" onclick="seleccionarFiltroOrigen('todos', this)">Activos <span class="pill-count" id="pillCntTodos">0</span></button>
-                    <button type="button" class="btn btn-pac-filter-pill" data-origen="archivados" onclick="seleccionarFiltroOrigen('archivados', this)">Archivados <span class="pill-count" id="pillCntArchivados">0</span></button>
-                </div>
+
+# Botón condicional de acceso a edición de empleados del municipio (UI-RBAC: Recepcionista / Administrador + PACIENTES_ESTADO = 1)
+my $clues_empleados_url = $org_clues || 'QTSMP000116';
+$clues_empleados_url =~ s/[^A-Za-z0-9_-]//g;
+my $btn_empleados_mun_html = '';
+if ($has_pacientes_estado && $role =~ /Recepcionista|Administrador/i) {
+    $btn_empleados_mun_html = qq{
+                        <a href="crud_empleados.pl?clues=$clues_empleados_url" class="btn-tier1-config" id="btn-editar-empleados-mun" title="Administrar y editar padr&oacute;n de empleados del municipio">
+                            <i class="bi bi-person-vcard-fill"></i>
+                            <span>Empleados Municipio</span>
+                        </a>
+    };
+}
+
+# Controles operativos Nivel 2 (Homologados con Barra Two-Tier de Agendas)
+my $tier2_origen_pills_html = '';
+my $tier2_muni_controls_html = '';
+my $tier2_chip_rama_html = '';
+
+if ($has_pacientes_estado) {
+    $tier2_origen_pills_html = qq{
+                            <div class="tier2-view-group" role="group" id="pacientesOrigenPills">
+                                <button type="button" class="btn-view-toggle btn-pac-filter-pill active" data-origen="todos" onclick="seleccionarFiltroOrigen('todos', this)">
+                                    <span>Todos</span> <span class="pill-count" id="pillCntTodos">0</span>
+                                </button>
+                                <button type="button" class="btn-view-toggle btn-pac-filter-pill" data-origen="privado" onclick="seleccionarFiltroOrigen('privado', this)">
+                                    <span>Privados</span> <span class="pill-count" id="pillCntPrivados">0</span>
+                                </button>
+                                <button type="button" class="btn-view-toggle btn-pac-filter-pill" data-origen="municipio" onclick="seleccionarFiltroOrigen('municipio', this)">
+                                    <span>Municipio</span> <span class="pill-count" id="pillCntMunicipio">0</span>
+                                </button>
+                                <button type="button" class="btn-view-toggle btn-pac-filter-pill" data-origen="incompleta" onclick="seleccionarFiltroOrigen('incompleta', this)">
+                                    <span>Sin completar</span> <span class="pill-count" id="pillCntIncompletas">0</span>
+                                </button>
+                                <button type="button" class="btn-view-toggle btn-pac-filter-pill" data-origen="archivados" onclick="seleccionarFiltroOrigen('archivados', this)">
+                                    <span>Archivados</span> <span class="pill-count" id="pillCntArchivados">0</span>
+                                </button>
+                            </div>
+    };
+
+    $tier2_muni_controls_html = qq{
+                            <div class="tier2-executive-select-btn tier2-dep-select" title="Filtrar por Dependencia Municipal">
+                                <i class="bi bi-building text-teal"></i>
+                                <select id="selFiltroDependencia" class="form-select form-select-sm" onchange="aplicarFiltroDependencia()">
+                                    $options_dep_html
+                                </select>
+                            </div>
+                            <button type="button" id="btnToggleAgruparRama" class="tier2-executive-select-btn btn-rama-toggle-tier2" onclick="toggleAgruparPorRama()" title="Agrupar tabla por Rama Familiar (Titular y Beneficiarios)">
+                                <span class="d-flex align-items-center gap-1.5">
+                                    <i class="bi bi-diagram-3-fill text-teal"></i>
+                                    <span>Agrupar por Rama</span>
+                                </span>
+                            </button>
+    };
+
+    $tier2_chip_rama_html = qq{
+                    <div id="chipFiltroRamaActivo" class="mt-2 pt-2 border-top border-light d-none align-items-center justify-content-between flex-wrap gap-2">
+                        <span class="small fw-bold" style="color: var(--md-blue-deep, #0A2A66);">
+                            <i class="bi bi-funnel-fill me-1" style="color: var(--md-teal-clinical, #19B7A5);"></i>
+                            Filtrando Rama Familiar <span id="chipRamaNumLabel" class="badge rounded-pill text-white ms-1" style="background: var(--md-blue-deep, #0A2A66);"></span>
+                        </span>
+                        <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3 py-0.5 fw-semibold" style="font-size:0.74rem;" onclick="limpiarFiltroRama()">
+                            <i class="bi bi-x-lg me-1"></i>Ver todo el directorio
+                        </button>
+                    </div>
     };
 } else {
-    $priv_status_pills_html = qq{<span class="badge rounded-pill px-3 py-1 small fw-semibold" style="background: rgba(25, 183, 165, 0.12); color: #0f766e;">$badge_tabla_label</span>};
+    $tier2_origen_pills_html = qq{
+                            <div class="tier2-view-group" role="group" id="pacientesOrigenPills">
+                                <button type="button" class="btn-view-toggle btn-pac-filter-pill active" data-origen="todos" onclick="seleccionarFiltroOrigen('todos', this)">
+                                    <span>Activos</span> <span class="pill-count" id="pillCntTodos">0</span>
+                                </button>
+                                <button type="button" class="btn-view-toggle btn-pac-filter-pill" data-origen="archivados" onclick="seleccionarFiltroOrigen('archivados', this)">
+                                    <span>Archivados</span> <span class="pill-count" id="pillCntArchivados">0</span>
+                                </button>
+                            </div>
+    };
 }
 
 print <<HTML;
 <div id="pacientesConfig" class="d-none" data-user-role="$role" data-has-pacientes-estado="$has_pacientes_estado" data-org-clues="$org_clues"></div>
 <div class="content-wrapper container-mobile-flush p-1 p-md-3">
-    <!-- HEADER COMPACTO CORPORATIVO (ESTÁNDAR FINANZAS IMÁGENES 1 Y 2) -->
-    <div id="pacientesHeroHeader" class="diamond-header-compact d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
-        <div class="d-flex align-items-center gap-2 gap-sm-3">
-            <div class="profile-hero text-start">
-                <h4 class="text-truncate m-0 text-white fw-bold d-flex align-items-center gap-2" style="max-width: 75vw; letter-spacing: -0.5px;">
-                    <i class="bi bi-people-fill" style="color: var(--md-teal-clinical, #19B7A5);"></i>Directorio de Pacientes
-                </h4>
-                <p class="text-white-50 small m-0" style="font-size: 0.8rem;">Gesti&oacute;n integral de expedientes cl&iacute;nicos</p>
+    <!-- BARRA DE HERRAMIENTAS EN DOS NIVELES (HOMOLOGADA CON SUITE DE AGENDAS) -->
+    <header id="pacientesHeroHeader" class="agenda-header agenda-header-two-tier pacientes-header-two-tier mb-3">
+        <!-- NIVEL 1 (CABECERA NAVY CONTEXTUAL + ACCIONES PRIORITARIAS) -->
+        <div class="agenda-toolbar-tier1">
+            <div class="container-fluid px-1 px-md-2 d-flex align-items-center justify-content-between gap-2 flex-wrap">
+                <div class="tier1-context-title">
+                    <span class="tier1-context-icon">
+                        <i class="bi bi-people-fill"></i>
+                    </span>
+                    <span>Directorio de Pacientes</span>
+                    <span class="opacity-50 d-none d-sm-inline">&bull;</span>
+                    <span class="tier1-enabled-badge d-none d-sm-inline" id="lbl_header_pacientes_total">$badge_tabla_label</span>
+                </div>
+
+                <div class="d-flex align-items-center gap-2 ms-auto flex-wrap">
+                    <button type="button" onclick="iniciarAltaPaciente()" class="btn-tier1-reservar" id="btn-nuevo-paciente" title="Agregar un nuevo paciente al directorio">
+                        <i class="bi bi-person-plus-fill"></i>
+                        <span>Agregar nuevo paciente</span>
+                    </button>
+                    $btn_empleados_mun_html
+                </div>
             </div>
         </div>
-        <div class="d-flex gap-2 align-items-center">
-            <button type="button" class="btn text-white fw-bold rounded-pill px-3 px-md-4 py-1.5 shadow-sm d-flex align-items-center gap-2 small btn-mobile-standard" style="background: var(--md-teal-clinical, #19B7A5); border: none;" onclick="iniciarAltaPaciente()">
-                <i class="bi bi-person-plus-fill text-white"></i><span>Agregar nuevo paciente</span>
-            </button>
+
+        <!-- NIVEL 2 (BANDEJA OPERATIVA BLANCA: FILTROS + EXPORTACIÓN + DEPENDENCIA + RAMAS + BUSCADOR) -->
+        <div class="agenda-toolbar-tier2">
+            <div class="container-fluid px-1 px-md-2">
+                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 w-100">
+                    <!-- IZQUIERDA: CONMUTADOR DE ORIGEN / ESTATUS Y MENÚ COMPACTO EXPORTAR -->
+                    <div class="d-flex align-items-center flex-wrap gap-2">
+                        $tier2_origen_pills_html
+
+                        <!-- Menú Compacto Exportar (Mismo estándar Reportes & Export de Agendas) -->
+                        <div class="dropdown">
+                            <button class="tier2-executive-select-btn dropdown-toggle"
+                                    type="button"
+                                    id="dropdownPacientesExport"
+                                    data-bs-toggle="dropdown"
+                                    data-bs-display="static"
+                                    aria-expanded="false"
+                                    title="Exportar o imprimir listado de pacientes">
+                                <span class="d-flex align-items-center gap-1.5">
+                                    <i class="bi bi-file-earmark-bar-graph text-teal"></i>
+                                    <span>Exportar</span>
+                                </span>
+                            </button>
+                            <div class="dropdown-menu shadow-lg border-0 rounded-4" aria-labelledby="dropdownPacientesExport" style="min-width: 210px;">
+                                <div class="px-2 py-1 text-navy text-uppercase border-bottom mb-1" style="font-size: 0.68rem; font-weight: 700; letter-spacing: 0.5px;">Exportaci&oacute;n de Directorio</div>
+                                <button type="button" onclick="triggerPacientesExport(0)" class="dropdown-item rounded-2 py-1.5 small d-flex align-items-center gap-2">
+                                    <i class="bi bi-clipboard text-primary"></i> Copiar al portapapeles
+                                </button>
+                                <button type="button" onclick="triggerPacientesExport(1)" class="dropdown-item rounded-2 py-1.5 small d-flex align-items-center gap-2">
+                                    <i class="bi bi-file-earmark-excel text-success"></i> Exportar a Excel
+                                </button>
+                                <button type="button" onclick="triggerPacientesExport(2)" class="dropdown-item rounded-2 py-1.5 small d-flex align-items-center gap-2">
+                                    <i class="bi bi-file-earmark-pdf text-danger"></i> Exportar a PDF
+                                </button>
+                                <div class="dropdown-divider my-1"></div>
+                                <button type="button" onclick="triggerPacientesExport(3)" class="dropdown-item rounded-2 py-1.5 small d-flex align-items-center gap-2">
+                                    <i class="bi bi-printer-fill text-teal"></i> Imprimir Listado
+                                </button>
+                            </div>
+                        </div>
+                        <div id="pacientesExportSlot" class="d-none"></div>
+                    </div>
+
+                    <!-- DERECHA: SELECTORES EJECUTIVOS (DEPENDENCIA, AGRUPAR RAMA) Y BUSCADOR -->
+                    <div class="d-flex align-items-center flex-wrap gap-2 ms-auto">
+                        $tier2_muni_controls_html
+
+                        <div class="tier2-search-pill">
+                            <i class="bi bi-search text-teal"></i>
+                            <input type="search" id="pacientesBuscadorLocal" placeholder="$search_placeholder" aria-label="Buscar paciente">
+                        </div>
+                    </div>
+                </div>
+                $tier2_chip_rama_html
+            </div>
         </div>
-    </div>
+    </header>
 
     $kpi_avance_html
-    $toolbar_filtros_html
 
-    <!-- TARJETA PRINCIPAL DE TABLA (ESTÁNDAR FINANZAS IMAGEN 2) -->
+    <!-- TARJETA PRINCIPAL DE TABLA -->
     <div class="card card-mobile-flush shadow-sm mb-4 pacientes-table-card">
-        <div class="card-body p-2.5 p-md-4">
-            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3 pb-2 border-bottom border-light">
-                <div class="d-flex align-items-center gap-2">
-                    <div class="rounded-circle d-flex align-items-center justify-content-center" style="width: 36px; height: 36px; background: rgba(25, 183, 165, 0.12);">
-                        <i class="bi bi-person-lines-fill fs-5" style="color: var(--md-teal-clinical, #19B7A5);"></i>
-                    </div>
-                    <div>
-                        <h6 class="fw-bold plus-jakarta m-0" style="color: var(--md-blue-deep, #0A2A66); font-size: 0.98rem;">Expedientes Registrados</h6>
-                        <span class="text-muted small" style="font-size: 0.74rem;">Consulta, resumen cl&iacute;nico y gesti&oacute;n de pacientes</span>
-                    </div>
-                </div>
-                $priv_status_pills_html
-            </div>
-
-            <div class="d-flex flex-column flex-md-row justify-content-between align-items-stretch align-items-md-center gap-2 mb-3">
-                <div id="pacientesExportSlot" class="d-flex justify-content-center justify-content-md-start"></div>
-                <div class="d-flex align-items-center gap-2">
-                    <label for="pacientesBuscadorLocal" class="small fw-semibold text-muted mb-0 d-none d-sm-inline">Buscar:</label>
-                    <div class="input-group input-group-sm" style="max-width: 320px;">
-                        <span class="input-group-text bg-white border-end-0 ps-3" style="border-top-left-radius: 99px; border-bottom-left-radius: 99px; border-color: #cbd5e1;"><i class="bi bi-search text-muted"></i></span>
-                        <input type="search" id="pacientesBuscadorLocal" class="form-control border-start-0 pe-3" placeholder="$search_placeholder" style="border-top-right-radius: 99px; border-bottom-right-radius: 99px; border-color: #cbd5e1;">
-                    </div>
-                </div>
-            </div>
-
+        <div class="card-body p-2.5 p-md-3">
             <div class="table-responsive">
                 <table id="tablaPacientes" class="table table-diamond w-100 m-0 border-0">
                     <thead>
@@ -490,6 +558,17 @@ print <<'HTML';
         setTxt('pillCntMunicipio', counts.municipio);
         setTxt('pillCntIncompletas', counts.incompletas);
         setTxt('pillCntArchivados', counts.archivados);
+        const badgeHeader = document.getElementById('lbl_header_pacientes_total');
+        if (badgeHeader) {
+            const totalFmt = Number(counts.todos || 0).toLocaleString('es-MX');
+            badgeHeader.textContent = totalFmt + ' Expedientes Activos';
+        }
+    }
+
+    function triggerPacientesExport(btnIndex) {
+        if (window.tablaPacientesDT && typeof window.tablaPacientesDT.button === 'function') {
+            window.tablaPacientesDT.button(btnIndex).trigger();
+        }
     }
 
     function seleccionarFiltroOrigen(origen, btnEl) {

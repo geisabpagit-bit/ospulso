@@ -7,12 +7,17 @@ El módulo de **Pacientes** administra el padrón de expedientes clínicos insti
 
 ---
 
-## 2. Estandarización UI/UX (Estándar Finanzas)
-El diseño visual se encuentra homologado con los componentes ejecutivos de `views/finanzas.pl`:
-- **Header Corporativo Compacto** (`.diamond-header-compact`): Barra azul marino profundo (`#0A2A66` / `#051937`) con esquinas redondeadas (`border-radius: 14px`), tipografía blanca nítida, subtítulo descriptivo tenue y botones de acción en pastilla con bordes traslúcidos.
-- **Tarjetas Clínicas con Borde Institucional**: Contenedores con clase utilitaria móvil `.card-mobile-flush`, esquinas `border-radius: 14px;`, fondo `#FFFFFF` y bordes institucionales verde azulado (`border: 1.5px solid var(--md-teal-clinical, #19B7A5) !important;`).
-- **Tipografía y Jerarquía**: Encabezados con fuente `plus-jakarta`, color azul marino institucional y badges redondeados (`.badge.rounded-pill`).
-- **Botones de Acción**: Botones con clase base `.rounded-pill`, estilo táctil accesible y soporte responsivo móvil (`css/sdm_mobile_standards.css`).
+## 2. Estandarización UI/UX (Homologación Two-Tier Toolbar con Suite de Agendas)
+El diseño visual del Directorio Clínico (`views/pacientes.pl`) se encuentra homologado con la **Barra de Herramientas en Dos Niveles (`Two-Tier Toolbar`)** de la Suite de Agendas (`views/agenda_main.pl` y `views/agenda_espacios.pl`), mediante clases compartidas en `css/ospulso_master_v2.css` y refinamientos responsivos en `css/tabla_pacientes.css`:
+- **Nivel 1 — Cabecera Navy Contextual (`.agenda-toolbar-tier1`)**:
+  - Fondo azul marino corporativo (`#0A2A66` → `#082152`) con borde inferior teal clínico de 2px (`#19B7A5`).
+  - Lado izquierdo (`.tier1-context-title`): Ícono institucional (`.tier1-context-icon`), título `Directorio de Pacientes` y badge dinámico de conteo en vivo (`#lbl_header_pacientes_total`, clase `.tier1-enabled-badge`).
+  - Lado derecho: Botón principal `.btn-tier1-reservar` (**`Agregar nuevo paciente`**) y, de forma condicional cuando la organización tiene activa la capacidad `PACIENTES_ESTADO = 1` y el rol autenticado es `Recepcionista` o `Administrador` (UI-RBAC sincronizado con `views/crud_empleados.pl`), el botón hermano `.btn-tier1-config` (**`Empleados Municipio`**) con enlace directo a `crud_empleados.pl?clues=<ORG_CLUES>` (ej. `crud_empleados.pl?clues=QTSMP000116`).
+- **Nivel 2 — Bandeja Operativa Blanca (`.agenda-toolbar-tier2`)**:
+  - Lado izquierdo: Conmutador segmentado de origen/estatus (`.tier2-view-group` + `.btn-view-toggle.btn-pac-filter-pill` con contadores `.pill-count` en vivo) y menú compacto desplegable **`Exportar`** (`#dropdownPacientesExport`, clase `.tier2-executive-select-btn`) para Copiar, Excel, PDF e Imprimir conectado al motor DataTables Buttons.
+  - Lado derecho: Selectores ejecutivos condicionales para organizaciones con `PACIENTES_ESTADO = 1` (Selector de Dependencia `.tier2-dep-select` y toggle **`Agrupar por Rama`** `.btn-rama-toggle-tier2`), más el buscador local en cápsula (`.tier2-search-pill`, `#pacientesBuscadorLocal`) sincronizado bidireccionalmente con `#globalSearch`.
+  - Fila contextual de rama activa (`#chipFiltroRamaActivo`) integrada dentro del mismo Nivel 2.
+- **Tarjetas Clínicas y Responsividad Móvil**: Contenedores `.card-mobile-flush` con bordes institucionales verde azulado (`1.5px solid var(--md-teal-clinical)`), `z-index: 1060` y `overflow: visible` para menús flotantes sin recortes, preservando visibilidad y usabilidad táctil de la barra Two-Tier tanto en escritorio como en dispositivos móviles (`css/sdm_mobile_standards.css`).
 
 ---
 

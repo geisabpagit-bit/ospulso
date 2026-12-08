@@ -3568,6 +3568,242 @@ body.agenda-page-layout .agenda-view-container.d-none {
 }
 
 /* ==========================================================================
+   BARRA DE HERRAMIENTAS EN DOS NIVELES (TWO-TIER TOOLBAR CORPORATIVO)
+   Compartido entre Agendas (Pacientes / Espacios) y Directorio de Pacientes
+   ========================================================================== */
+.agenda-header-two-tier {
+    position: relative !important;
+    top: 0;
+    z-index: 1060 !important;
+    background-color: #ffffff;
+    box-shadow: 0 4px 18px rgba(10, 42, 102, 0.08);
+    overflow: visible !important;
+}
+
+.agenda-toolbar-tier1 {
+    background-color: #0A2A66 !important;
+    background-image: linear-gradient(180deg, #0A2A66 0%, #082152 100%) !important;
+    color: #ffffff;
+    padding: 0.5rem 1.15rem;
+    border-bottom: 2px solid #19B7A5;
+    overflow: visible !important;
+}
+
+.agenda-toolbar-tier1 .tier1-context-title {
+    font-size: 0.86rem;
+    color: #ffffff;
+    font-weight: 700;
+    letter-spacing: 0.3px;
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    user-select: none;
+}
+
+.agenda-toolbar-tier1 .tier1-context-icon {
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    background: rgba(25, 183, 165, 0.2);
+    border: 1px solid rgba(25, 183, 165, 0.45);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: #19B7A5;
+    font-size: 0.95rem;
+    flex-shrink: 0;
+}
+
+.agenda-toolbar-tier1 .tier1-enabled-badge {
+    background-color: rgba(25, 183, 165, 0.22);
+    border: 1px solid #19B7A5;
+    color: #ffffff;
+    font-size: 0.74rem;
+    font-weight: 600;
+    padding: 0.2rem 0.75rem;
+    border-radius: 50px;
+    letter-spacing: 0.2px;
+    white-space: nowrap;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.1);
+}
+
+.agenda-toolbar-tier1 .btn-tier1-reservar {
+    background-color: #19B7A5 !important;
+    background-image: none !important;
+    color: #ffffff !important;
+    border: 1px solid #19B7A5 !important;
+    border-radius: 50px !important;
+    padding: 0.38rem 1.15rem !important;
+    min-height: 34px !important;
+    font-size: 0.79rem !important;
+    font-weight: 700 !important;
+    letter-spacing: 0.2px !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 0.45rem !important;
+    white-space: nowrap !important;
+    box-shadow: 0 4px 12px rgba(25, 183, 165, 0.35) !important;
+    transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1) !important;
+    cursor: pointer !important;
+    text-decoration: none !important;
+}
+
+.agenda-toolbar-tier1 .btn-tier1-reservar:hover {
+    background-color: #149686 !important;
+    border-color: #149686 !important;
+    color: #ffffff !important;
+    transform: translateY(-1px) !important;
+    box-shadow: 0 6px 18px rgba(25, 183, 165, 0.5) !important;
+}
+
+.agenda-toolbar-tier1 .btn-tier1-config {
+    background-color: rgba(255, 255, 255, 0.12) !important;
+    color: #ffffff !important;
+    border: 1px solid rgba(255, 255, 255, 0.3) !important;
+    border-radius: 50px !important;
+    padding: 0.38rem 0.9rem !important;
+    min-height: 34px !important;
+    font-size: 0.78rem !important;
+    font-weight: 600 !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 0.4rem !important;
+    white-space: nowrap !important;
+    transition: all 0.2s ease !important;
+    cursor: pointer !important;
+    text-decoration: none !important;
+}
+
+.agenda-toolbar-tier1 .btn-tier1-config:hover {
+    background-color: rgba(255, 255, 255, 0.24) !important;
+    border-color: #ffffff !important;
+    color: #ffffff !important;
+    transform: translateY(-1px) !important;
+}
+
+.agenda-toolbar-tier2 {
+    background-color: #ffffff !important;
+    padding: 0.45rem 1.15rem;
+    border-bottom: 1px solid #e2e8f0;
+    overflow: visible !important;
+    position: relative;
+    z-index: 1061;
+}
+
+.agenda-toolbar-tier2 .container-fluid,
+.agenda-toolbar-tier2 .container-fluid > div {
+    overflow: visible !important;
+}
+
+.tier2-view-group {
+    background-color: #f1f5f9;
+    border: 1px solid #cbd5e1;
+    border-radius: 50px;
+    padding: 2px;
+    min-height: 36px;
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+}
+
+.tier2-view-group .btn-view-toggle {
+    border-radius: 50px !important;
+    padding: 4px 12px !important;
+    height: 30px !important;
+    font-size: 0.76rem !important;
+    font-weight: 600 !important;
+    color: #64748b !important;
+    background: transparent !important;
+    border: none !important;
+    transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1) !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 4px !important;
+    cursor: pointer !important;
+    text-decoration: none !important;
+    white-space: nowrap !important;
+}
+
+.tier2-view-group .btn-view-toggle:hover {
+    color: #0A2A66 !important;
+    background: rgba(255, 255, 255, 0.7) !important;
+}
+
+.tier2-view-group .btn-view-toggle.active {
+    background: #0A2A66 !important;
+    color: #ffffff !important;
+    font-weight: 700 !important;
+    box-shadow: 0 2px 6px rgba(10, 42, 102, 0.2) !important;
+}
+
+.tier2-executive-select-btn {
+    background-color: #ffffff !important;
+    color: #0A2A66 !important;
+    border: 1.5px solid rgba(25, 183, 165, 0.45) !important;
+    border-radius: 50px !important;
+    height: 36px !important;
+    padding: 0 0.95rem !important;
+    font-size: 0.76rem !important;
+    font-weight: 600 !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 0.5rem !important;
+    white-space: nowrap !important;
+    box-shadow: 0 1px 4px rgba(10, 42, 102, 0.04) !important;
+    transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1) !important;
+    cursor: pointer !important;
+    text-decoration: none !important;
+}
+
+.tier2-executive-select-btn:hover,
+.tier2-executive-select-btn:focus,
+.tier2-executive-select-btn[aria-expanded="true"] {
+    border-color: #19B7A5 !important;
+    background-color: #f0fdfa !important;
+    color: #0A2A66 !important;
+    transform: translateY(-1px) !important;
+    box-shadow: 0 4px 12px rgba(25, 183, 165, 0.22) !important;
+}
+
+.agenda-toolbar-tier2 .dropdown {
+    position: relative !important;
+    z-index: 1065 !important;
+}
+
+.agenda-toolbar-tier2 .dropdown-menu {
+    position: absolute !important;
+    top: 100% !important;
+    margin-top: 8px !important;
+    z-index: 999999 !important;
+    background: #ffffff !important;
+    border: 1.5px solid rgba(25, 183, 165, 0.35) !important;
+    border-radius: 14px !important;
+    box-shadow: 0 18px 40px rgba(10, 42, 102, 0.18), 0 4px 12px rgba(0, 0, 0, 0.08) !important;
+    padding: 0.65rem !important;
+}
+
+.agenda-toolbar-tier2 .dropdown-menu-end {
+    right: 0 !important;
+    left: auto !important;
+}
+
+.agenda-toolbar-tier2 .dropdown-item {
+    padding: 0.45rem 0.65rem !important;
+    border-radius: 8px !important;
+    color: #1e293b !important;
+    transition: background-color 0.15s ease, color 0.15s ease !important;
+}
+
+.agenda-toolbar-tier2 .dropdown-item:hover {
+    background-color: #f0fdfa !important;
+    color: #0A2A66 !important;
+}
+
+/* ==========================================================================
    SECCIÓN DE CUARENTENA: CLASES CANDIDATAS A DEPRECACIÓN FUTURA (NO BORRAR)
    Observadas durante la refactorización de la Agenda Clínica Diamond.
    Se mantienen aquí para garantizar retrocompatibilidad total con otros scripts.
