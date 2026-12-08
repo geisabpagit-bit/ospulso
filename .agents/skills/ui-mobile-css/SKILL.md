@@ -1,0 +1,37 @@
+---
+name: ui-mobile-css
+description: >-
+  Especialidad técnica de arquitectura CSS, diseño responsivo móvil táctil y
+  estándares de impresión controlada en OSpulso. Activar al crear, sanitizar o
+  ajustar interfaces en views/*.pl, hojas css/*.css, componentes móviles, drawers
+  o formatos imprimibles (.no-print).
+---
+
+# Arquitectura CSS, Responsividad Móvil e Impresión
+
+Aplica estas reglas en cualquier cambio visual, responsivo o de impresión.
+
+## Reglas Cortas Obligatorias
+
+1. **Separación Estricta de Estilos (Cero `<style>` en `.pl`):**
+   - Prohibido incluir bloques `<style>` o estilos inline extensos dentro de `.pl` o `.html`.
+   - Ubica estilos personalizados en la hoja CSS correspondiente (`css/ospulso_master_v2.css`, `css/sdm_mobile_standards.css` o la hoja dedicada del componente).
+2. **Estándares Móviles (`css/sdm_mobile_standards.css`):**
+   - Contenedores y tarjetas en `<768px`: usar `.container-mobile-flush` y `.card-mobile-flush` para comprimir paddings estorbosos.
+   - Ancho total sin márgenes sobrantes: aplicar `.mobile-edge-to-edge`.
+   - Botones táctiles (`touch target >= 48px`): usar `.btn-mobile-standard` combinada con `.btn-mobile-action` o `.btn-mobile-outline`; añadir `.btn-mobile-full` cuando deban ocupar 100% del ancho.
+3. **Componentes Globales Únicos:**
+   - El botón hamburguesa móvil vive únicamente en `utils/sub_header.pl`; prohibido duplicarlo en encabezados locales.
+   - Evitar doble scroll y respetar el z-index del drawer lateral y sus cortinas.
+4. **Impresión Controlada:**
+   - Toda barra de herramientas o control de navegación en vistas imprimibles debe llevar `.no-print`.
+
+## Verificación Mínima
+
+- Confirmar ausencia de etiquetas `<style>` nuevas en archivos `.pl` modificados.
+- Verificar uso de clases de `css/sdm_mobile_standards.css` en viewport móvil (`<768px`) y respeto de tokens visuales Medentia Aura.
+
+## Ejemplos y Referencias (Carga Bajo Demanda)
+
+- Patrones de layout móvil, botones 48px y toolbar `.no-print`: [mobile_and_print_patterns.md](./examples/mobile_and_print_patterns.md)
+- Tokens de diseño y punteros a la guía oficial UI/UX: [design_tokens_and_docs.md](./references/design_tokens_and_docs.md)
