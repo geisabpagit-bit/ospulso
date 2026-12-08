@@ -32,4 +32,5 @@ uploads/*/*
 dat/estudiosRX/*
 !dat/estudiosRX/.htaccess
 dat/odontogramas/
+dat/consentimientos/*.json
 
