@@ -92,7 +92,7 @@ $(document).ready(function() {
                         
                         let tieneReceta = cons.tiene_receta ? true : (cons.meds_count && cons.meds_count > 0);
                         let receta_html = tieneReceta ? `<div class='mt-3 pt-3 border-top'><span class='badge bg-light text-dark border'><i class='bi bi-capsule text-primary me-1'></i> ${cons.meds_count} Fármaco(s) recetado(s)</span></div>` : "";
-                        let btn_receta = tieneReceta ? `<a href="../api/imprimir_receta_api.pl?id_consulta=${cons.id_consulta}" target="_blank" class="btn btn-sm btn-outline-primary rounded-pill px-3 fw-bold"><i class="bi bi-capsule me-1"></i>Receta</a>` : "";
+                        let btn_receta = tieneReceta ? `<a href="../api/imprimir_receta_api.pl?id_consulta=${cons.id_consulta}&return_url=..%2Fviews%2Fmis_consultas.pl" target="_blank" class="btn btn-sm btn-outline-primary rounded-pill px-3 fw-bold"><i class="bi bi-capsule me-1"></i>Receta</a>` : "";
                         let btn_consentimiento = cons.tiene_consentimiento ? `<a href="../api/imprimir_consentimiento_api.pl?id_consulta=${cons.id_consulta}" target="_blank" class="btn btn-sm btn-outline-primary rounded-pill px-3 fw-bold"><i class="bi bi-file-earmark-text me-1"></i>Consentimiento</a>` : "";
 
                         html += `

@@ -1392,7 +1392,8 @@ HTML
             }
             my $tiene_receta = $cons->{tiene_receta} // (($cons->{data}->{requiere_receta} && $cons->{data}->{requiere_receta} eq '1' && $meds_count > 0) ? 1 : 0);
             my $receta_html = $tiene_receta ? "<div class='mt-3 pt-3 border-top'><span class='exp-pill-badge exp-pill-teal'><i class='bi bi-prescription2'></i>$meds_count F&aacute;rmaco(s) recetado(s)</span></div>" : "";
-            my $btn_receta = $tiene_receta ? qq{<a href="../api/imprimir_receta_api.pl?id_consulta=$cons->{id_consulta}" target="_blank" class="exp-action-pill is-toggle" title="Receta Médica Digital COFEPRIS"><i class="bi bi-prescription2"></i><span>Receta</span></a>} : "";
+            my $ret_rec_hub = "..%2Fviews%2Frender_expediente_clinico.pl%3Fid%3D$paciente->{id_paciente}%23tab10";
+            my $btn_receta = $tiene_receta ? qq{<a href="../api/imprimir_receta_api.pl?id_consulta=$cons->{id_consulta}&return_url=$ret_rec_hub" target="_blank" class="exp-action-pill is-toggle" title="Receta Médica Digital COFEPRIS"><i class="bi bi-prescription2"></i><span>Receta</span></a>} : "";
 
             my $tiene_consentimiento = $cons->{tiene_consentimiento} // (($cons->{data}->{requiere_consentimiento} && $cons->{data}->{requiere_consentimiento} eq '1') ? 1 : 0);
             my $btn_consentimiento = $tiene_consentimiento ? qq{<a href="../api/imprimir_consentimiento_api.pl?id_consulta=$cons->{id_consulta}" target="_blank" class="exp-action-pill is-view"><i class="bi bi-file-earmark-text"></i><span>Consentimiento</span></a>} : "";
@@ -2986,7 +2987,8 @@ print <<'JS';
             if (btnRecetaModal) {
                 btnRecetaModal.classList.remove('d-none');
                 btnRecetaModal.onclick = function() {
-                    window.open('../api/imprimir_receta_api.pl?id_consulta=' + id_consulta, '_blank');
+                    const retUrl = encodeURIComponent('../views/render_expediente_clinico.pl' + window.location.search + (window.location.hash || '#tab10'));
+                    window.open('../api/imprimir_receta_api.pl?id_consulta=' + encodeURIComponent(id_consulta) + '&return_url=' + retUrl, '_blank');
                 };
             }
         } else if (btnRecetaModal) {

@@ -5,50 +5,41 @@ use warnings;
 use utf8;
 use open qw(:std :utf8);
 use CGI;
-use JSON qw(decode_json encode_json);
-use Encode qw(encode_utf8 decode_utf8 decode encode is_utf8);
+use JSON::PP ();
+use Digest::SHA qw(sha256_hex);
+use Encode qw(encode_utf8 decode_utf8);
 use FindBin;
 use File::Spec;
 use lib "$FindBin::Bin/..";
 
 require File::Spec->catfile($FindBin::Bin, '..', 'auth', 'check_session.pl');
+require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'permisos_utils.pl');
+require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'org_branding_utils.pl');
 use utils::db_manager qw(leer_tabla);
 
 my $q = CGI->new;
 my $session_data = eval { check_session($q) } || {};
 
-# Capa canónica de encoding UTF-8 para CGI STDOUT y STDIN
-binmode(STDOUT, ":encoding(UTF-8)");
-binmode(STDIN,  ":encoding(UTF-8)");
+binmode(STDOUT, ':encoding(UTF-8)');
+binmode(STDIN,  ':encoding(UTF-8)');
 
 # -------------------------------------------------------------------
-# RUTINAS CANÓNICAS DE REPARACIÓN Y SANEAMIENTO UTF-8 (ANTI-MOJIBAKE)
+# RUTINAS DE SANEAMIENTO UTF-8 Y ESCAPE HTML
 # -------------------------------------------------------------------
 sub fix_utf8 {
     my ($str) = @_;
     return '' unless defined $str;
-    
-    # Si detecta secuencias de doble codificación UTF-8 (mojibake típico)
+    if (!utf8::is_utf8($str)) {
+        my $dec = eval { decode_utf8($str) };
+        $str = $dec if defined $dec;
+    }
     if ($str =~ /Ã[\x80-\xBF]|Â[\x80-\xBF]/) {
-        my $repaired = eval { Encode::decode("UTF-8", Encode::encode("iso-8859-1", $str)) };
+        my $repaired = eval { Encode::decode('UTF-8', Encode::encode('iso-8859-1', $str)) };
         return $repaired if defined $repaired && length($repaired);
     }
-    
-    # Sanitizaciones de reemplazo directo para casos persistentes
-    $str =~ s/Ã¡/á/g;
-    $str =~ s/Ã©/é/g;
-    $str =~ s/Ã­/í/g;
-    $str =~ s/Ã³/ó/g;
-    $str =~ s/Ãº/ú/g;
-    $str =~ s/Ã±/ñ/g;
-    $str =~ s/Ã‘/Ñ/g;
-    $str =~ s/Â°/°/g;
-    $str =~ s/Â¿/¿/g;
-    $str =~ s/Â¡/¡/g;
-    $str =~ s/â€¢/•/g;
-    $str =~ s/â€”/—/g;
-    $str =~ s/â€“/–/g;
-    
+    $str =~ s/Ã¡/á/g; $str =~ s/Ã©/é/g; $str =~ s/Ã­/í/g; $str =~ s/Ã³/ó/g; $str =~ s/Ãº/ú/g;
+    $str =~ s/Ã±/ñ/g; $str =~ s/Ã‘/Ñ/g; $str =~ s/Â°/°/g; $str =~ s/Â¿/¿/g; $str =~ s/Â¡/¡/g;
+    $str =~ s/â€¢/•/g; $str =~ s/â€”/—/g; $str =~ s/â€“/–/g;
     return $str;
 }
 
@@ -56,13 +47,9 @@ sub fix_hash_utf8 {
     my ($h) = @_;
     return unless ref($h) eq 'HASH';
     for my $k (keys %$h) {
-        if (ref($h->{$k}) eq 'HASH') {
-            fix_hash_utf8($h->{$k});
-        } elsif (ref($h->{$k}) eq 'ARRAY') {
-            fix_array_utf8($h->{$k});
-        } elsif (!ref($h->{$k})) {
-            $h->{$k} = fix_utf8($h->{$k});
-        }
+        if (ref($h->{$k}) eq 'HASH')      { fix_hash_utf8($h->{$k}); }
+        elsif (ref($h->{$k}) eq 'ARRAY')  { fix_array_utf8($h->{$k}); }
+        elsif (!ref($h->{$k}))            { $h->{$k} = fix_utf8($h->{$k}); }
     }
 }
 
@@ -70,33 +57,277 @@ sub fix_array_utf8 {
     my ($arr) = @_;
     return unless ref($arr) eq 'ARRAY';
     for my $item (@$arr) {
-        if (ref($item) eq 'HASH') {
-            fix_hash_utf8($item);
-        } elsif (ref($item) eq 'ARRAY') {
-            fix_array_utf8($item);
-        } elsif (!ref($item)) {
-            $item = fix_utf8($item);
-        }
+        if (ref($item) eq 'HASH')         { fix_hash_utf8($item); }
+        elsif (ref($item) eq 'ARRAY')     { fix_array_utf8($item); }
+        elsif (!ref($item))               { $item = fix_utf8($item); }
     }
 }
 
-# Identificadores de solicitud
+sub esc { return utils::org_branding_utils::escape_html($_[0]); }
+
+sub _json_decode_safe {
+    my ($raw) = @_;
+    return undef unless defined $raw && $raw =~ /\S/;
+    my $clean = $raw;
+    $clean =~ s/\\n/\n/g;
+    my $res = eval { JSON::PP->new->utf8(0)->decode($clean) };
+    if (!$res) {
+        $res = eval { JSON::PP->new->utf8(1)->decode(encode_utf8($clean)) };
+    }
+    return $res;
+}
+
+sub _json_response {
+    my ($payload, $status) = @_;
+    my %hdr = (-type => 'application/json', -charset => 'UTF-8');
+    $hdr{-status} = $status if $status;
+    print $q->header(%hdr);
+    print JSON::PP->new->utf8(0)->encode($payload);
+    exit;
+}
+
+my $accion = $q->param('accion') || '';
+
+# -------------------------------------------------------------------
+# GUARDIA DE SESIÓN Y RBAC (API-RBAC)
+# -------------------------------------------------------------------
+unless ($session_data && $session_data->{session_ok}) {
+    if ($accion eq 'send_email') {
+        _json_response({ ok => JSON::PP::false, msg => 'Sesión expirada. Recargue la página para iniciar sesión.' }, '401 Unauthorized');
+    }
+    print $q->header(-status => '302 Found', -location => '../index.html');
+    exit;
+}
+
+my $sess_emp  = $session_data->{id_empresa} // 0;
+my $sess_suc  = $session_data->{id_sucursal} // '';
+my $sess_role = $session_data->{role} // '';
+my $sess_uid  = $session_data->{id_usuario} // $session_data->{id_registro} // '';
+
+my $puede_leer = ($sess_role eq 'Paciente')
+    ? 1
+    : utils::permisos_utils::tiene_permiso_modulo($sess_emp, $sess_role, 'pacientes', 'R', $sess_uid);
+
+unless ($puede_leer) {
+    if ($accion eq 'send_email') {
+        _json_response({ ok => JSON::PP::false, msg => 'Sin permiso RBAC para consultar o enviar recetas.' }, '403 Forbidden');
+    }
+    print $q->header(-type => 'text/html', -charset => 'UTF-8', -status => '403 Forbidden');
+    print "<h3>Acceso denegado por política RBAC.</h3>";
+    exit;
+}
+
+# -------------------------------------------------------------------
+# ACCIÓN AJAX: ENVÍO REAL DE RECETA POR CORREO ELECTRÓNICO (POST)
+# -------------------------------------------------------------------
+if ($accion eq 'send_email') {
+    my $para         = fix_utf8($q->param('para') // '');
+    my $asunto       = fix_utf8($q->param('asunto') // '');
+    my $mensaje_usr  = fix_utf8($q->param('mensaje') // '');
+    my $id_pac_mail  = $q->param('id_paciente') // '';
+    my $folio_mail   = fix_utf8($q->param('folio') // '');
+    my $pac_nom_mail = fix_utf8($q->param('paciente_nombre') // '');
+    my $med_nom_mail = fix_utf8($q->param('medico_nombre') // '');
+    my $med_ced_mail = fix_utf8($q->param('medico_cedula') // '');
+    my $med_esp_mail = fix_utf8($q->param('medico_espe') // '');
+    my $vence_mail   = fix_utf8($q->param('fecha_vence') // '');
+    my $qr_url_mail  = fix_utf8($q->param('qr_url') // '');
+    my $items_j_mail = fix_utf8($q->param('items_json') // '[]');
+
+    $para =~ s/^\s+|\s+$//g;
+    $id_pac_mail =~ s/[^\w\-]//g;
+
+    unless ($para =~ /^[^\s\@]+\@[^\s\@]+\.[^\s\@]+$/) {
+        _json_response({ ok => JSON::PP::false, msg => "El correo destinatario no es válido ($para)." });
+    }
+
+    my $org_mail = utils::org_branding_utils::cargar_branding_org($sess_emp, $sess_suc, '../');
+    fix_hash_utf8($org_mail);
+    $asunto ||= "Receta Médica Digital - Folio $folio_mail | $org_mail->{nombre_negocio}";
+
+    my $items_mail = _json_decode_safe($items_j_mail);
+    $items_mail = [] unless ref($items_mail) eq 'ARRAY';
+
+    my $meds_html_rows = '';
+    my $meds_txt_list  = '';
+    my $n_idx = 1;
+    foreach my $m (@$items_mail) {
+        my $g = esc($m->{generico} || $m->{farmaco} || '');
+        my $c = esc($m->{concentracion} || $m->{dosis} || '');
+        my $f = esc($m->{forma} || $m->{presentacion} || '');
+        my $p = esc($m->{posologia} || $m->{frecuencia} || '');
+        my $d = esc($m->{duracion} || '');
+        my $v = esc($m->{via} || 'Oral');
+        next if $g eq '';
+        $meds_html_rows .= qq{
+            <tr>
+                <td style="padding:8px 10px;border-bottom:1px solid #e2e8f0;font-weight:700;color:#0A2A66;">$n_idx. $g $c</td>
+                <td style="padding:8px 10px;border-bottom:1px solid #e2e8f0;color:#334155;">$f ($v)</td>
+                <td style="padding:8px 10px;border-bottom:1px solid #e2e8f0;color:#0f172a;">$p @{[$d ? "($d)" : '']}</td>
+            </tr>
+        };
+        $meds_txt_list .= "$n_idx. " . ($m->{generico} || $m->{farmaco} || '') . ($m->{concentracion} ? " $m->{concentracion}" : '') . " - " . ($m->{posologia} || '') . "\n";
+        $n_idx++;
+    }
+
+    my $msg_usr_html = esc($mensaje_usr);
+    $msg_usr_html =~ s/\r?\n/<br>/g;
+    my $org_nom_e = esc($org_mail->{nombre_negocio});
+    my $org_dom_e = esc($org_mail->{domicilio});
+    my $org_tel_e = esc($org_mail->{telefono});
+    my $org_em_e  = esc($org_mail->{email});
+    my $pac_nom_e = esc($pac_nom_mail || 'Paciente');
+    my $med_nom_e = esc($med_nom_mail || 'Médico Tratante');
+    my $med_ced_e = esc($med_ced_mail);
+    my $med_esp_e = esc($med_esp_mail);
+    my $fol_e     = esc($folio_mail);
+    my $vence_e   = esc($vence_mail);
+    my $qr_e      = esc($qr_url_mail);
+
+    my $cuerpo_html = qq{
+<!DOCTYPE html>
+<html lang="es-MX">
+<body style="font-family:'Plus Jakarta Sans',Arial,sans-serif;background:#f1f5f9;margin:0;padding:20px;color:#0f172a;">
+  <div style="max-width:640px;margin:0 auto;background:#ffffff;border-radius:14px;border:1px solid #e2e8f0;overflow:hidden;">
+    <div style="background:linear-gradient(135deg,#0A2A66 0%,#0E4D7C 100%);color:#ffffff;padding:20px 24px;">
+      <div style="font-size:18px;font-weight:800;">$org_nom_e</div>
+      <div style="font-size:12px;opacity:0.88;margin-top:4px;">Receta Médica Digital &bull; Folio: <strong>$fol_e</strong></div>
+    </div>
+    <div style="padding:22px 24px;font-size:14px;line-height:1.55;">
+      <p style="margin-top:0;">Estimado(a) <strong>$pac_nom_e</strong>,</p>
+      @{[$msg_usr_html ? qq{<p style="background:#f8fafc;border-left:3px solid #00C0B5;padding:10px 14px;border-radius:6px;margin:14px 0;">$msg_usr_html</p>} : '']}
+      <div style="margin:14px 0;font-size:13px;color:#334155;">
+        <strong>Médico Prescriptor:</strong> $med_nom_e @{[$med_esp_e ? "($med_esp_e)" : '']} @{[$med_ced_e ? "&bull; Céd. Prof. $med_ced_e" : '']}<br>
+        @{[$vence_e ? "<strong>Vigencia de receta:</strong> $vence_e (30 días naturales)<br>" : '']}
+      </div>
+      @{[$meds_html_rows ? qq{
+      <table style="width:100%;border-collapse:collapse;font-size:13px;margin:14px 0;border:1px solid #e2e8f0;">
+        <thead>
+          <tr style="background:#f1f5f9;text-align:left;font-size:11px;text-transform:uppercase;color:#475569;">
+            <th style="padding:8px 10px;">Medicamento</th>
+            <th style="padding:8px 10px;">Presentación / Vía</th>
+            <th style="padding:8px 10px;">Posología</th>
+          </tr>
+        </thead>
+        <tbody>$meds_html_rows</tbody>
+      </table>} : '']}
+      @{[$qr_e ? qq{
+      <div style="margin:18px 0;text-align:center;">
+        <a href="$qr_e" style="display:inline-block;background:#0A2A66;color:#ffffff;text-decoration:none;font-weight:700;padding:10px 22px;border-radius:999px;font-size:13px;">Verificar Autenticidad de Receta</a>
+      </div>} : '']}
+      <hr style="border:none;border-top:1px solid #e2e8f0;margin:18px 0;">
+      <div style="font-size:12px;color:#64748b;">
+        <strong>$org_nom_e</strong>@{[$org_dom_e ? "<br>$org_dom_e" : '']}@{[$org_tel_e ? "<br>Tel. $org_tel_e" : '']}@{[$org_em_e ? " &bull; $org_em_e" : '']}
+      </div>
+    </div>
+  </div>
+</body>
+</html>
+    };
+
+    # Preparar fallback mailto por si el entorno local (XAMPP) carece de MIME::Lite o SMTP
+    my $body_plain = "Estimado(a) $pac_nom_mail,\n\n"
+        . ($mensaje_usr ne '' ? "$mensaje_usr\n\n" : '')
+        . "Folio de Receta: $folio_mail\n"
+        . "Médico: $med_nom_mail" . ($med_ced_mail ? " (Céd. $med_ced_mail)" : '') . "\n"
+        . ($vence_mail ? "Vigencia: $vence_mail\n" : '')
+        . ($meds_txt_list ne '' ? "\nMedicamentos prescritos:\n$meds_txt_list" : '')
+        . ($qr_url_mail ne '' ? "\nEnlace de verificación oficial:\n$qr_url_mail\n" : '')
+        . "\nAtentamente,\n$org_mail->{nombre_negocio}";
+
+    my $enc_url = sub {
+        my ($s) = @_;
+        my $bytes = encode_utf8($s // '');
+        $bytes =~ s/([^A-Za-z0-9\-_.~])/sprintf("%%%02X", ord($1))/ge;
+        return $bytes;
+    };
+    my $mailto_url = "mailto:" . $enc_url->($para) . "?subject=" . $enc_url->($asunto) . "&body=" . $enc_url->($body_plain);
+
+    my $has_mime_lite = eval { require MIME::Lite; 1; };
+    unless ($has_mime_lite) {
+        _json_response({
+            ok               => JSON::PP::false,
+            smtp_unavailable => JSON::PP::true,
+            mailto_url       => $mailto_url,
+            msg              => 'El módulo MIME::Lite/SMTP no está instalado en este servidor local (XAMPP). Puedes abrir tu cliente de correo con el borrador listo.'
+        });
+    }
+
+    my $from_addr = ($org_mail->{email} && $org_mail->{email} =~ /^[^\s\@]+\@[^\s\@]+\.[^\s\@]+$/)
+        ? $org_mail->{email}
+        : 'administracion@ospulso.com';
+
+    my $send_ok = eval {
+        my $msg = MIME::Lite->new(
+            From    => $from_addr,
+            To      => $para,
+            Subject => encode_utf8($asunto),
+            Type    => 'text/html; charset=UTF-8',
+            Data    => encode_utf8($cuerpo_html),
+        );
+        $msg->attr('content-transfer-encoding' => 'quoted-printable');
+        $msg->send;
+        1;
+    };
+
+    if (!$send_ok) {
+        my $err = $@ || 'Error SMTP desconocido';
+        $err =~ s/\r?\n/ /g;
+        _json_response({
+            ok               => JSON::PP::false,
+            smtp_unavailable => JSON::PP::true,
+            mailto_url       => $mailto_url,
+            msg              => "No se pudo despachar por SMTP ($err). Puedes enviarlo desde tu cliente de correo local."
+        });
+    }
+
+    # Registrar bitácora en dat/historial_correos.dat
+    if ($id_pac_mail ne '') {
+        my $hist_file = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'historial_correos.dat');
+        my @lt = localtime();
+        my $fecha_env = sprintf('%04d-%02d-%02d %02d:%02d:%02d', $lt[5]+1900, $lt[4]+1, $lt[3], $lt[2], $lt[1], $lt[0]);
+        my $id_correo = time();
+        my $safe_asunto = $asunto;       $safe_asunto =~ s/\|/ /g; $safe_asunto =~ s/\r?\n/ /g;
+        my $safe_cuerpo = "Receta Folio $folio_mail enviada a $para. " . $mensaje_usr;
+        $safe_cuerpo =~ s/\|/ /g; $safe_cuerpo =~ s/\r?\n/<br>/g;
+        if (open my $fhh, '>>:encoding(UTF-8)', $hist_file) {
+            print $fhh "$id_correo|$id_pac_mail|$fecha_env|$safe_asunto|$safe_cuerpo|Receta_$folio_mail\n";
+            close $fhh;
+        }
+    }
+
+    _json_response({
+        ok  => JSON::PP::true,
+        msg => "Receta enviada correctamente a $para y registrada en la bitácora del expediente."
+    });
+}
+
+# -------------------------------------------------------------------
+# 1. IDENTIFICADORES DE SOLICITUD Y PARÁMETROS DE PREVIEW / RETORNO
+# -------------------------------------------------------------------
 my $id_receta       = $q->param('id_receta') || '';
 my $id_consulta     = $q->param('id_consulta') || '';
 my $id_paciente_req = $q->param('id_paciente') || $q->param('id') || '';
-my $is_preview      = $q->param('preview') || $q->param('wizard_preview') || '';
+my $is_preview      = ($q->param('preview') || $q->param('wizard_preview')) ? 1 : 0;
+my $return_url_raw  = $q->param('return_url') || '';
 
-# 1. Búsqueda en dat/recetas.dat
+$id_receta       =~ s/[^\w\-]//g;
+$id_consulta     =~ s/[^\w\-]//g;
+$id_paciente_req =~ s/[^\w\-]//g;
+
+# -------------------------------------------------------------------
+# 2. CARGAR RECETA DESDE dat/recetas.dat Y CONSULTA DESDE dat/consultas_clinicas.dat
+# -------------------------------------------------------------------
 my $receta_file = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'recetas.dat');
 my $receta_row;
 
-if (-e $receta_file && open(my $fh, '<:encoding(UTF-8)', $receta_file)) {
+if (!$is_preview && -e $receta_file && open(my $fh, '<:encoding(UTF-8)', $receta_file)) {
     my $header = <$fh>;
     while (my $line = <$fh>) {
         chomp $line;
         next if $line =~ /^\s*$/;
         my @c = split /\|/, $line, -1;
-        if (($id_receta && $c[0] eq $id_receta) || ($id_consulta && $c[1] eq $id_consulta)) {
+        if (($id_receta ne '' && $c[0] eq $id_receta) || ($id_consulta ne '' && $c[1] eq $id_consulta)) {
             $receta_row = \@c;
             last;
         }
@@ -104,321 +335,466 @@ if (-e $receta_file && open(my $fh, '<:encoding(UTF-8)', $receta_file)) {
     close($fh);
 }
 
-# 2. Cargar Consulta Clínica desde dat/consultas_clinicas.dat (si hay $id_consulta o para fallback)
 my $cons_file = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'consultas_clinicas.dat');
 my $consulta_raw = {};
 
-if (-e $cons_file && open(my $fhc, '<:encoding(UTF-8)', $cons_file)) {
-    my $h = <$fhc>;
-    while (my $line = <$fhc>) {
-        chomp $line;
-        next if $line =~ /^\s*$/;
-        my @c = split /\|/, $line, -1;
-        my $match_c = ($id_consulta && $c[0] eq $id_consulta);
-        my $match_r = ($receta_row && $c[0] eq $receta_row->[1]);
-        my $match_p = ($id_paciente_req && $c[1] eq $id_paciente_req && !$id_consulta && !$id_receta);
+if (!$is_preview && ($id_consulta ne '' || $receta_row)) {
+    if (-e $cons_file && open(my $fhc, '<:encoding(UTF-8)', $cons_file)) {
+        my $h = <$fhc>;
+        while (my $line = <$fhc>) {
+            chomp $line;
+            next if $line =~ /^\s*$/;
+            my @c = split /\|/, $line, -1;
+            my $match_c = ($id_consulta ne '' && $c[0] eq $id_consulta);
+            my $match_r = ($receta_row && $receta_row->[1] && $c[0] eq $receta_row->[1]);
+            if ($match_c || $match_r) {
+                my $p = _json_decode_safe($c[5] // '{}') || {};
+                my $ts = $c[4] || time();
+                my @lt = localtime($ts);
+                my $f_str = sprintf('%04d-%02d-%02d', $lt[5]+1900, $lt[4]+1, $lt[3]);
+                my $h_str = sprintf('%02d:%02d', $lt[2], $lt[1]);
 
-        if ($match_c || $match_r || $match_p) {
-            my $raw_j = $c[5] // '{}';
-            $raw_j =~ s/\\n/\n/g;
-            my $p = eval { decode_json(encode_utf8($raw_j)) };
-            if (!%$p) { eval { $p = decode_json($raw_j); }; }
-            
-            my $ts = $c[4] || time();
-            my ($sec,$min,$hour,$mday,$mon,$year) = localtime($ts);
-            my $f_str = sprintf("%04d-%02d-%02d", $year+1900, $mon+1, $mday);
-            my $h_str = sprintf("%02d:%02d", $hour, $min);
+                $consulta_raw = {
+                    id_consulta => $c[0],
+                    id_paciente => $c[1],
+                    id_cita     => $c[2],
+                    id_medico   => $c[3],
+                    timestamp   => $ts,
+                    fecha       => $f_str,
+                    hora        => $h_str,
+                    data        => $p
+                };
 
-            $consulta_raw = {
-                id_consulta => $c[0],
-                id_paciente => $c[1],
-                id_cita     => $c[2],
-                id_medico   => $c[3],
-                timestamp   => $ts,
-                fecha       => $f_str,
-                hora        => $h_str,
-                data        => $p || {}
-            };
-
-            # Si no había fila en recetas.dat pero la consulta tiene medicamentos o receta_json
-            if (!$receta_row && $p && ($p->{requiere_receta} eq '1' || ($p->{medicamentos} && ref($p->{medicamentos}) eq 'ARRAY' && @{$p->{medicamentos}}))) {
-                my $meds_str = eval { encode_json($p->{medicamentos} || []) } || '[]';
-                $receta_row = [
-                    'REC-' . $ts,
-                    $c[0],
-                    $c[1],
-                    $c[3],
-                    $f_str,
-                    $p->{receta_folio} || "REC-$f_str-001",
-                    $p->{diagnostico_principal} || 'Evaluación Médica General',
-                    $meds_str
-                ];
+                if (!$receta_row && ref($p) eq 'HASH' && (($p->{requiere_receta} // '') eq '1' || (ref($p->{medicamentos}) eq 'ARRAY' && @{$p->{medicamentos}}))) {
+                    my $meds_str = eval { JSON::PP->new->utf8(0)->encode($p->{medicamentos} || []) } || '[]';
+                    $receta_row = [
+                        'REC-' . $ts,
+                        $c[0],
+                        $c[1],
+                        $c[3],
+                        $f_str,
+                        $p->{receta_folio} || "REC-$f_str",
+                        $p->{diagnostico_principal} || '',
+                        $meds_str
+                    ];
+                }
+                last;
             }
-            last;
         }
+        close($fhc);
     }
-    close($fhc);
 }
 
-# 3. Parsear Medicamentos
-my $items = [];
+# -------------------------------------------------------------------
+# 3. PARSEAR MEDICAMENTOS Y DATOS CLÍNICOS (BD o POST LIVE PREVIEW)
+# -------------------------------------------------------------------
+my $items  = [];
 my $d_cons = $consulta_raw->{data} || {};
 
-if ($receta_row && $receta_row->[7]) {
-    eval {
-        my $json_raw = $receta_row->[7];
-        $json_raw =~ s/\\n/\n/g;
-        if ($json_raw =~ /^\s*\[/) {
-            $items = decode_json(encode_utf8($json_raw));
-            if (!@$items) { eval { $items = decode_json($json_raw); }; }
-        } else {
-            my $payload = decode_json(encode_utf8($json_raw));
-            if (!%$payload) { eval { $payload = decode_json($json_raw); }; }
-            if ($payload->{receta_json}) {
-                $items = ref($payload->{receta_json}) eq 'ARRAY' ? $payload->{receta_json} : decode_json($payload->{receta_json});
-            } elsif ($payload->{medicamentos}) {
-                $items = $payload->{medicamentos};
+if ($is_preview) {
+    # Sobrescribir con el borrador vivo enviado por POST desde el Wizard SOAP
+    for my $field (qw(
+        ta peso talla diagnostico_principal clave_diagnostico_cie10
+        diagnosticos_secundarios_json alergias es_nkda antecedentes_patologicos
+        indicaciones_higienico receta_indicaciones_extra datos_alarma
+        laboratorios_solicitados gabinete_solicitados receta_folio
+        hash_nom151 especialidad
+    )) {
+        my $v = $q->param($field);
+        $d_cons->{$field} = fix_utf8($v) if defined $v && $v ne '';
+    }
+    my $rj_post = $q->param('receta_json');
+    if (defined $rj_post && $rj_post =~ /\S/) {
+        my $decoded_post = _json_decode_safe(fix_utf8($rj_post));
+        $items = $decoded_post if ref($decoded_post) eq 'ARRAY';
+    }
+} else {
+    if ($receta_row && $receta_row->[7]) {
+        my $parsed = _json_decode_safe($receta_row->[7]);
+        if (ref($parsed) eq 'ARRAY') {
+            $items = $parsed;
+        } elsif (ref($parsed) eq 'HASH') {
+            if (ref($parsed->{receta_json}) eq 'ARRAY') {
+                $items = $parsed->{receta_json};
+            } elsif ($parsed->{receta_json}) {
+                my $sub = _json_decode_safe($parsed->{receta_json});
+                $items = $sub if ref($sub) eq 'ARRAY';
+            } elsif (ref($parsed->{medicamentos}) eq 'ARRAY') {
+                $items = $parsed->{medicamentos};
             }
         }
-    };
+    }
+    if (!@$items && ref($d_cons->{medicamentos}) eq 'ARRAY') {
+        $items = $d_cons->{medicamentos};
+    }
+    if (!@$items && $d_cons->{receta_json}) {
+        my $rj = ref($d_cons->{receta_json}) eq 'ARRAY' ? $d_cons->{receta_json} : _json_decode_safe($d_cons->{receta_json});
+        $items = $rj if ref($rj) eq 'ARRAY';
+    }
 }
 
-# Si no hubo en recetas.dat, buscar en data de la consulta
-if ((!$items || !@$items) && $d_cons->{medicamentos} && ref($d_cons->{medicamentos}) eq 'ARRAY') {
-    $items = $d_cons->{medicamentos};
-}
-if ((!$items || !@$items) && $d_cons->{receta_json}) {
-    eval {
-        my $rj = $d_cons->{receta_json};
-        $items = ref($rj) eq 'ARRAY' ? $rj : decode_json(encode_utf8($rj));
-    };
-}
-
-# Filtrar medicamentos válidos
 if (ref($items) eq 'ARRAY') {
     @$items = grep {
-        ($_->{generico} && $_->{generico} !~ /^\s*$/) ||
-        ($_->{comercial} && $_->{comercial} !~ /^\s*$/) ||
-        ($_->{farmaco} && $_->{farmaco} !~ /^\s*$/)
+        ref($_) eq 'HASH' && (
+            (defined $_->{generico}  && $_->{generico}  =~ /\S/) ||
+            (defined $_->{comercial} && $_->{comercial} =~ /\S/) ||
+            (defined $_->{farmaco}   && $_->{farmaco}   =~ /\S/)
+        )
     } @$items;
 } else {
     $items = [];
 }
 
-# Si se solicitó una consulta específica existente y no tiene medicamentos ni receta, mostrar pantalla limpia "Sin Receta"
-if (!$is_preview && ($id_consulta || $id_receta) && (!$receta_row || !@$items)) {
+# -------------------------------------------------------------------
+# 4. RESOLVER PACIENTE, MÉDICO, ORGANIZACIÓN REAL Y URL DE RETORNO
+# -------------------------------------------------------------------
+my $target_pac_id = ($receta_row ? $receta_row->[2] : '') || $consulta_raw->{id_paciente} || $id_paciente_req || '';
+my $pac_file = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'pacientes.dat');
+my $res_pac  = -f $pac_file ? (eval { leer_tabla($pac_file, '\|') } || []) : [];
+
+my $paciente = {
+    id        => $target_pac_id,
+    nombre    => 'Sin registro',
+    curp      => '',
+    email     => '',
+    fecha_nac => '',
+    edad      => '',
+    sexo      => '',
+    telefono  => '',
+    ts        => '',
+    alergias  => '',
+    tenant    => ''
+};
+
+if ($target_pac_id ne '') {
+    foreach my $p (@$res_pac) {
+        next if ($p->[0] // '') =~ /^ID_PACIENTE$/i;
+        if (($p->[0] // '') eq $target_pac_id) {
+            $paciente->{id}        = $p->[0];
+            $paciente->{nombre}    = $p->[2] // 'Sin registro';
+            $paciente->{curp}      = $p->[4] // '';
+            $paciente->{email}     = $p->[5] // '';
+            $paciente->{fecha_nac} = $p->[6] // '';
+            $paciente->{sexo}      = $p->[7] // '';
+            $paciente->{ts}        = $p->[11] // '';
+            $paciente->{telefono}  = $p->[12] // '';
+            $paciente->{tenant}    = $p->[13] // '';
+            $paciente->{alergias}  = $p->[15] // '';
+            last;
+        }
+    }
+}
+
+my @now_lt = localtime();
+my $anio_actual = $now_lt[5] + 1900;
+if ($paciente->{fecha_nac} =~ /^(\d{4})-(\d{2})-(\d{2})$/) {
+    my ($py, $pm, $pd) = ($1, $2, $3);
+    my $e = $anio_actual - $py;
+    $e-- if (($now_lt[4] + 1) < $pm || (($now_lt[4] + 1) == $pm && $now_lt[3] < $pd));
+    $paciente->{edad} = "$e años";
+}
+
+# Resolver Médico Real (sin hardcodes)
+my $target_med_id = ($receta_row ? $receta_row->[3] : '') || $consulta_raw->{id_medico} || $session_data->{id_medico} || $sess_uid || '';
+my $medico = utils::org_branding_utils::cargar_datos_medico($target_med_id, $session_data->{usuario}, '../');
+$medico->{especialidad} = $d_cons->{especialidad} if $d_cons->{especialidad} && $d_cons->{especialidad} =~ /\S/;
+
+# Resolver Organización Real (prioridad: sesión -> negocio del médico -> tenant del paciente)
+my ($pac_org_id) = split(/:/, $paciente->{tenant} || '');
+my $id_org_real = ($sess_emp && $sess_emp ne '0') ? $sess_emp : ($medico->{id_negocio} || $pac_org_id || $sess_emp);
+my $org = utils::org_branding_utils::cargar_branding_org($id_org_real, $sess_suc, '../');
+
+# Resolver Return URL + Ancla exactos de quien invocó la receta
+my $default_return = $target_pac_id ne ''
+    ? "../views/render_expediente_clinico.pl?id=$target_pac_id#tab10"
+    : '../views/mis_consultas.pl';
+my $referer_raw = $ENV{HTTP_REFERER} || '';
+my $return_url  = utils::org_branding_utils::sanear_return_url($return_url_raw || $referer_raw, $default_return);
+
+my $return_label = 'Volver al Origen';
+if ($return_url =~ /render_consultas_privado\.pl/i) {
+    $return_label = 'Volver a la Consulta';
+} elsif ($return_url =~ /#tab13\b/i) {
+    $return_label = 'Volver a Archivos';
+} elsif ($return_url =~ /#tab10\b/i) {
+    $return_label = 'Volver al Hub de Consultas';
+} elsif ($return_url =~ /render_expediente_clinico\.pl/i) {
+    $return_label = 'Volver al Expediente';
+} elsif ($return_url =~ /mis_consultas\.pl/i) {
+    $return_label = 'Volver a Mis Consultas';
+}
+
+fix_hash_utf8($org);
+fix_hash_utf8($paciente);
+fix_hash_utf8($medico);
+fix_array_utf8($items);
+
+# -------------------------------------------------------------------
+# 5. ESTADO VACÍO (SIN RECETA / SIN FÁRMACOS — CERO DEMO INVENTADO)
+# -------------------------------------------------------------------
+if (!@$items) {
+    my $ret_e     = esc($return_url);
+    my $ret_lbl_e = esc($return_label);
+    my $org_tit_e = esc($org->{nombre_negocio});
     print $q->header(-type => 'text/html', -charset => 'UTF-8');
-    print <<'HTML';
+    print <<HTML;
 <!DOCTYPE html>
 <html lang="es-MX">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Sin Receta Médica | OsPulso</title>
+    <title>Sin Receta Médica | $org_tit_e</title>
     <link rel="icon" type="image/svg+xml" href="../favicon/favicon.svg">
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" rel="stylesheet">
-    <style>
-        body { font-family: 'Plus Jakarta Sans', sans-serif; background: #F1F5F9; color: #0F172A; min-height: 100vh; display: flex; align-items: center; justify-content: center; }
-        .empty-card { max-width: 480px; width: 90%; background: #ffffff; border-radius: 1.25rem; border: 1px solid #E2E8F0; box-shadow: 0 10px 30px rgba(13,34,56,0.06); padding: 2.5rem; text-align: center; }
-    </style>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght\@400;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap\@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons\@1.11.3/font/bootstrap-icons.css" rel="stylesheet">
+    <link rel="stylesheet" href="../css/receta_medica_digital.css?v=$^T">
 </head>
 <body>
-    <div class="empty-card">
-        <div class="bg-light rounded-circle d-inline-flex p-3 mb-3 text-secondary">
-            <i class="bi bi-capsule fs-1" style="color: #00C0B5;"></i>
+    <header class="receta-mt-shell no-print">
+        <div class="receta-mt-tier1">
+            <div class="receta-t1-left">
+                <a href="$ret_e" class="receta-btn-back"><i class="bi bi-arrow-left"></i><span>$ret_lbl_e</span></a>
+                <div class="receta-t1-identity">
+                    <div class="receta-t1-title-row">
+                        <h1 class="receta-t1-title">Receta Médica Digital</h1>
+                    </div>
+                    <div class="receta-t1-patient">$org_tit_e</div>
+                </div>
+            </div>
         </div>
-        <h4 class="fw-bold mb-2" style="color: #0D2238;">Sin Receta Médica Emitida</h4>
-        <p class="text-muted small mb-4">Esta consulta médica no requirió prescripción farmacológica o no cuenta con medicamentos registrados.</p>
-        <button onclick="window.close()" class="btn btn-outline-secondary rounded-pill px-4 fw-semibold">Cerrar Ventana</button>
-    </div>
+    </header>
+    <main class="receta-empty-wrap">
+        <div class="receta-empty-card">
+            <div class="receta-empty-icon"><i class="bi bi-capsule"></i></div>
+            <h4 class="fw-bold mb-2">Sin Receta Médica Emitida</h4>
+            <p class="text-muted small mb-4">Esta consulta no cuenta con medicamentos prescritos registrados para generar una receta médica oficial.</p>
+            <a href="$ret_e" class="btn btn-primary rounded-pill px-4 fw-bold"><i class="bi bi-arrow-left me-1"></i> $ret_lbl_e</a>
+        </div>
+    </main>
 </body>
 </html>
 HTML
     exit;
 }
 
-# MODO DEMO / PREVIEW CANÓNICO SI NO HAY REGISTROS ESPECÍFICOS O MODO PREVIEW
-if (!@$items) {
-    $items = [
-        {
-            generico      => 'PANTOPRAZOL',
-            concentracion => '40 mg',
-            forma         => 'Comprimidos con recubrimiento entérico',
-            comercial     => 'Tecta / Pantozol',
-            presentacion  => 'Caja con 14 comprimidos',
-            surtir        => '1 (Una) Caja',
-            via           => 'Oral',
-            fraccion_lgs  => 'Sin Retención de Receta • Fracción IV (Art. 226 LGS)',
-            posologia     => 'Tomar 1 comprimido (40 mg) por vía oral cada 24 horas por la mañana, estrictamente en ayuno (30 minutos antes del desayuno con abundante agua).',
-            duracion      => 'Durante 14 días continuos. No suspender dosis prematuramente.'
-        },
-        {
-            generico      => 'MAGALDRATO / DIMETICONA',
-            concentracion => '800 mg / 100 mg por 10 ml',
-            forma         => 'Gel en suspensión oral',
-            comercial     => 'Riopan Gel',
-            presentacion  => 'Caja con 10 sobres monodosis (10 ml c/u)',
-            surtir        => '1 (Una) Caja',
-            via           => 'Oral',
-            fraccion_lgs  => 'Sin Retención de Receta • Fracción V (Art. 226 LGS)',
-            posologia     => 'Tomar 1 sobre monodosis (10 ml de suspensión) por vía oral 1 hora después del almuerzo/comida principal y 1 hora después de la cena, así como inmediatamente antes de acostarse en caso de pirosis nocturna.',
-            duracion      => 'Durante 7 días continuos según respuesta sintomática.'
-        }
-    ];
-}
+# -------------------------------------------------------------------
+# 6. METADATOS CLÍNICOS REALES (SIN FALLBACKS DEMO INVENTADOS)
+# -------------------------------------------------------------------
+my $f_hoy_cst = sprintf('%02d/%02d/%04d', $now_lt[3], $now_lt[4]+1, $anio_actual);
+my $h_hoy_cst = sprintf('%02d:%02d', $now_lt[2], $now_lt[1]);
 
-# 4. Metadatos de la Receta
-my ($sec,$min,$hour,$mday,$mon,$year) = localtime();
-my $f_hoy_cst = sprintf("%02d/%02d/%04d", $mday, $mon+1, $year+1900);
-my $h_hoy_cst = sprintf("%02d:%02d", $hour, $min);
+my $ts_base = $consulta_raw->{timestamp} || time();
+my @em_lt   = localtime($ts_base);
+my $fecha_emision_iso = ($receta_row ? $receta_row->[4] : '') || $consulta_raw->{fecha} || sprintf('%04d-%02d-%02d', $em_lt[5]+1900, $em_lt[4]+1, $em_lt[3]);
+my $fecha_emision_vis = $fecha_emision_iso =~ /^(\d{4})-(\d{2})-(\d{2})$/ ? "$3/$2/$1" : $f_hoy_cst;
+my $hora_emision      = $consulta_raw->{hora} || $h_hoy_cst;
 
-# Calcular vencimiento (30 días naturales según LGS Art. 226)
-my $ts_vence = time() + (30 * 86400);
-my ($v_sec,$v_min,$v_hour,$v_mday,$v_mon,$v_year) = localtime($ts_vence);
+my @vence_lt  = localtime($ts_base + (30 * 86400));
 my @meses_nom = qw(Enero Febrero Marzo Abril Mayo Junio Julio Agosto Septiembre Octubre Noviembre Diciembre);
-my $fecha_vence_str = sprintf("%02d de %s de %04d", $v_mday, $meses_nom[$v_mon], $v_year+1900);
+my $fecha_vence_str = sprintf('%02d de %s de %04d', $vence_lt[3], $meses_nom[$vence_lt[4]], $vence_lt[5]+1900);
 
-my $folio = $receta_row->[5] || $d_cons->{receta_folio} || ("REC-" . sprintf("%04d%02d%02d-%03d", $year+1900, $mon+1, $mday, int(rand(900))+100));
-my $fecha_emision = $receta_row->[4] || $consulta_raw->{fecha} || sprintf("%04d-%02d-%02d", $year+1900, $mon+1, $mday);
-my $hora_emision  = $consulta_raw->{hora} || $h_hoy_cst;
+my $folio = ($receta_row ? $receta_row->[5] : '') || $d_cons->{receta_folio} || ($is_preview ? "PREV-$anio_actual" . sprintf('%02d%02d', $now_lt[4]+1, $now_lt[3]) : "REC-$fecha_emision_iso");
+$folio = fix_utf8($folio);
 
-# 5. Cargar Datos de Organización (dat/negocios.dat)
-my $neg_file = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'negocios.dat');
-my $res_neg = -f $neg_file ? eval { leer_tabla($neg_file, '\|') } || [] : [];
-my $org = {
-    id             => '0',
-    nombre_negocio => 'OsPulso Clinical Suite 5S',
-    razon_social   => 'GEISABPA Plataformas Digitales de México S.A. de C.V.',
-    rfc            => 'GPD190412XYZ',
-    clues          => 'DFSSA003421',
-    licencia_ssa   => '23-AM-09-015-882',
-    domicilio      => 'Av. Álvaro Obregón 121, Col. Roma Nte., Cuauhtémoc, CDMX, C.P. 06700',
-    telefono       => '(55) 5200-8800',
-    email          => 'urgencias@os-pulso.mx',
-    logo_url       => '../favicon/favicon.svg',
-    sede           => 'SEDE ROMA NORTE'
-};
-
-if ($res_neg && @$res_neg) {
-    foreach my $n (@$res_neg) {
-        next if $n->[0] =~ /^ID$/i;
-        if ($n->[0] eq '0' || !$org->{nombre_negocio}) {
-            $org->{nombre_negocio} = $n->[1] || $org->{nombre_negocio};
-            $org->{domicilio}      = $n->[6] || $org->{domicilio};
-            $org->{telefono}       = $n->[7] || $org->{telefono};
-            $org->{email}          = $n->[8] || $org->{email};
-            $org->{logo_url}       = ($n->[9] && $n->[9] ne '') ? $n->[9] : $org->{logo_url};
-            $org->{rfc}            = $n->[10] || $org->{rfc};
-            $org->{razon_social}   = $n->[11] || $org->{razon_social};
-            $org->{clues}          = $n->[18] || $org->{clues};
-            last;
-        }
-    }
-}
-
-# 6. Cargar Datos del Paciente (dat/pacientes.dat)
-my $target_pac_id = $receta_row->[2] || $consulta_raw->{id_paciente} || $id_paciente_req || '1';
-my $pac_file = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'pacientes.dat');
-my $res_pac = -f $pac_file ? eval { leer_tabla($pac_file, '\|') } || [] : [];
-my $paciente = {
-    id        => $target_pac_id,
-    nombre    => 'Israel Garay Hernández',
-    curp      => 'GAHI891108HDFRRN04',
-    fecha_nac => '1989-11-08',
-    edad      => '34 años',
-    sexo      => 'Masculino',
-    telefono  => '5552008800',
-    ts        => 'O+',
-    alergias  => 'Penicilina'
-};
-
-foreach my $p (@$res_pac) {
-    next if $p->[0] =~ /^ID_PACIENTE$/i;
-    if ($p->[0] eq $target_pac_id) {
-        $paciente->{id}        = $p->[0];
-        $paciente->{nombre}    = $p->[2] || $paciente->{nombre};
-        $paciente->{curp}      = $p->[4] || $paciente->{curp};
-        $paciente->{fecha_nac} = $p->[6] || $paciente->{fecha_nac};
-        $paciente->{sexo}      = $p->[7] || $paciente->{sexo};
-        $paciente->{ts}        = $p->[11] || 'O+';
-        $paciente->{telefono}  = $p->[12] || $paciente->{telefono};
-        $paciente->{alergias}  = $p->[15] || $paciente->{alergias};
-        last;
-    }
-}
-
-# Calcular edad precisa si está disponible fecha de nacimiento
-if ($paciente->{fecha_nac} =~ /^(\d{4})-(\d{2})-(\d{2})$/) {
-    my ($py, $pm, $pd) = ($1, $2, $3);
-    my $e = ($year + 1900) - $py;
-    $e-- if (($mon + 1) < $pm || (($mon + 1) == $pm && $mday < $pd));
-    $paciente->{edad} = "$e años";
-}
-
-# 7. Cargar Datos del Médico Prescriptor (dat/usuarios.dat)
-my $target_med_id = $receta_row->[3] || $consulta_raw->{id_medico} || 'DOC-001';
-my $usr_file = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'usuarios.dat');
-my $res_usr = -f $usr_file ? eval { leer_tabla($usr_file, '!') } || [] : [];
-my $medico = {
-    id             => $target_med_id,
-    nombre         => 'Dr. Roberto Martínez Escobedo',
-    especialidad   => $d_cons->{especialidad} || 'Medicina Interna',
-    cedula_prof    => '8492019',
-    cedula_esp     => '11029482',
-    certificacion  => 'CMIM: A-2194',
-    universidad    => 'Universidad Nacional Autónoma de México • Hospital General de México',
-    firma_url      => ''
-};
-
-foreach my $u (@$res_usr) {
-    next if $u->[0] =~ /^id$/i;
-    if ($u->[0] eq $target_med_id || "DOC-" . sprintf("%03d", $u->[0]) eq $target_med_id || $u->[0] eq '0') {
-        my $nom_raw = $u->[1] || $medico->{nombre};
-        $medico->{nombre}      = ($nom_raw =~ /^Dr/i) ? $nom_raw : "Dr(a). $nom_raw";
-        $medico->{cedula_prof} = $u->[9] if ($u->[9] && $u->[9] ne '0' && $u->[9] ne '');
-        $medico->{firma_url}   = $u->[11] if ($u->[11] && $u->[11] ne '');
-        last if ($u->[0] eq $target_med_id);
-    }
-}
-
-# 8. Signos Vitales y Diagnósticos del Paciente
-my $ta_val    = $d_cons->{ta} || '120/80';
-my $peso_val  = $d_cons->{peso} || '73.5';
-my $talla_val = $d_cons->{talla} || '175';
-my $imc_val   = '24.0';
-
-# Calcular IMC si hay peso y talla
-my $p_num = $peso_val; $p_num =~ s/[^0-9.]//g;
+# Signos vitales reales (solo mostrar si existen)
+my $ta_val    = fix_utf8($d_cons->{ta} // '');
+my $peso_val  = fix_utf8($d_cons->{peso} // '');
+my $talla_val = fix_utf8($d_cons->{talla} // '');
+my $imc_val   = '';
+my $p_num = $peso_val;  $p_num =~ s/[^0-9.]//g;
 my $t_num = $talla_val; $t_num =~ s/[^0-9.]//g;
-if ($p_num > 0 && $t_num > 0) {
+if ($p_num ne '' && $p_num > 0 && $t_num ne '' && $t_num > 0) {
     my $tm = $t_num > 3 ? $t_num / 100 : $t_num;
-    if ($tm > 0) {
-        $imc_val = sprintf("%.1f", $p_num / ($tm * $tm));
-    }
+    $imc_val = sprintf('%.1f', $p_num / ($tm * $tm)) if $tm > 0;
 }
 
-my $dx_principal  = $d_cons->{diagnostico_principal} || $receta_row->[6] || 'Gastritis, no especificada';
-my $dx_cie10      = $d_cons->{clave_diagnostico_cie10} || 'K29.7';
-my $dx_secundario = $d_cons->{diagnosticos_secundarios} || 'K21.9 Reflujo gastroesofágico';
-my $alergias_txt  = $d_cons->{antecedentes_patologicos} || $paciente->{alergias} || 'Penicilina';
+# Diagnósticos reales (soportando diagnosticos_secundarios_json del wizard)
+my $dx_principal = fix_utf8($d_cons->{diagnostico_principal} || ($receta_row ? $receta_row->[6] : '') || '');
+my $dx_cie10     = fix_utf8($d_cons->{clave_diagnostico_cie10} || '');
+my $dx_sec_str   = '';
+if ($d_cons->{diagnosticos_secundarios_json}) {
+    my $sec_arr = ref($d_cons->{diagnosticos_secundarios_json}) eq 'ARRAY'
+        ? $d_cons->{diagnosticos_secundarios_json}
+        : _json_decode_safe($d_cons->{diagnosticos_secundarios_json});
+    if (ref($sec_arr) eq 'ARRAY' && @$sec_arr) {
+        my @labels;
+        for my $sd (@$sec_arr) {
+            if (ref($sd) eq 'HASH') {
+                my $lbl = join(' ', grep { defined $_ && $_ ne '' } ($sd->{clave} || $sd->{codigo}, $sd->{descripcion} || $sd->{nombre}));
+                push @labels, fix_utf8($lbl) if $lbl ne '';
+            } elsif (!ref($sd) && $sd =~ /\S/) {
+                push @labels, fix_utf8($sd);
+            }
+        }
+        $dx_sec_str = join('; ', @labels);
+    }
+}
+if ($dx_sec_str eq '' && $d_cons->{diagnosticos_secundarios}) {
+    $dx_sec_str = fix_utf8($d_cons->{diagnosticos_secundarios});
+}
 
-# Indicaciones extra e higiénico-dietéticas
-my $indicaciones_extra = $d_cons->{receta_indicaciones} || $d_cons->{receta_indicaciones_extra} || 'Tomar medicamentos puntualmente según posología. Evitar alimentos irritantes, grasas y ayunos prolongados.';
-my $estudios_solicitados = $d_cons->{laboratorios_solicitados} || 'Prueba de Antígeno en Heces para Helicobacter pylori (48 hrs post-tratamiento).';
+# Alergias reales (condicional: nunca inventar betalactámicos)
+my $es_nkda = (($d_cons->{es_nkda} // '') eq '1') ? 1 : 0;
+my $alergias_raw = fix_utf8($d_cons->{alergias} || $paciente->{alergias} || '');
+my $tiene_alergias = (!$es_nkda && $alergias_raw =~ /\S/ && $alergias_raw !~ /^(?:negad\w*|ningun\w*|sin alergias.*|nkda|no aplica|n\/a)$/i) ? 1 : 0;
 
-# Saneamiento Integral UTF-8 de Todas las Entidades
-fix_hash_utf8($org);
-fix_hash_utf8($paciente);
-fix_hash_utf8($medico);
-fix_array_utf8($items);
-$dx_principal       = fix_utf8($dx_principal);
-$dx_secundario      = fix_utf8($dx_secundario);
-$alergias_txt       = fix_utf8($alergias_txt);
-$indicaciones_extra = fix_utf8($indicaciones_extra);
-$estudios_solicitados = fix_utf8($estudios_solicitados);
+# Indicaciones higiénico-dietéticas, estudios y datos de alarma reales
+my @indic_parts;
+push @indic_parts, fix_utf8($d_cons->{indicaciones_higienico})     if ($d_cons->{indicaciones_higienico} // '') =~ /\S/;
+push @indic_parts, fix_utf8($d_cons->{receta_indicaciones_extra})  if ($d_cons->{receta_indicaciones_extra} // '') =~ /\S/;
+push @indic_parts, fix_utf8($d_cons->{receta_indicaciones})        if !@indic_parts && ($d_cons->{receta_indicaciones} // '') =~ /\S/;
+my $indicaciones_txt = @indic_parts ? join("\n", @indic_parts) : '';
 
+my @est_parts;
+push @est_parts, fix_utf8($d_cons->{laboratorios_solicitados}) if ($d_cons->{laboratorios_solicitados} // '') =~ /\S/;
+push @est_parts, fix_utf8($d_cons->{gabinete_solicitados})     if ($d_cons->{gabinete_solicitados} // '') =~ /\S/;
+my $estudios_txt = @est_parts ? join(' · ', @est_parts) : '';
+
+my $datos_alarma_txt = fix_utf8($d_cons->{datos_alarma} || '');
+
+# Hash criptográfico real NOM-151 + URL pública QR en ospulso.com
+my $cadena_original = "||NOM-024|$anio_actual|$folio|" . ($paciente->{curp} || "EXP-$paciente->{id}") . "|" . ($medico->{cedula_prof} || $medico->{id}) . "|$fecha_emision_iso||";
+my $hash_real = ($d_cons->{hash_nom151} && $d_cons->{hash_nom151} =~ /^[A-Fa-f0-9]{16,64}$/)
+    ? uc($d_cons->{hash_nom151})
+    : uc(sha256_hex(encode_utf8($cadena_original)));
+my $qr_public_url = utils::org_branding_utils::construir_url_qr_publico('RECETA', $folio, $paciente->{id}, $hash_real);
+my $qr_url_enc = $qr_public_url;
+$qr_url_enc =~ s/([^A-Za-z0-9\-_.~])/sprintf('%%%02X', ord($1))/ge;
+my $qr_img_src = "https://api.qrserver.com/v1/create-qr-code/?size=72x72&data=$qr_url_enc";
+
+# -------------------------------------------------------------------
+# 7. BLOQUES HTML DINÁMICOS (CERO HARDCODES)
+# -------------------------------------------------------------------
+my $org_nom_e   = esc($org->{nombre_negocio});
+my $org_razon_e = esc($org->{razon_social});
+my $org_dom_e   = esc($org->{domicilio});
+my $org_tel_e   = esc($org->{telefono});
+my $org_mail_e  = esc($org->{email});
+my $org_rfc_e   = esc($org->{rfc});
+my $org_clues_e = esc($org->{clues});
+my $org_lic_e   = esc($org->{licencia_ssa});
+my $org_sede_e  = esc($org->{sede});
+my $org_tipo_e  = esc($org->{tipo_organizacion});
+my $org_logo_e  = esc($org->{logo_url});
+
+my $sede_badge_html = $org_sede_e ne '' ? qq{ <span class="receta-sede-badge">$org_sede_e</span>} : '';
+my $razon_html = ($org_razon_e ne '' && lc($org_razon_e) ne lc($org_nom_e))
+    ? qq{<div class="receta-inst-razon">$org_razon_e</div>}
+    : '';
+
+my @meta_contact;
+push @meta_contact, "Tel: <strong>$org_tel_e</strong>" if $org_tel_e ne '';
+push @meta_contact, "Email: <strong>$org_mail_e</strong>" if $org_mail_e ne '';
+my $contact_line = @meta_contact ? join(' &bull; ', @meta_contact) : '';
+
+my @reg_lines;
+push @reg_lines, "Lic. Sanitaria: <strong>$org_lic_e</strong>" if $org_lic_e ne '';
+push @reg_lines, "CLUES: <strong>$org_clues_e</strong>" if $org_clues_e ne '';
+push @reg_lines, "RFC: <strong>$org_rfc_e</strong>" if $org_rfc_e ne '';
+push @reg_lines, "Emisión: <strong>$fecha_emision_vis &bull; $hora_emision hrs</strong>";
+my $reg_lines_html = join('<br>', @reg_lines);
+
+my $med_nom_e  = esc($medico->{nombre_con_titulo});
+my $med_esp_e  = esc($medico->{especialidad});
+my $med_ced_e  = esc($medico->{cedula_prof} || 'Pendiente de registro');
+my $med_cons_e = esc($medico->{consultorio} || $org->{tipo_organizacion});
+my $med_firm_e = esc($medico->{firma_url});
+
+my $pac_nom_e  = esc($paciente->{nombre});
+my $pac_id_e   = esc($paciente->{id} || 'S/N');
+my $pac_curp_e = esc($paciente->{curp});
+my $pac_edad_e = esc($paciente->{edad});
+my $pac_sexo_e = esc($paciente->{sexo});
+my $pac_fnac_e = esc($paciente->{fecha_nac});
+my $pac_tel_e  = esc($paciente->{telefono});
+my $pac_mail_e = esc($paciente->{email});
+
+my $folio_e       = esc($folio);
+my $id_cons_e     = esc($consulta_raw->{id_consulta} || ($is_preview ? 'BORRADOR' : ''));
+my $vence_e       = esc($fecha_vence_str);
+my $ret_e         = esc($return_url);
+my $ret_lbl_e     = esc($return_label);
+my $count_meds    = scalar @$items;
+
+# Signos vitales HTML sin valores inventados
+my $vitales_line1 = '';
+my $vitales_line2 = '';
+my @v1;
+push @v1, 'T/A: <strong>' . esc($ta_val) . '</strong> mmHg' if $ta_val ne '';
+push @v1, 'Peso: <strong>' . esc($peso_val) . '</strong> kg' if $peso_val ne '';
+$vitales_line1 = @v1 ? join(' &bull; ', @v1) : '<span class="text-muted">Sin registro</span>';
+
+my @v2;
+push @v2, 'Talla: <strong>' . esc($talla_val) . '</strong>' . ($talla_val =~ /cm|m/i ? '' : ' cm') if $talla_val ne '';
+push @v2, 'IMC: <strong>' . esc($imc_val) . '</strong> kg/m&sup2;' if $imc_val ne '';
+$vitales_line2 = @v2 ? join(' &bull; ', @v2) : '';
+
+# Diagnóstico HTML sin valores inventados
+my $dx_html = '';
+if ($dx_cie10 ne '' || $dx_principal ne '') {
+    my $cie_badge = $dx_cie10 ne '' ? '<span class="badge bg-danger text-white me-1">' . esc($dx_cie10) . '</span>' : '';
+    $dx_html = '<div class="p-field-val text-danger">' . $cie_badge . esc($dx_principal) . '</div>';
+    $dx_html .= '<div class="p-field-sub">Sec: ' . esc($dx_sec_str) . '</div>' if $dx_sec_str ne '';
+} else {
+    $dx_html = '<div class="p-field-val text-muted">Sin diagnóstico registrado</div>';
+}
+
+# Banner de Alergias condicional
+my $alergias_banner_html = '';
+if ($tiene_alergias) {
+    my $al_e = esc($alergias_raw);
+    $alergias_banner_html = qq{
+        <div class="receta-alerta-critica">
+            <div class="d-flex align-items-center gap-2">
+                <i class="bi bi-exclamation-octagon-fill fs-5 text-danger flex-shrink-0"></i>
+                <div>
+                    <strong class="d-block text-uppercase" style="letter-spacing:0.4px;">ALERTA DE ALERGIAS REGISTRADAS: $al_e</strong>
+                    <span class="text-muted" style="font-size:0.66rem;">Verificar compatibilidad farmacológica antes de dispensar o administrar.</span>
+                </div>
+            </div>
+            <span class="badge bg-danger badge-regulatorio">EXPEDIENTE CLÍNICO</span>
+        </div>
+    };
+} else {
+    $alergias_banner_html = qq{
+        <div class="receta-alerta-segura">
+            <div class="d-flex align-items-center gap-2">
+                <i class="bi bi-shield-check fs-6 flex-shrink-0"></i>
+                <span><strong>Alergias medicamentosas:</strong> Sin alergias conocidas registradas (NKDA).</span>
+            </div>
+            <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25 badge-regulatorio">VERIFICADO</span>
+        </div>
+    };
+}
+
+# Indicaciones / Estudios / Alarmas HTML reales
+my $indic_html = $indicaciones_txt ne ''
+    ? do { my $t = esc($indicaciones_txt); $t =~ s/\r?\n/<br>/g; $t; }
+    : '<span class="text-muted">Seguir puntualmente la posología y horario indicado por el médico tratante.</span>';
+
+my $estudios_html = $estudios_txt ne ''
+    ? '<strong>Estudios Solicitados:</strong> ' . esc($estudios_txt) . '<br>'
+    : '<strong>Estudios Solicitados:</strong> <span class="text-muted">No solicitados</span><br>';
+
+my $alarma_html = $datos_alarma_txt ne ''
+    ? '<span class="receta-alarma-txt">(*) SIGNOS DE ALARMA: ' . esc($datos_alarma_txt) . '</span>'
+    : '<span class="receta-alarma-txt">(*) Acudir a valoración médica inmediata ante empeoramiento de síntomas o reacción adversa.</span>';
+
+my $firma_img_html = $med_firm_e ne ''
+    ? qq{<img src="$med_firm_e" alt="Firma de $med_nom_e" class="receta-sig-img">}
+    : qq{<span class="text-muted" style="font-size:0.68rem;font-style:italic;">Firma autógrafa / electrónica</span>};
+
+my $status_pill_html = $is_preview
+    ? qq{<span class="receta-meta-pill is-preview"><i class="bi bi-eye-fill"></i> Vista Previa de Borrador</span>}
+    : qq{<span class="receta-meta-pill is-norm"><i class="bi bi-check-circle-fill"></i> Receta Vigente &bull; Vence: $vence_e</span>};
+
+my $items_json_safe = JSON::PP->new->utf8(0)->encode($items);
+$items_json_safe =~ s{</script>}{<\\/script>}gi;
+
+# -------------------------------------------------------------------
+# 8. RENDERIZADO HTML TWO-TIER + HOJA CARTA + MODAL DE CORREO
+# -------------------------------------------------------------------
 print $q->header(-type => 'text/html', -charset => 'UTF-8');
 print <<HTML;
 <!DOCTYPE html>
@@ -426,234 +802,171 @@ print <<HTML;
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Receta Médica Digital - Folio $folio | OsPulso Clinical Suite 5S</title>
-
-    <!-- OSPulso Brand Identity (Favicons) -->
+    <title>Receta Médica Digital - Folio $folio_e | $org_nom_e</title>
     <link rel="icon" type="image/svg+xml" href="../favicon/favicon.svg">
     <link rel="icon" type="image/png" sizes="32x32" href="../favicon/favicon-32x32.png">
-
-    <!-- Fuentes Mandantes del Ecosistema OSPulso -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
-
-    <!-- CSS Bootstrap 5.3 & Icons -->
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght\@300;400;500;600;700;800&family=JetBrains+Mono:wght\@400;600;700&display=swap" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap\@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons\@1.11.3/font/bootstrap-icons.css" rel="stylesheet">
-
-    <!-- Hoja de Estilo Mandante Aislada (Regla de Oro AGENTS.md) -->
-    <link rel="stylesheet" href="../css/receta_medica_digital.css?v=20261120">
+    <link rel="stylesheet" href="../css/receta_medica_digital.css?v=$^T">
 </head>
 <body>
 
     <!-- ================================================================= -->
-    <!-- 1. BARRA DE HERRAMIENTAS SUPERIOR DEL VISOR (Toolbar & Nav)      -->
+    <!-- 1. CABECERA TWO-TIER DEL VISOR DOCUMENTAL (.no-print)            -->
     <!-- ================================================================= -->
-    <div class="visor-toolbar-top no-print">
-        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
-            
-            <!-- Lado Izquierdo: Retorno al Expediente y Título -->
-            <div class="d-flex align-items-center gap-2">
-                <a href="../views/render_expediente_clinico.pl?id=$paciente->{id}" class="btn btn-outline-secondary btn-toolbar-pill">
-                    <i class="bi bi-arrow-left"></i> Expediente
+    <header class="receta-mt-shell no-print">
+        <!-- TIER 1: Retorno al origen exacto + Identidad + Acciones Primarias -->
+        <div class="receta-mt-tier1">
+            <div class="receta-t1-left">
+                <a href="$ret_e" id="btnRegresarOrigen" class="receta-btn-back" title="$ret_lbl_e">
+                    <i class="bi bi-arrow-left"></i>
+                    <span>$ret_lbl_e</span>
                 </a>
-                <div class="vr bg-secondary opacity-25 d-none d-sm-block" style="height: 22px;"></div>
-                <div class="d-flex align-items-center gap-2">
-                    <i class="bi bi-prescription2 text-teal fs-4" style="color: #00C0B5;"></i>
-                    <strong style="color: var(--navy-surgical); font-size: 0.95rem;">Receta Médica Digital</strong>
-                    <span class="badge bg-dark badge-regulatorio">COFEPRIS</span>
-                    <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25 badge-regulatorio d-none d-md-inline">NOM-004 / NOM-072</span>
-                </div>
-            </div>
-
-            <!-- Centro: Controles de Escala / Zoom y Envíos -->
-            <div class="d-flex align-items-center gap-2">
-                <!-- Zoom Control -->
-                <div class="btn-group btn-group-sm bg-light border rounded-pill p-0.5" role="group">
-                    <button type="button" class="btn btn-sm btn-light border-0 px-2 fw-bold text-secondary" onclick="ajustarZoom(-0.1)" title="Reducir">
-                        <i class="bi bi-dash"></i>
-                    </button>
-                    <span id="txt-zoom-lvl" class="btn btn-sm btn-light border-0 px-2 fw-bold text-dark disabled" style="font-size:0.75rem;">100%</span>
-                    <button type="button" class="btn btn-sm btn-light border-0 px-2 fw-bold text-secondary" onclick="ajustarZoom(0.1)" title="Aumentar">
-                        <i class="bi bi-plus"></i>
-                    </button>
-                </div>
-
-                <!-- Envíos Rápidos -->
-                <button type="button" class="btn btn-sm btn-outline-success btn-toolbar-pill" onclick="enviarWhatsAppReceta()" title="Enviar prescripción por WhatsApp al paciente">
-                    <i class="bi bi-whatsapp text-success"></i> WhatsApp
-                </button>
-                <button type="button" class="btn btn-sm btn-outline-secondary btn-toolbar-pill d-none d-sm-inline-flex" onclick="enviarEmailReceta()" title="Enviar prescripción por correo electrónico">
-                    <i class="bi bi-envelope"></i> Email
-                </button>
-            </div>
-
-            <!-- Lado Derecho: Descargar, Imprimir y Avatar del Médico -->
-            <div class="d-flex align-items-center gap-2">
-                <button type="button" class="btn btn-sm text-white btn-toolbar-pill" style="background-color: var(--navy-surgical);" onclick="ejecutarImpresionReceta()" title="Generar / Guardar PDF nativo">
-                    <i class="bi bi-file-earmark-pdf-fill"></i> Descargar PDF
-                </button>
-                <button type="button" class="btn btn-sm text-dark fw-bold btn-toolbar-pill" style="background-color: #00C0B5;" onclick="ejecutarImpresionReceta()" title="Imprimir en hoja Carta (1 página)">
-                    <i class="bi bi-printer-fill"></i> Imprimir
-                </button>
-                <div class="vr bg-secondary opacity-25 d-none d-md-block" style="height: 22px;"></div>
-                <div class="d-none d-md-flex align-items-center gap-2" title="$medico->{nombre}">
-                    <div class="rounded-circle bg-teal-clinical text-dark d-flex align-items-center justify-content-center fw-bold" style="width: 32px; height: 32px; font-size: 0.8rem; background:#00C0B5;">
-                        DR
+                <div class="receta-t1-identity">
+                    <div class="receta-t1-title-row">
+                        <i class="bi bi-prescription2" style="color:#00C0B5;font-size:1.1rem;"></i>
+                        <h1 class="receta-t1-title">Receta Médica Digital</h1>
+                        <span class="receta-t1-folio">$folio_e</span>
+                    </div>
+                    <div class="receta-t1-patient">
+                        $pac_nom_e &bull; EXP-$pac_id_e@{[$pac_curp_e ? " &bull; $pac_curp_e" : '']} &bull; $org_nom_e
                     </div>
                 </div>
             </div>
 
-        </div>
-    </div>
-
-    <!-- ================================================================= -->
-    <!-- 2. SUB-HEADER NORMATIVO (Metadatos y Acciones Rápidas)           -->
-    <!-- ================================================================= -->
-    <div class="sub-header-normativo no-print">
-        <div class="d-flex align-items-center gap-2 flex-wrap">
-            <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25 px-2.5 py-1.5 fw-bold" style="font-size:0.75rem;">
-                <i class="bi bi-shield-check me-1"></i> CERTIFICADO NOM-004 • NOM-072
-            </span>
-            <span class="text-muted small">
-                <span class="text-success fw-bold">● Receta Digital Vigente</span> • Vence: <strong>$fecha_vence_str (30 días)</strong>
-            </span>
-            <span class="badge bg-light text-dark border px-2 py-1 fw-bold font-monospace" style="font-size:0.75rem;">
-                Folio Oficial: $folio
-            </span>
+            <div class="receta-t1-actions">
+                <button type="button" class="receta-btn-t1 receta-btn-t1-email" onclick="abrirModalEmailReceta()" title="Enviar receta por correo electrónico">
+                    <i class="bi bi-envelope-paper-fill"></i>
+                    <span>Enviar por Correo</span>
+                </button>
+                <button type="button" class="receta-btn-t1 receta-btn-t1-wa" onclick="enviarWhatsAppReceta()" title="Compartir por WhatsApp">
+                    <i class="bi bi-whatsapp"></i>
+                    <span class="d-none d-sm-inline">WhatsApp</span>
+                </button>
+                <button type="button" class="receta-btn-t1 receta-btn-t1-print" onclick="ejecutarImpresionReceta()" title="Imprimir o guardar PDF en hoja Carta">
+                    <i class="bi bi-printer-fill"></i>
+                    <span>Imprimir / PDF</span>
+                </button>
+            </div>
         </div>
 
-        <div class="d-flex align-items-center gap-2">
-            <button type="button" class="btn btn-sm text-white rounded-pill px-3 fw-semibold" style="background:#00C0B5; font-size:0.75rem;" onclick="ejecutarImpresionReceta()">
-                <i class="bi bi-printer me-1"></i> Imprimir Hoja Clínica
-            </button>
-            <button type="button" class="btn btn-sm btn-outline-dark rounded-pill px-3 fw-semibold" style="font-size:0.75rem;" onclick="ejecutarImpresionReceta()">
-                <i class="bi bi-lock-fill me-1"></i> PDF Cifrado
-            </button>
-            <button type="button" class="btn btn-sm btn-outline-success rounded-pill px-3 fw-semibold" style="font-size:0.75rem;" onclick="enviarWhatsAppReceta()">
-                <i class="bi bi-send me-1"></i> WhatsApp Paciente
-            </button>
+        <!-- TIER 2: Píldoras normativas, vigencia, conteo y controles de zoom -->
+        <div class="receta-mt-tier2">
+            <div class="receta-t2-pills">
+                <span class="receta-meta-pill is-norm"><i class="bi bi-shield-check"></i> NOM-004 &bull; NOM-072 &bull; COFEPRIS</span>
+                $status_pill_html
+                <span class="receta-meta-pill is-count"><i class="bi bi-capsule-pill"></i> $count_meds fármaco(s)</span>
+                <span class="receta-meta-pill d-none d-lg-inline-flex"><i class="bi bi-person-badge"></i> $med_nom_e</span>
+            </div>
+
+            <div class="receta-t2-controls">
+                <div class="receta-zoom-group" role="group" aria-label="Control de zoom">
+                    <button type="button" class="receta-zoom-btn" onclick="ajustarZoom(-0.1)" title="Reducir zoom"><i class="bi bi-dash-lg"></i></button>
+                    <span id="txt-zoom-lvl" class="receta-zoom-val">100%</span>
+                    <button type="button" class="receta-zoom-btn" onclick="ajustarZoom(0.1)" title="Aumentar zoom"><i class="bi bi-plus-lg"></i></button>
+                    <button type="button" class="receta-zoom-btn" onclick="resetZoom()" title="Restablecer 100%">1:1</button>
+                </div>
+                <button type="button" class="receta-btn-t2-ghost" onclick="copiarEnlaceVerificacion()" title="Copiar enlace oficial de verificación QR">
+                    <i class="bi bi-link-45deg"></i>
+                    <span class="d-none d-md-inline">Copiar Enlace QR</span>
+                </button>
+            </div>
         </div>
-    </div>
+    </header>
 
     <!-- ================================================================= -->
-    <!-- 3. HOJA DE RECETA MÉDICA OFICIAL (Letter Portrait 8.5" x 11")      -->
+    <!-- 2. HOJA DE RECETA MÉDICA OFICIAL (Letter Portrait 8.5" x 11")     -->
     <!-- ================================================================= -->
-    <div class="recipe-workspace-area">
+    <main class="recipe-workspace-area">
         <div class="recipe-letter-sheet" id="receta-imprimible-sheet">
 
             <div>
-                <!-- A. Encabezado de la Institución de Salud -->
+                <!-- A. Encabezado de la Organización Real -->
                 <div class="receta-header-inst">
-                    <div class="d-flex justify-content-between align-items-center">
-                        <div class="d-flex align-items-center gap-3">
-                            <img src="$org->{logo_url}" alt="$org->{nombre_negocio}" class="receta-logo-sq">
-                            <div>
-                                <div class="d-flex align-items-center gap-2">
-                                    <span class="receta-inst-name">$org->{nombre_negocio}</span>
-                                    <span class="badge bg-dark" style="font-size:0.6rem; letter-spacing:0.5px;">$org->{sede}</span>
-                                </div>
-                                <div class="receta-inst-meta">
-                                    $org->{domicilio}<br>
-                                    Central Telefónica: <strong>$org->{telefono}</strong> • Urgencias: <strong>$org->{email}</strong>
-                                </div>
+                    <div class="receta-header-left">
+                        <img src="$org_logo_e" alt="$org_nom_e" class="receta-logo-sq" onerror="this.onerror=null;this.src='../favicon/favicon.svg';">
+                        <div>
+                            <div class="d-flex align-items-center flex-wrap gap-2">
+                                <span class="receta-inst-name">$org_nom_e</span>$sede_badge_html
                             </div>
-                        </div>
-
-                        <div class="text-end">
-                            <span class="badge bg-teal-clinical text-dark fw-bold mb-1" style="background:#00C0B5; font-size:0.62rem;">
-                                ACREDITACIÓN SSA FEDERAL
-                            </span>
-                            <div class="small fw-semibold text-secondary" style="font-size:0.66rem;">
-                                Licencia Sanitaria: <strong>$org->{licencia_ssa}</strong><br>
-                                CLUES SSA: <strong>$org->{clues}</strong><br>
-                                Emisión: <strong>$f_hoy_cst • $hora_emision hrs CST</strong>
+                            $razon_html
+                            <div class="receta-inst-meta">
+                                @{[$org_dom_e ne '' ? "$org_dom_e<br>" : '']}
+                                $contact_line
                             </div>
                         </div>
                     </div>
+
+                    <div class="receta-header-right">
+                        <span class="receta-org-badge">$org_tipo_e</span>
+                        <div class="receta-org-reg">$reg_lines_html</div>
+                    </div>
                 </div>
 
-                <!-- B. Bloque de Identificación y Cédulas del Médico Prescriptor -->
-                <div class="receta-medico-card shadow-sm">
-                    <div class="d-flex justify-content-between align-items-center">
-                        <div>
-                            <div class="d-flex align-items-center gap-2">
-                                <span class="receta-medico-nombre">$medico->{nombre}</span>
-                                <span class="badge" style="background-color:#00C0B5; color:#0D2238; font-size:0.68rem; font-weight:800;">
-                                    $medico->{especialidad}
-                                </span>
-                            </div>
-                            <div class="small text-white-50" style="font-size:0.68rem;">
-                                $medico->{universidad}
-                            </div>
+                <!-- B. Bloque de Identificación y Cédula del Médico Prescriptor -->
+                <div class="receta-medico-card">
+                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+                        <div class="d-flex align-items-center flex-wrap gap-2">
+                            <span class="receta-medico-nombre">$med_nom_e</span>
+                            <span class="receta-esp-badge">$med_esp_e</span>
                         </div>
-                        <div class="text-end text-white-50 small d-none d-sm-block" style="font-size:0.68rem;">
-                            Folio Consulta: <strong class="text-white">$consulta_raw->{id_consulta}</strong>
+                        <div class="text-end text-white-50 small" style="font-size:0.68rem;">
+                            @{[$id_cons_e ne '' ? qq{Consulta: <strong class="text-white">$id_cons_e</strong> &bull; } : '']}
+                            Folio: <strong class="text-white font-monospace">$folio_e</strong>
                         </div>
                     </div>
 
                     <div class="receta-cedulas-grid">
                         <div class="receta-cedula-cell">
                             <div class="receta-cedula-lbl">Cédula Profesional</div>
-                            <div class="receta-cedula-val">$medico->{cedula_prof}</div>
+                            <div class="receta-cedula-val">$med_ced_e</div>
                         </div>
                         <div class="receta-cedula-cell">
-                            <div class="receta-cedula-lbl">Céd. Especialidad</div>
-                            <div class="receta-cedula-val">$medico->{cedula_esp}</div>
+                            <div class="receta-cedula-lbl">Establecimiento / Área</div>
+                            <div class="receta-cedula-val" style="font-family:inherit;font-size:0.72rem;">$med_cons_e</div>
                         </div>
                         <div class="receta-cedula-cell">
-                            <div class="receta-cedula-lbl">Certificación Consejo</div>
-                            <div class="receta-cedula-val">$medico->{certificacion}</div>
+                            <div class="receta-cedula-lbl">Vigencia Receta (LGS)</div>
+                            <div class="receta-cedula-val" style="font-family:inherit;font-size:0.72rem;">$vence_e</div>
                         </div>
                     </div>
                 </div>
 
-                <!-- C. Ficha Demográfica del Paciente, Somatometría y Diagnóstico CIE-10 -->
+                <!-- C. Ficha Demográfica del Paciente, Somatometría y Diagnóstico -->
                 <div class="receta-paciente-grid">
                     <div>
-                        <div class="p-field-lbl">Nombre del Paciente</div>
-                        <div class="p-field-val text-primary">$paciente->{nombre}</div>
-                        <div class="text-muted" style="font-size:0.65rem;">Exp: <strong>EXP-$paciente->{id}</strong> (#$paciente->{curp})</div>
+                        <div class="p-field-lbl">Paciente</div>
+                        <div class="p-field-val text-primary">$pac_nom_e</div>
+                        <div class="p-field-sub">Exp: <strong>EXP-$pac_id_e</strong>@{[$pac_curp_e ne '' ? " &bull; $pac_curp_e" : '']}</div>
                     </div>
                     <div>
-                        <div class="p-field-lbl">Datos Demográficos</div>
-                        <div class="p-field-val">$paciente->{edad} • $paciente->{sexo}</div>
-                        <div class="text-muted" style="font-size:0.65rem;">F. Nac: $paciente->{fecha_nac}</div>
+                        <div class="p-field-lbl">Demográficos</div>
+                        <div class="p-field-val">@{[join(' &bull; ', grep { $_ ne '' } ($pac_edad_e, $pac_sexo_e)) || 'Sin registro']}</div>
+                        @{[$pac_fnac_e ne '' ? qq{<div class="p-field-sub">F. Nac: $pac_fnac_e</div>} : '']}
                     </div>
                     <div>
-                        <div class="p-field-lbl">Signos Vitales y Antropometría</div>
-                        <div class="p-field-val">T/A: <strong>$ta_val</strong> mmHg • Peso: <strong>$peso_val</strong> kg</div>
-                        <div class="text-muted" style="font-size:0.65rem;">Talla: <strong>$talla_val</strong> cm • IMC: <strong>$imc_val</strong> kg/m²</div>
+                        <div class="p-field-lbl">Signos Vitales</div>
+                        <div class="p-field-val" style="font-weight:500;">$vitales_line1</div>
+                        @{[$vitales_line2 ne '' ? qq{<div class="p-field-sub">$vitales_line2</div>} : '']}
                     </div>
                     <div>
                         <div class="p-field-lbl">Diagnóstico Clínico (CIE-10)</div>
-                        <div class="p-field-val text-danger fw-bold"><span class="badge bg-danger text-white me-0.5">$dx_cie10</span> $dx_principal</div>
-                        <div class="text-muted" style="font-size:0.65rem;">Sec: $dx_secundario</div>
+                        $dx_html
                     </div>
                 </div>
 
-                <!-- D. Banner de Alerta Farmacológica Crítica (Contraindicación Absoluta) -->
-                <div class="receta-alerta-critica">
-                    <div class="d-flex align-items-center gap-2">
-                        <i class="bi bi-exclamation-octagon-fill fs-5 text-danger flex-shrink-0"></i>
-                        <div>
-                            <strong class="d-block text-uppercase" style="letter-spacing:0.5px; font-size:0.75rem;">
-                                ALERTA FARMACOLÓGICA CRÍTICA: ALÉRGICO A $alergias_txt
-                            </strong>
-                            <span class="text-muted" style="font-size:0.68rem;">
-                                Contraindicación absoluta de betalactámicos, aminopenicilinas y derivados sintéticos asociados.
-                            </span>
-                        </div>
-                    </div>
-                    <span class="badge bg-danger badge-regulatorio">VERIFICADO EN EXPEDIENTE</span>
-                </div>
+                <!-- D. Alergias del Paciente (Condicional) -->
+                $alergias_banner_html
 
-                <!-- E. Prescripción Médica Farmacológica (Cuerpo Principal) -->
+                <!-- E. Prescripción Médica Farmacológica -->
                 <div class="receta-section-bar">
                     <div class="receta-section-title">
-                        <i class="bi bi-capsule-pill text-teal" style="color:#00C0B5;"></i> Prescripción Médica Farmacológica
+                        <i class="bi bi-capsule-pill" style="color:#00C0B5;"></i> Prescripción Médica Farmacológica
                     </div>
-                    <span class="badge bg-dark badge-regulatorio">@{[ scalar @$items ]} MEDICAMENTOS INDICADOS</span>
+                    <span class="badge bg-dark badge-regulatorio">$count_meds MEDICAMENTO(S) INDICADO(S)</span>
                 </div>
 
                 <div class="mb-2">
@@ -661,145 +974,133 @@ HTML
 
 my $idx = 1;
 foreach my $it (@$items) {
-    my $gen   = $it->{generico} || $it->{farmaco} || 'Medicamento Genérico';
-    my $conc  = $it->{concentracion} || $it->{dosis} || '';
-    my $forma = $it->{forma} || $it->{presentacion} || 'Comprimidos';
-    my $com   = $it->{comercial} || '';
-    my $via   = $it->{via} || 'Oral';
-    my $pos   = $it->{posologia} || $it->{frecuencia} || 'Tomar según indicación médica.';
-    my $dur   = $it->{duracion} || '7 días continuos.';
-    my $frac  = $it->{fraccion_lgs} || (($idx == 1) ? 'Sin Retención de Receta • Fracción IV (Art. 226 LGS)' : 'Sin Retención de Receta • Fracción V (Art. 226 LGS)');
-    my $surt  = $it->{surtir} || '1 (Una) Caja';
-    my $pres  = $it->{presentacion} || "$forma $conc";
+    my $gen   = esc($it->{generico} || $it->{farmaco} || 'Medicamento');
+    my $conc  = esc($it->{concentracion} || $it->{dosis} || '');
+    my $forma = esc($it->{forma} || $it->{presentacion} || '');
+    my $com   = esc($it->{comercial} || '');
+    my $via   = esc($it->{via} || 'Oral');
+    my $pos   = esc($it->{posologia} || $it->{frecuencia} || 'Según indicación médica.');
+    my $dur   = esc($it->{duracion} || '');
+    my $frac  = esc($it->{fraccion_lgs} || 'Art. 226 LGS');
+    my $surt  = esc($it->{surtir} || 'Según indicación');
+    my $pres  = esc($it->{presentacion} || join(' ', grep { $_ ne '' } ($forma, $conc)) || 'Estándar');
+    my $com_badge = $com ne '' ? qq{ <span class="text-muted small">($com)</span>} : '';
 
     print <<HTML;
                     <div class="med-item-card">
-                        <div class="d-flex justify-content-between align-items-center">
+                        <div class="d-flex justify-content-between align-items-center flex-wrap gap-1">
                             <div>
-                                <span class="med-num-pill">[ $idx ]</span>
-                                <span class="med-generico-title">$gen $conc</span>
-                                <span class="text-muted small">($forma)</span>
+                                <span class="med-num-pill">$idx</span>
+                                <span class="med-generico-title">$gen $conc</span>$com_badge
+                                @{[$forma ne '' ? qq{ <span class="text-muted small">&bull; $forma</span>} : '']}
                             </div>
-                            <span class="badge bg-light text-secondary border" style="font-size:0.65rem;">$frac</span>
+                            <span class="badge bg-light text-secondary border" style="font-size:0.62rem;">$frac</span>
                         </div>
                         <div class="med-meta-line">
-                            <strong>Vía:</strong> $via | <strong>Presentación:</strong> $pres | <strong>Cantidad a surtir:</strong> <span class="text-dark fw-bold">$surt</span>
+                            <strong>Vía:</strong> $via | <strong>Presentación:</strong> $pres | <strong>Cantidad:</strong> <span class="text-dark fw-bold">$surt</span>
                         </div>
                         <div class="med-posologia-box">
                             <strong>Posología:</strong> $pos
                         </div>
-                        <div class="text-muted mt-1" style="font-size:0.66rem;">
-                            <strong>Duración:</strong> $dur
-                        </div>
+                        @{[$dur ne '' ? qq{<div class="text-muted mt-1" style="font-size:0.65rem;"><strong>Duración:</strong> $dur</div>} : '']}
                     </div>
 HTML
     $idx++;
 }
 
+my $cad_e  = esc($cadena_original);
+my $hash_e = esc($hash_real);
+my $qr_u_e = esc($qr_public_url);
+
 print <<HTML;
                 </div>
 
-                <!-- F. Indicaciones Higiénico-Dietéticas y Estudios Paraclínicos -->
+                <!-- F. Indicaciones Higiénico-Dietéticas, Estudios y Signos de Alarma -->
                 <div class="receta-indicaciones-grid">
                     <div class="receta-subcard">
                         <div class="receta-subcard-title">
-                            <i class="bi bi-heart text-danger"></i> Régimen Higiénico-Dietético Obligatorio
+                            <i class="bi bi-heart-pulse text-danger"></i> Indicaciones Higiénico-Dietéticas y Cuidados
                         </div>
-                        <ul class="mb-0 ps-3" style="font-size:0.65rem; line-height:1.4;">
-                            <li><strong>Restricción total:</strong> Evitar condimentos, salsas picantes, jitomate cocido, cítricos, café, refrescos con gas y alcohol por mínimo 14 días.</li>
-                            <li><strong>Fraccionamiento:</strong> Distribuir ingesta en 5 tiempos ligeros (3 comidas moderadas + 2 colaciones suaves).</li>
-                            <li><strong>Postura:</strong> Evitar recostarse o dormir antes de 2 horas transcurridas desde la última ingesta.</li>
-                        </ul>
+                        <div>$indic_html</div>
                     </div>
 
                     <div class="receta-subcard">
                         <div class="receta-subcard-title">
-                            <i class="bi bi-file-earmark-medical text-teal"></i> Estudios Paraclínicos & Cita de Control
+                            <i class="bi bi-file-earmark-medical" style="color:#00847D;"></i> Estudios Paraclínicos &amp; Datos de Alarma
                         </div>
-                        <div style="font-size:0.65rem; line-height:1.35;">
-                            <strong>1. Estudios Solicitados:</strong> $estudios_solicitados<br>
-                            <strong>Próxima Cita de Control:</strong> A los 14 días o revaloración inmediata.<br>
-                            <span class="text-danger fw-bold d-block mt-1">
-                                (*) SIGNOS DE ALARMA: HEMATEMESIS (VÓMITO CON SANGRE), MELENA O DOLOR EPIGÁSTRICO INCOERCIBLE ACUDA A URGENCIAS DE INMEDIATO.
-                            </span>
+                        <div>
+                            $estudios_html
+                            $alarma_html
                         </div>
                     </div>
                 </div>
 
-                <!-- G. Firma Electrónica Avanzada, QR y Validez Legal -->
+                <!-- G. Sello Digital NOM-151, Firma del Médico y Código QR -->
                 <div class="receta-legal-signatures">
-                    <!-- Sello FIEL / NOM-024 -->
                     <div class="receta-fiel-box">
-                        <span class="badge bg-light text-dark border mb-1 fw-bold" style="font-size:0.6rem;">
-                            <i class="bi bi-patch-check-fill text-success me-1"></i> Firma Electrónica Avanzada (FIEL / e.firma) • SAT / SSA
+                        <span class="badge bg-light text-dark border mb-1 fw-bold" style="font-size:0.58rem;">
+                            <i class="bi bi-patch-check-fill text-success me-1"></i> Sello de Integridad NOM-024 / NOM-151
                         </span>
-                        <div class="font-monospace text-muted" style="font-size:0.56rem; word-break:break-all;">
-                            SHA-256: 7F8B:2A1C:99E4:0091:E7C3:5A48:12F0:65D4:BA10:65E1:44F9:0921:3E22:8A40:112A:90C5:E901:4F7B:230A:56D2
+                        <div class="font-monospace text-muted" style="font-size:0.54rem;word-break:break-all;">
+                            SHA-256: $hash_e
                         </div>
-                        <div class="text-secondary" style="font-size:0.55rem;">
-                            Cadena Original: ||NOM-024|2026|$folio|$paciente->{curp}|$medico->{cedula_prof}|$fecha_emision||
+                        <div class="text-secondary" style="font-size:0.53rem;word-break:break-all;">
+                            Cadena: $cad_e
                         </div>
                     </div>
 
-                    <!-- Firma Manuscrita / Digitalizada del Médico -->
                     <div class="receta-sig-doc">
-                        <div class="receta-sig-line">
-                            <span style="font-family:'Courier New', monospace; font-size:0.75rem; color:#0A2A66; font-style:italic;">[Rúbrica Electrónica]</span>
-                        </div>
-                        <div class="fw-bold" style="font-size:0.75rem; color:var(--navy-surgical);">$medico->{nombre}</div>
-                        <div class="text-muted" style="font-size:0.62rem;">Céd. Prof. <strong>$medico->{cedula_prof}</strong> • Céd. Esp. <strong>$medico->{cedula_esp}</strong></div>
+                        <div class="receta-sig-line">$firma_img_html</div>
+                        <div class="fw-bold" style="font-size:0.74rem;color:var(--navy-brand);">$med_nom_e</div>
+                        <div class="text-muted" style="font-size:0.61rem;">$med_esp_e &bull; Céd. Prof. <strong>$med_ced_e</strong></div>
                     </div>
 
-                    <!-- Código QR Oficial -->
                     <div class="receta-qr-col">
-                        <img src="https://api.qrserver.com/v1/create-qr-code/?size=68x68&data=https://verificacion.os-pulso.mx/receta/$folio" alt="QR COFEPRIS" style="width:58px; height:58px; border:1px solid #CBD5E1; border-radius:4px; padding:2px;">
-                        <div style="font-size:0.56rem; color:#64748B; font-weight:700; margin-top:2px;">NOM-024 QR</div>
+                        <img src="$qr_img_src" alt="QR Validación Oficial" class="receta-qr-img">
+                        <div style="font-size:0.54rem;color:#64748B;font-weight:700;margin-top:2px;">VALIDAR EN OSPULSO.COM</div>
                     </div>
                 </div>
 
-                <!-- Leyenda Legal Regulatoria -->
                 <div class="receta-disclaimer-legal">
-                    Documento médico oficial expedido conforme a la NOM-004-SSA3-2012 (Del expediente clínico) y NOM-072-SSA1-2012 (Etiquetado y prescripción de medicamentos). Receta válida para dispensación en farmacias autorizadas en territorio nacional. Prohibida la automedicación o sustitución de fórmula activa. Cualquier tachadura o enmendadura invalida este documento. Vigencia máxima: 30 días naturales a partir de su expedición.
+                    Documento médico expedido por <strong>$org_nom_e</strong> conforme a la NOM-004-SSA3-2012 y NOM-072-SSA1-2012. Prohibida la automedicación o sustitución de fórmula activa. Cualquier tachadura o enmendadura invalida este documento. Vigencia: 30 días naturales a partir de su expedición ($fecha_emision_vis).
                 </div>
             </div>
 
-            <!-- ============================================================= -->
-            <!-- 4. TALÓN DESPRENDIBLE DE CONTROL DE DISPENSACIÓN FARMACÉUTICA  -->
-            <!-- ============================================================= -->
+            <!-- H. Talón Desprendible de Dispensación Farmacéutica -->
             <div>
                 <div class="receta-talon-cut">
                     <span class="receta-cut-badge">
-                        <i class="bi bi-scissors me-1"></i> LÍNEA DE DESPRENDIMIENTO PARA ARCHIVO DE FARMACIA
+                        <i class="bi bi-scissors me-1"></i> LÍNEA DE DESPRENDIMIENTO PARA CONTROL DE FARMACIA
                     </span>
                 </div>
 
                 <div class="receta-talon-box">
                     <div class="talon-header">
                         <div>
-                            <strong style="color:var(--navy-surgical); font-size:0.72rem;">Talón de Control y Dispensación Farmacéutica</strong>
-                            <span class="badge bg-secondary ms-1" style="font-size:0.58rem;">COPIA BOTICA</span>
+                            <strong style="color:var(--navy-brand);font-size:0.7rem;">Talón de Control y Dispensación Farmacéutica</strong>
+                            <span class="badge bg-secondary ms-1" style="font-size:0.56rem;">COPIA FARMACIA</span>
                         </div>
-                        <div class="text-muted" style="font-size:0.62rem;">
-                            Folio: <strong class="text-dark">$folio</strong> | Paciente: <strong>$paciente->{nombre}</strong> | Médico: <strong>$medico->{nombre}</strong> (Céd. $medico->{cedula_prof})
+                        <div class="text-muted" style="font-size:0.6rem;">
+                            Folio: <strong class="text-dark">$folio_e</strong> | Paciente: <strong>$pac_nom_e</strong> | $med_nom_e (Céd. $med_ced_e)
                         </div>
                     </div>
 
                     <table class="talon-table">
                         <thead>
                             <tr>
-                                <th style="width: 35%;">Medicamento Prescrito</th>
-                                <th style="width: 25%;">Presentación / Dosis</th>
-                                <th style="width: 25%;">Registro de Surtido</th>
-                                <th style="width: 15%;">Lote Farmacia</th>
+                                <th style="width:35%;">Medicamento Prescrito</th>
+                                <th style="width:25%;">Presentación / Dosis</th>
+                                <th style="width:25%;">Registro de Surtido</th>
+                                <th style="width:15%;">Lote Farmacia</th>
                             </tr>
                         </thead>
                         <tbody>
 HTML
 
 foreach my $it (@$items) {
-    my $gen  = $it->{generico} || $it->{farmaco} || '';
-    my $conc = $it->{concentracion} || '';
-    my $pres = $it->{presentacion} || $it->{forma} || '';
+    my $gen  = esc($it->{generico} || $it->{farmaco} || '');
+    my $conc = esc($it->{concentracion} || $it->{dosis} || '');
+    my $pres = esc($it->{presentacion} || $it->{forma} || '');
     print <<HTML;
                             <tr>
                                 <td><strong>$gen</strong></td>
@@ -814,114 +1115,266 @@ print <<HTML;
                         </tbody>
                     </table>
 
-                    <div class="d-flex justify-content-between align-items-center mt-1 pt-1 border-top" style="font-size:0.6rem; color:#475569;">
-                        <div>
-                            <span>FECHA DE SURTIDO: ____ / ____ / 2026 &nbsp;&nbsp;&nbsp;&nbsp; FIRMA Y SELLO FARMACIA: ___________________________________</span>
-                        </div>
-                        <div class="text-end">
-                            <span class="text-success fw-bold">● SISTEMA NACIONAL DE REGISTRO SANITARIO COMPATIBLE</span>
-                        </div>
-                    </div>
-                    <div style="font-size:0.54rem; color:#94A3B8; margin-top:2px;">
-                        El establecimiento dispensador retendrá este talón únicamente si el medicamento está sujeto a control específico o si lo requiere el sistema de trazabilidad de la cadena de farmacias según NOM-072.
+                    <div class="d-flex justify-content-between align-items-center mt-1 pt-1 border-top" style="font-size:0.58rem;color:#475569;">
+                        <div>FECHA DE SURTIDO: ____ / ____ / $anio_actual &nbsp;&nbsp;&nbsp;&nbsp; FIRMA Y SELLO FARMACIA: ___________________________</div>
+                        <div class="text-end"><span class="text-success fw-bold">&#9679; $org_nom_e</span></div>
                     </div>
                 </div>
             </div>
 
         </div>
+    </main>
+
+    <!-- ================================================================= -->
+    <!-- 3. MODAL DE ENVÍO REAL DE RECETA POR CORREO ELECTRÓNICO (.no-print)-->
+    <!-- ================================================================= -->
+    <div class="modal fade no-print" id="modalEnviarRecetaCorreo" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content rounded-4 border-0 shadow-lg overflow-hidden">
+                <div class="modal-header receta-modal-header px-4 py-3">
+                    <div>
+                        <h6 class="modal-title fw-bold mb-0"><i class="bi bi-envelope-paper-fill me-2" style="color:#00C0B5;"></i>Enviar Receta por Correo Electrónico</h6>
+                        <small class="text-white-50">Folio $folio_e &bull; $org_nom_e</small>
+                    </div>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+                </div>
+                <div class="modal-body p-4">
+                    <div id="emailRecetaAlert" class="alert d-none small mb-3" role="alert"></div>
+
+                    <div class="mb-3">
+                        <label for="inpEmailPara" class="form-label small fw-bold text-dark">Correo del Destinatario <span class="text-danger">*</span></label>
+                        <input type="email" id="inpEmailPara" class="form-control" value="$pac_mail_e" placeholder="paciente\@correo.com" required>
+                        <div class="form-text small">Precargado desde la ficha del paciente; puedes editarlo si deseas enviarlo a un familiar o correo alterno.</div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="inpEmailAsunto" class="form-label small fw-bold text-dark">Asunto</label>
+                        <input type="text" id="inpEmailAsunto" class="form-control" value="Receta Médica Digital - Folio $folio_e | $org_nom_e">
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="inpEmailMensaje" class="form-label small fw-bold text-dark">Mensaje para el Paciente</label>
+                        <textarea id="inpEmailMensaje" class="form-control" rows="3">Adjuntamos el detalle y enlace oficial de verificación de su Receta Médica Digital. Siga las indicaciones de posología y vigencia.</textarea>
+                    </div>
+
+                    <div class="receta-email-preview-box">
+                        <div class="fw-bold text-dark mb-1"><i class="bi bi-paperclip me-1"></i>Contenido incluido automáticamente:</div>
+                        <ul class="mb-0 ps-3 small">
+                            <li>Identidad de <strong>$org_nom_e</strong> y médico prescriptor (<strong>$med_nom_e</strong>).</li>
+                            <li>Listado de <strong>$count_meds fármaco(s)</strong> con presentación y posología.</li>
+                            <li>Vigencia hasta <strong>$vence_e</strong> y enlace de verificación oficial.</li>
+                        </ul>
+                    </div>
+                </div>
+                <div class="modal-footer bg-light px-4 py-2.5">
+                    <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3 fw-semibold" data-bs-dismiss="modal">Cancelar</button>
+                    <a id="btnFallbackMailto" href="#" class="btn btn-sm btn-outline-primary rounded-pill px-3 fw-semibold d-none">
+                        <i class="bi bi-box-arrow-up-right me-1"></i>Abrir Cliente de Correo
+                    </a>
+                    <button type="button" id="btnConfirmarEnviarCorreo" class="btn btn-sm btn-primary rounded-pill px-4 fw-bold" onclick="despacharCorreoReceta()">
+                        <i class="bi bi-send-fill me-1"></i>Enviar Receta
+                    </button>
+                </div>
+            </div>
+        </div>
     </div>
 
-    <!-- Contenedor DOM para intercambio de variables con JS (Regla de Oro AGENTS.md) -->
+    <!-- Contenedor DOM de metadatos + JSON data island (Cero interpolación Perl en JS) -->
     <div id="receta-meta-dom"
          class="d-none"
-         data-folio="$folio"
-         data-paciente-nombre="$paciente->{nombre}"
-         data-paciente-tel="$paciente->{telefono}"
-         data-medico-nombre="$medico->{nombre}"
-         data-org-nombre="$org->{nombre_negocio}"></div>
+         data-folio="$folio_e"
+         data-id-paciente="$pac_id_e"
+         data-paciente-nombre="$pac_nom_e"
+         data-paciente-tel="$pac_tel_e"
+         data-paciente-email="$pac_mail_e"
+         data-medico-nombre="$med_nom_e"
+         data-medico-cedula="$med_ced_e"
+         data-medico-espe="$med_esp_e"
+         data-org-nombre="$org_nom_e"
+         data-fecha-vence="$vence_e"
+         data-qr-url="$qr_u_e"
+         data-return-url="$ret_e"></div>
+    <script type="application/json" id="receta-items-json">$items_json_safe</script>
 
-    <!-- Bootstrap Bundle JS -->
     <script src="https://cdn.jsdelivr.net/npm/bootstrap\@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
-
-    <!-- Script de Control del Visor e Impresión Directa (Aislado con comillas simples) -->
-    <script>
 HTML
 
 print <<'JS';
+    <script>
     let currentZoom = 1.0;
 
-    // Obtener metadatos desde el DOM sin interpolar Perl
     function getRecetaMeta() {
         const el = document.getElementById('receta-meta-dom');
         return el ? el.dataset : {};
     }
 
-    // Ajuste reactivo de escala/zoom del visor
+    function getRecetaItemsJson() {
+        const el = document.getElementById('receta-items-json');
+        return el ? (el.textContent || '[]') : '[]';
+    }
+
     function ajustarZoom(delta) {
         currentZoom = Math.round((currentZoom + delta) * 10) / 10;
         if (currentZoom < 0.6) currentZoom = 0.6;
         if (currentZoom > 1.4) currentZoom = 1.4;
-
-        const sheet = document.getElementById('receta-imprimible-sheet');
-        const txtZoom = document.getElementById('txt-zoom-lvl');
-        
-        if (sheet) {
-            sheet.style.transform = "scale(" + currentZoom + ")";
-        }
-        if (txtZoom) {
-            txtZoom.textContent = Math.round(currentZoom * 100) + "%";
-        }
+        aplicarZoom();
     }
 
-    // Impresión limpia de 1 sola página Carta con @media print
+    function resetZoom() {
+        currentZoom = 1.0;
+        aplicarZoom();
+    }
+
+    function aplicarZoom() {
+        const sheet = document.getElementById('receta-imprimible-sheet');
+        const txtZoom = document.getElementById('txt-zoom-lvl');
+        if (sheet) sheet.style.transform = 'scale(' + currentZoom + ')';
+        if (txtZoom) txtZoom.textContent = Math.round(currentZoom * 100) + '%';
+    }
+
     function ejecutarImpresionReceta() {
         const sheet = document.getElementById('receta-imprimible-sheet');
         const originalTransform = sheet ? sheet.style.transform : '';
-        
-        // Reset de escala previa para impresión a tamaño real
         if (sheet) sheet.style.transform = 'none';
-
         setTimeout(() => {
             window.print();
             if (sheet) sheet.style.transform = originalTransform;
-        }, 100);
+        }, 120);
     }
 
-    // Compartir por WhatsApp
+    function copiarEnlaceVerificacion() {
+        const meta = getRecetaMeta();
+        const link = meta.qrUrl || window.location.href;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(link).then(() => {
+                const btn = document.querySelector('[onclick="copiarEnlaceVerificacion()"]');
+                if (btn) {
+                    const prev = btn.innerHTML;
+                    btn.innerHTML = '<i class="bi bi-check2 text-success"></i><span>Copiado</span>';
+                    setTimeout(() => { btn.innerHTML = prev; }, 1800);
+                }
+            }).catch(() => {
+                window.prompt('Copia el enlace oficial de verificación:', link);
+            });
+        } else {
+            window.prompt('Copia el enlace oficial de verificación:', link);
+        }
+    }
+
     function enviarWhatsAppReceta() {
         const meta = getRecetaMeta();
-        const telefono = meta.pacienteTel || '';
+        const telClean = (meta.pacienteTel || '').replace(/\D+/g, '');
         const folio = meta.folio || '';
         const paciente = meta.pacienteNombre || '';
         const org = meta.orgNombre || '';
-        const urlReceta = window.location.href;
+        const enlace = meta.qrUrl || window.location.href;
 
         const texto = encodeURIComponent(
-            "Hola " + paciente + ", le compartimos el enlace oficial para consultar y descargar su Receta Médica Digital con validez oficial COFEPRIS (Folio: " + folio + ") emitida por " + org + ": " + urlReceta
+            'Hola ' + paciente + ', te compartimos la verificación de tu Receta Médica Digital (Folio: ' + folio + ') emitida por ' + org + ': ' + enlace
         );
-
-        const targetUrl = telefono ? "https://wa.me/52" + telefono + "?text=" + texto : "https://wa.me/?text=" + texto;
+        const targetUrl = telClean ? ('https://wa.me/52' + telClean + '?text=' + texto) : ('https://wa.me/?text=' + texto);
         window.open(targetUrl, '_blank');
     }
 
-    // Compartir por Email
-    function enviarEmailReceta() {
-        const meta = getRecetaMeta();
-        const paciente = meta.pacienteNombre || '';
-        const folio = meta.folio || '';
-        const org = meta.orgNombre || '';
-        const medico = meta.medicoNombre || '';
-        const urlReceta = window.location.href;
-        const subject = encodeURIComponent("Receta Médica Digital - Folio " + folio + " | " + org);
-        const body = encodeURIComponent(
-            "Estimado(a) " + paciente + ":\n\nAdjuntamos el enlace a su Receta Médica Digital oficial:\n" + urlReceta + "\n\nAtentamente,\n" + medico + "\n" + org
-        );
-        window.location.href = "mailto:?subject=" + subject + "&body=" + body;
+    function abrirModalEmailReceta() {
+        const alertEl = document.getElementById('emailRecetaAlert');
+        const fallbackBtn = document.getElementById('btnFallbackMailto');
+        if (alertEl) {
+            alertEl.className = 'alert d-none small mb-3';
+            alertEl.textContent = '';
+        }
+        if (fallbackBtn) fallbackBtn.classList.add('d-none');
+
+        const modalEl = document.getElementById('modalEnviarRecetaCorreo');
+        if (modalEl && window.bootstrap) {
+            bootstrap.Modal.getOrCreateInstance(modalEl).show();
+        }
     }
+
+    async function despacharCorreoReceta() {
+        const meta = getRecetaMeta();
+        const paraEl = document.getElementById('inpEmailPara');
+        const asuntoEl = document.getElementById('inpEmailAsunto');
+        const msgEl = document.getElementById('inpEmailMensaje');
+        const alertEl = document.getElementById('emailRecetaAlert');
+        const btn = document.getElementById('btnConfirmarEnviarCorreo');
+        const fallbackBtn = document.getElementById('btnFallbackMailto');
+
+        const para = paraEl ? paraEl.value.trim() : '';
+        if (!para || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(para)) {
+            if (alertEl) {
+                alertEl.className = 'alert alert-warning small mb-3';
+                alertEl.textContent = 'Ingresa un correo electrónico válido para enviar la receta.';
+            }
+            if (paraEl) paraEl.focus();
+            return;
+        }
+
+        const prevBtnHtml = btn ? btn.innerHTML : '';
+        if (btn) {
+            btn.disabled = true;
+            btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Enviando...';
+        }
+        if (alertEl) alertEl.className = 'alert d-none small mb-3';
+        if (fallbackBtn) fallbackBtn.classList.add('d-none');
+
+        try {
+            const fd = new URLSearchParams();
+            fd.append('accion', 'send_email');
+            fd.append('para', para);
+            fd.append('asunto', asuntoEl ? asuntoEl.value.trim() : '');
+            fd.append('mensaje', msgEl ? msgEl.value.trim() : '');
+            fd.append('id_paciente', meta.idPaciente || '');
+            fd.append('folio', meta.folio || '');
+            fd.append('paciente_nombre', meta.pacienteNombre || '');
+            fd.append('medico_nombre', meta.medicoNombre || '');
+            fd.append('medico_cedula', meta.medicoCedula || '');
+            fd.append('medico_espe', meta.medicoEspe || '');
+            fd.append('fecha_vence', meta.fechaVence || '');
+            fd.append('qr_url', meta.qrUrl || '');
+            fd.append('items_json', getRecetaItemsJson());
+
+            const res = await fetch('imprimir_receta_api.pl', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' },
+                body: fd.toString(),
+                credentials: 'same-origin'
+            });
+
+            const json = await res.json();
+            if (json.ok) {
+                if (alertEl) {
+                    alertEl.className = 'alert alert-success small mb-3';
+                    alertEl.innerHTML = '<i class="bi bi-check-circle-fill me-1"></i>' + (json.msg || 'Receta enviada correctamente.');
+                }
+            } else {
+                if (alertEl) {
+                    alertEl.className = 'alert alert-warning small mb-3';
+                    alertEl.innerHTML = '<i class="bi bi-exclamation-triangle-fill me-1"></i>' + (json.msg || 'No se pudo enviar el correo.');
+                }
+                if (json.fallback_mailto || json.smtp_unavailable) {
+                    if (fallbackBtn && json.mailto_url) {
+                        fallbackBtn.href = json.mailto_url;
+                        fallbackBtn.classList.remove('d-none');
+                    }
+                }
+            }
+        } catch (err) {
+            if (alertEl) {
+                alertEl.className = 'alert alert-danger small mb-3';
+                alertEl.textContent = 'Error de conexión al intentar despachar el correo: ' + (err && err.message ? err.message : 'Fallo de red');
+            }
+        } finally {
+            if (btn) {
+                btn.disabled = false;
+                btn.innerHTML = prevBtnHtml;
+            }
+        }
+    }
+    </script>
 JS
 
-print <<HTML;
-    </script>
+print <<'HTML';
 </body>
 </html>
 HTML

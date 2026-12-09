@@ -54,6 +54,10 @@ const WizardController = {
 
     init: function(startIndex = 0) {
         let idx = parseInt(startIndex, 10);
+        const hashStep = (window.location.hash || '').match(/^#step(?:-panel)?-([0-5])$/);
+        if (hashStep) {
+            idx = parseInt(hashStep[1], 10);
+        }
         if (isNaN(idx) || idx < 0) idx = 0;
         if (idx > this.totalSteps) idx = this.totalSteps;
         this.currentStep = idx;
@@ -1861,11 +1865,60 @@ const SOAPReactiveEngine = {
         }
 
         const cfg = document.getElementById('js-config');
-        const idPac = cfg ? (cfg.getAttribute('data-id-paciente') || '1') : '1';
-        
-        // Abrir el visor interactivo de receta oficial COFEPRIS / NOM-004 en nueva ventana
-        const targetUrl = `../api/imprimir_receta_api.pl?id_paciente=${encodeURIComponent(idPac)}&preview=1`;
-        window.open(targetUrl, '_blank');
+        const idPac = cfg ? (cfg.getAttribute('data-id-paciente') || '') : '';
+        const stepIdx = (typeof WizardController !== 'undefined' && typeof WizardController.currentStep === 'number')
+            ? WizardController.currentStep
+            : 2;
+        const returnUrl = '../views/render_consultas_privado.pl' + window.location.search + '#step-panel-' + stepIdx;
+
+        const valOf = (id, nameFallback) => {
+            const el = id ? document.getElementById(id) : null;
+            if (el) return el.type === 'checkbox' ? (el.checked ? '1' : '0') : (el.value || '');
+            if (nameFallback) {
+                const byName = document.querySelector('[name="' + nameFallback + '"]');
+                if (byName) return byName.type === 'checkbox' ? (byName.checked ? '1' : '0') : (byName.value || '');
+            }
+            return '';
+        };
+
+        const fields = {
+            preview: '1',
+            id_paciente: idPac,
+            return_url: returnUrl,
+            receta_json: JSON.stringify(window.recetaItems || []),
+            receta_folio: valOf('receta_folio_input', 'receta_folio'),
+            ta: valOf('ef_ta', 'ta'),
+            peso: valOf('ef_peso', 'peso'),
+            talla: valOf('ef_talla', 'talla'),
+            diagnostico_principal: valOf('diagnostico_principal', 'diagnostico_principal'),
+            clave_diagnostico_cie10: valOf('', 'clave_diagnostico_cie10'),
+            diagnosticos_secundarios_json: valOf('f_diagnosticos_secundarios_json', 'diagnosticos_secundarios_json'),
+            alergias: valOf('f_alergias', 'alergias'),
+            es_nkda: valOf('check_nkda', 'es_nkda'),
+            indicaciones_higienico: valOf('f_indicaciones_higienico', 'indicaciones_higienico'),
+            receta_indicaciones_extra: valOf('f_receta_indicaciones_extra', 'receta_indicaciones_extra'),
+            datos_alarma: valOf('f_datos_alarma', 'datos_alarma'),
+            laboratorios_solicitados: valOf('f_laboratorios_solicitados', 'laboratorios_solicitados'),
+            gabinete_solicitados: valOf('f_gabinete_solicitados', 'gabinete_solicitados'),
+            hash_nom151: valOf('f_hash_nom151', 'hash_nom151'),
+            especialidad: valOf('f_paciente_espe', 'especialidad')
+        };
+
+        const form = document.createElement('form');
+        form.method = 'POST';
+        form.action = '../api/imprimir_receta_api.pl';
+        form.target = '_blank';
+        form.style.display = 'none';
+        Object.keys(fields).forEach((k) => {
+            const inp = document.createElement('input');
+            inp.type = 'hidden';
+            inp.name = k;
+            inp.value = fields[k] !== undefined && fields[k] !== null ? String(fields[k]) : '';
+            form.appendChild(inp);
+        });
+        document.body.appendChild(form);
+        form.submit();
+        document.body.removeChild(form);
     },
 
     toggleCommandPalette: function() {

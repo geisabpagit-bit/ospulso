@@ -626,3 +626,18 @@ Para que la plataforma se renderice en dispositivos móviles con la apariencia d
 4. **Blindaje RBAC Híbrido y Seguridad Perl/JS**:
    - `views/render_expediente_clinico.pl` evalúa capacidades UI-RBAC mediante `utils::permisos_utils::tiene_permiso_modulo` (5 parámetros) en `pacientes` y `finanzas`, usando atributos `data-*` y bloques JS aislados `print <<'JS';` (incluyendo la lectura de mensajes de `#tab5` sin comillas escapadas en `onclick`).
    - `api/consentimientos_api.pl` exige API-RBAC híbrido en `list/get` (`R`), `save` (`C`), `marcar_uso` (`U`) y `delete` (`D`, restringido a `Medico`, `Administrador Organizacion` y `Soporte`).
+
+
+---
+
+## 10. Visor Documental Two-Tier — Receta Médica Digital (`api/imprimir_receta_api.pl`, `css/receta_medica_digital.css`, `utils/org_branding_utils.pl`)
+
+1. **Cabecera Sticky Two-Tier (`.receta-mt-shell.no-print`)**:
+   - **Tier 1 (`.receta-mt-tier1`, Navy Medentia Gradient)**: Botón de retorno dinámico al invocador y ancla exactos (`return_url` saneado vía `utils::org_branding_utils::sanear_return_url`, ej. `#tab10`, `#tab13`, `#step-panel-2`), identidad de receta + folio + datos del paciente y acciones primarias (**Enviar por Correo**, **WhatsApp**, **Imprimir / PDF**).
+   - **Tier 2 (`.receta-mt-tier2`, Crystal White)**: Píldoras de cumplimiento (`NOM-004 · NOM-072 · COFEPRIS`), vigencia / modo vista previa, conteo de fármacos, médico prescriptor, controles de Zoom (`- / 100% / + / 1:1`) y copiado rápido del enlace QR oficial (`ospulso.com`).
+2. **Cero Hardcodes y Single Source of Truth (`utils/org_branding_utils.pl`)**:
+   - Toda identidad institucional (nombre comercial, razón social, RFC, CLUES, domicilio compuesto, teléfono, correo, logo, tipo de organización) y médica (nombre sin doble `Dr(a).`, cédula, especialidad, firma) se resuelve dinámicamente desde `dat/negocios.dat`, `dat/negocios_config.dat`, `dat/usuarios.dat` y `dat/especialidades.dat`.
+   - Campos clínicos vacíos muestran estado real (`Sin registro` / `No solicitados` / `NKDA`), prohibiendo texto demo inventado.
+3. **Envío Real por Correo (`accion=send_email`) y Vista Previa Viva del Wizard**:
+   - Modal Bootstrap `#modalEnviarRecetaCorreo` precargado con el correo del paciente (`pacientes.dat`), despacho real vía `MIME::Lite` con bitácora en `dat/historial_correos.dat` y fallback `mailto:` si SMTP no está disponible en entorno local.
+   - `SOAPReactiveEngine.abrirModalRecetaPreview()` envía el borrador vivo del wizard por `POST` (`preview=1`) junto con `return_url` al paso exacto (`#step-panel-N`).

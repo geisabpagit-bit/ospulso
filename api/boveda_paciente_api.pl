@@ -237,7 +237,7 @@ if (-e $rec_file && open(my $fhr, '<:encoding(UTF-8)', $rec_file)) {
             medico_responsable    => $medicos_map{$id_med} || "Médico #$id_med",
             fecha_documento       => $fecha,
             resumen_clinico       => "Prescripción: $resumen_meds",
-            url_recurso           => "../api/imprimir_receta_api.pl?id_receta=$id_rec&id_consulta=$id_cons",
+            url_recurso           => "../api/imprimir_receta_api.pl?id_receta=$id_rec&id_consulta=$id_cons&return_url=..%2Fviews%2Frender_expediente_clinico.pl%3Fid%3D${id_paciente}%23tab13",
             es_clonable           => 1,
             payload_clonable_json => $meds,
             hash_nom151           => uc(substr(sha256_hex("REC-$id_rec-$folio"), 0, 24))
