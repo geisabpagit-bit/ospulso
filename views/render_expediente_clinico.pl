@@ -3421,8 +3421,8 @@ print <<HTML;
                         <i class="bi bi-file-earmark-arrow-up fs-1 text-teal d-block mb-1"></i>
                         <div class="fw-bold text-dark small">Arrastra uno o varios archivos aqu&iacute;, o haz clic para seleccionar</div>
                         <div class="text-muted" style="font-size:0.74rem;">Permitidos: PDF, JPG, PNG, WEBP, DOC, DOCX &middot; L&iacute;mite estricto: 10 MB por archivo</div>
-                        <input type="file" id="iptArchivosMultiExp" class="d-none" multiple accept=".pdf,.jpg,.jpeg,.png,.webp,.doc,.docx">
                     </div>
+                    <input type="file" id="iptArchivosMultiExp" class="d-none" multiple accept=".pdf,.jpg,.jpeg,.png,.webp,.doc,.docx">
 
                     <div id="colaArchivosExp" class="d-flex flex-column gap-2 mb-3"></div>
 
@@ -3814,10 +3814,15 @@ HTML
             const medEsc = escapeConsHtml(d.medico_responsable || '--');
             const fecEsc = escapeConsHtml(d.fecha_documento || '--');
 
-            const btnVer = urlVer
-                ? `<button type="button" class="exp-action-pill is-view" data-url="${escapeConsHtml(urlVer)}" data-desc="${escapeConsHtml(urlDesc)}" data-mime="${escapeConsHtml(mime)}" data-titulo="${titEsc}" onclick="abrirLightboxArchivoExp(this)"><i class="bi bi-eye-fill"></i><span>Ver</span></button>`
-                : `<span class="exp-pill-badge exp-pill-slate">Índice</span>`;
-            const btnDesc = urlDesc
+            const esDescargable = Boolean(urlDesc && (urlDesc.includes('archivos_paciente_api.pl') || urlDesc.includes('imprimir_')));
+            const esTabInterno = Boolean(urlVer && urlVer.includes('render_expediente_clinico.pl') && urlVer.includes('#tab10'));
+
+            const btnVer = esTabInterno
+                ? `<button type="button" class="exp-action-pill is-view" onclick="swTab('tab10')"><i class="bi bi-journal-medical"></i><span>Ir a Consultas</span></button>`
+                : (urlVer
+                    ? `<button type="button" class="exp-action-pill is-view" data-url="${escapeConsHtml(urlVer)}" data-desc="${escapeConsHtml(urlDesc)}" data-mime="${escapeConsHtml(mime)}" data-titulo="${titEsc}" onclick="abrirLightboxArchivoExp(this)"><i class="bi bi-eye-fill"></i><span>Ver</span></button>`
+                    : `<span class="exp-pill-badge exp-pill-slate">&Iacute;ndice</span>`);
+            const btnDesc = esDescargable
                 ? `<a href="${escapeConsHtml(urlDesc)}" target="_blank" class="exp-action-pill is-toggle" title="Descargar"><i class="bi bi-download"></i><span>Descargar</span></a>`
                 : '';
             const btnDel = (cfg.canDelete && Number(d.es_eliminable) === 1)
@@ -3972,12 +3977,18 @@ HTML
         const elTit = document.getElementById('lightboxArchivoTitulo');
         const elDesc = document.getElementById('lightboxArchivoDescarga');
         const elBody = document.getElementById('lightboxArchivoBody');
+        const esVisorExterno = url.includes('render_visor_');
         if (elTit) elTit.textContent = tit;
-        if (elDesc) elDesc.href = desc;
+        if (elDesc) {
+            elDesc.href = desc;
+            elDesc.innerHTML = esVisorExterno
+                ? '<i class="bi bi-box-arrow-up-right me-1"></i>Abrir en pestaña'
+                : '<i class="bi bi-download me-1"></i>Descargar';
+        }
         if (elBody) {
             if (mime.startsWith('image/')) {
                 elBody.innerHTML = `<img src="${escapeConsHtml(url)}" alt="${escapeConsHtml(tit)}" class="exp-lightbox-img">`;
-            } else if (mime === 'application/pdf' || url.includes('imprimir_')) {
+            } else if (mime === 'application/pdf' || url.includes('imprimir_') || esVisorExterno) {
                 elBody.innerHTML = `<iframe src="${escapeConsHtml(url)}" class="exp-lightbox-frame" title="${escapeConsHtml(tit)}"></iframe>`;
             } else {
                 elBody.innerHTML = `<div class="py-5"><i class="bi bi-file-earmark-word fs-1 text-primary d-block mb-2"></i><p class="small text-muted mb-3">Este formato de documento se abre mejor descargándolo en tu equipo.</p><a href="${escapeConsHtml(desc)}" target="_blank" class="btn btn-primary rounded-pill px-4"><i class="bi bi-download me-1"></i>Descargar ${escapeConsHtml(tit)}</a></div>`;
@@ -3985,6 +3996,13 @@ HTML
         }
         const modalEl = document.getElementById('modalLightboxArchivoExp');
         if (modalEl && modalEl.parentNode !== document.body) document.body.appendChild(modalEl);
+        if (modalEl && !modalEl.dataset.cleanupBound) {
+            modalEl.dataset.cleanupBound = '1';
+            modalEl.addEventListener('hidden.bs.modal', function () {
+                const b = document.getElementById('lightboxArchivoBody');
+                if (b) b.innerHTML = '';
+            });
+        }
         if (modalEl && window.bootstrap) bootstrap.Modal.getOrCreateInstance(modalEl).show();
     }
 
