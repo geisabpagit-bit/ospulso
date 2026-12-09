@@ -201,7 +201,7 @@ sub render_expediente_completo {
         ? qq{<a href="crud_paciente.pl?id=$d->{id_paciente}&from=expediente" class="exp-btn-tier-primary"><i class="bi bi-pencil-square"></i><span>Editar Ficha</span></a>}
         : '';
     my $btn_nueva_consulta_html = $cons_can_create
-        ? qq{<a href="render_consultas_privado.pl?id=$d->{id_paciente}" onclick="notificarInicioConsultaAgenda('', '$d->{id_paciente}')" class="exp-btn-tier-primary"><i class="bi bi-lightning-charge-fill"></i><span>Consulta Express</span></a>}
+        ? qq{<a href="render_consultas_privado.pl?id=$d->{id_paciente}&origen=express" onclick="return intentarConsultaExpress(event)" class="exp-btn-tier-primary"><i class="bi bi-lightning-charge-fill"></i><span>Consulta Express</span></a>}
         : '';
     my $btn_nuevo_odonto_html = $cons_can_create
         ? qq{<button type="button" onclick="abrirModalNuevoOdonto()" class="exp-btn-tier-primary"><i class="bi bi-plus-circle-fill"></i><span>Nuevo Odontograma</span></button>}
@@ -1318,8 +1318,17 @@ HTML
                 };
             }
 
+            my $motivo_attr = $c->{motivo} // 'Consulta en curso';
+            $motivo_attr =~ s/&/&amp;/g;
+            $motivo_attr =~ s/"/&quot;/g;
+            $motivo_attr =~ s/</&lt;/g;
+            $motivo_attr =~ s/>/&gt;/g;
+            my $activa_attrs = $is_en_consulta
+                ? qq{ data-consulta-activa="1" data-id-cita="$id_cita_card" data-id-medico="$c->{id_medico}" data-fecha="$c->{fecha}" data-hora="$c->{hora}" data-motivo="$motivo_attr"}
+                : '';
+
             print <<HTML;
-                <div class="col-12 col-xl-6" id="card-cita-$id_cita_card">
+                <div class="col-12 col-xl-6" id="card-cita-$id_cita_card"$activa_attrs>
                     <div class="card card-mobile-flush p-3 p-md-3.5 h-100 d-flex flex-column flex-sm-row justify-content-between align-items-start align-items-sm-center gap-3 shadow-sm rounded-4 position-relative overflow-hidden" style="$card_style">
                         <div class="flex-grow-1 min-w-0">
                             <div class="d-flex align-items-center gap-2 flex-wrap mb-2">
@@ -1406,7 +1415,7 @@ HTML
                                 <div class="fw-black" style="font-size: 1.1rem; color: var(--md-teal-clinical);">$cons->{fecha}</div>
                                 <div class="small text-muted fw-bold">M&eacute;dico: $nombre_medico</div>
                                 <div class="exp-action-group justify-content-start justify-content-md-end mt-2">
-                                    <a href="consulta_detalles.pl?id_consulta=$cons->{id_consulta}" class="exp-action-pill is-view"><i class="bi bi-eye-fill"></i><span>Detalles</span></a>
+                                    <a href="consulta_detalles.pl?id_consulta=$cons->{id_consulta}" target="_blank" class="exp-action-pill is-view"><i class="bi bi-eye-fill"></i><span>Detalles</span></a>
                                     $btn_receta
                                     $btn_consentimiento
                                     <a href="../api/$recibo_script?$recibo_param_str" target="_blank" class="exp-action-pill is-edit"><i class="bi bi-receipt"></i><span>Recibo</span></a>
@@ -2608,6 +2617,57 @@ print <<'JS';
         } catch(e) {
             console.warn("[Agenda Live Sync] No se pudo emitir broadcast:", e);
         }
+    }
+
+    function intentarConsultaExpress(ev) {
+        const cfg = _getExpJsCfg();
+        const cont = document.getElementById('contenedorCitasPendientes');
+        const activas = cont ? Array.from(cont.querySelectorAll('[data-consulta-activa="1"]')) : [];
+        const activaMismoMedico = activas.find(el => {
+            const medCard = (el.dataset.idMedico || '').trim();
+            return !cfg.idMedico || !medCard || medCard === cfg.idMedico;
+        }) || null;
+
+        if (activaMismoMedico) {
+            if (ev && ev.preventDefault) ev.preventDefault();
+            const idCitaAct = activaMismoMedico.dataset.idCita || '';
+            const fechaAct  = activaMismoMedico.dataset.fecha || '';
+            const horaAct   = activaMismoMedico.dataset.hora || '';
+            const motivoAct = activaMismoMedico.dataset.motivo || 'Consulta en curso';
+            const esc = s => String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+
+            if (typeof Swal !== 'undefined') {
+                Swal.fire({
+                    icon: 'warning',
+                    title: 'Consulta Activa en Proceso',
+                    html: `Ya existe una consulta en proceso para este paciente (<strong>${esc(fechaAct)} ${esc(horaAct)}</strong> &mdash; ${esc(motivoAct)}).<br><br>No pueden coexistir 2 consultas simult&aacute;neas para el mismo m&eacute;dico y paciente. Debes <strong>concluir la consulta activa</strong> o <strong>cancelarla primero</strong> con el bot&oacute;n de bote de basura <i class="bi bi-trash3-fill text-danger"></i> en el <strong>Hub de Consultas &amp; Trazabilidad</strong>.`,
+                    showDenyButton: true,
+                    showCancelButton: true,
+                    confirmButtonText: '<i class="bi bi-arrow-right-circle me-1"></i> Continuar Consulta Activa',
+                    denyButtonText: '<i class="bi bi-trash3-fill me-1"></i> Ubicar Bote en el Hub',
+                    cancelButtonText: 'Cerrar',
+                    confirmButtonColor: '#0A2A66',
+                    denyButtonColor: '#dc3545'
+                }).then((res) => {
+                    if (res.isConfirmed && idCitaAct) {
+                        notificarInicioConsultaAgenda(idCitaAct, cfg.idPaciente);
+                        window.location.href = 'render_consultas_privado.pl?id=' + encodeURIComponent(cfg.idPaciente) + '&id_cita=' + encodeURIComponent(idCitaAct);
+                    } else if (res.isDenied) {
+                        if (typeof swTab === 'function') swTab('tab10');
+                        activaMismoMedico.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                        const trashBtn = activaMismoMedico.querySelector('.bi-trash3-fill') ? activaMismoMedico.querySelector('.bi-trash3-fill').closest('button') : null;
+                        const targetCard = activaMismoMedico.querySelector('.card') || activaMismoMedico;
+                        targetCard.style.boxShadow = '0 0 0 4px rgba(220, 53, 69, 0.35)';
+                        if (trashBtn) trashBtn.focus();
+                        setTimeout(() => { targetCard.style.boxShadow = ''; }, 3000);
+                    }
+                });
+            }
+            return false;
+        }
+
+        notificarInicioConsultaAgenda('', cfg.idPaciente);
+        return true;
     }
 
     async function confirmarCancelarConsultaActiva(idCita, idPaciente, btnEl) {

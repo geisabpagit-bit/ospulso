@@ -32,6 +32,9 @@ Aplica estas reglas en cualquier cambio al flujo de consulta médica, subformula
 5. **Aislamiento de Documentos Normativos y Bóveda/Archivos:**
    - Recetas (`recetas.dat`), consentimientos (`consentimientos.dat` + `dat/consentimientos/`) y archivos adjuntos (`dat/archivos_pacientes.dat` + `dat/archivos_pacientes/` Zero-Trust) se mantienen aislados de la nota SOAP e indexados sin duplicidad en `api/boveda_paciente_api.pl`.
    - En `api/archivos_paciente_api.pl`, subir (`<= 10 MB` carga múltiple) y eliminar son exclusivos del rol **`Medico`**.
+6. **Unicidad Estricta de Consulta Activa (Anti-Sesiones Simultáneas):**
+   - Prohibido que existan 2 consultas activas (`En consulta` / `Consulta en proceso`) al mismo tiempo para el mismo médico y paciente (o para el mismo médico con otro paciente).
+   - Al oprimir el botón **"Consulta Express"** en el expediente (`views/render_expediente_clinico.pl`) o acceder a `views/render_consultas_privado.pl?id=<id>&origen=express`, si ya existe una consulta activa en proceso, se debe **bloquear la creación de una nueva consulta y advertir al usuario** que debe concluirla o cancelarla primero usando el botón de bote de basura (`confirmarCancelarConsultaActiva`) del **Hub de Consultas & Trazabilidad** (`#tab10`).
 
 ## Verificación Mínima
 

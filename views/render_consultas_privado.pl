@@ -65,8 +65,9 @@ binmode STDOUT, ":utf8";
 my $usuario     = $session_data->{usuario};
 my $role        = $session_data->{role};
 my $id_medico   = $session_data->{id_medico} || 'DOC-001';
-my $id_paciente = $q->param('id') || $q->param('id_paciente') || '';
-my $id_cita     = $q->param('id_cita') || '';
+my $id_paciente     = $q->param('id') || $q->param('id_paciente') || '';
+my $id_cita         = $q->param('id_cita') || '';
+my $origen_consulta = $q->param('origen') || '';
 
 if (!$id_paciente && $id_cita) {
     my $citas_path = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'citas.dat');
@@ -317,20 +318,22 @@ if (-e $citas_file && open my $fh_chk, '<:encoding(UTF-8)', $citas_file) {
         $c_pac =~ s/^\s+|\s+$//g;
         $c_est =~ s/^\s+|\s+$//g;
         
-        # Si el usuario entró sin id_cita pero este mismo médico ya tiene en consulta a ESTE MISMO paciente,
-        # asociarlo automáticamente para no bloquearlo indebidamente al recargar (F5)
-        if (!$id_cita && $id_paciente && $c_med eq $id_medico && ($c_est =~ /^(En consulta|Consulta en proceso)$/i) && $c_pac eq $id_paciente) {
+        # Si el usuario entró sin id_cita pero NO viene de "Consulta Express" y este mismo médico
+        # ya tiene en consulta a ESTE MISMO paciente, asociarlo automáticamente para soportar recargas (F5).
+        # Si viene desde origen=express, NO absorber silenciosamente: exigir concluir o cancelar en el Hub.
+        if (!$id_cita && $origen_consulta ne 'express' && $id_paciente && $c_med eq $id_medico && ($c_est =~ /^(En consulta|Consulta en proceso)$/i) && $c_pac eq $id_paciente) {
             $id_cita = $c_id;
         }
         
         if ($c_med eq $id_medico && ($c_est =~ /^(En consulta|Consulta en proceso)$/i)) {
             if (!$id_cita || $c_id ne $id_cita) {
                 $cita_activa_medico = {
-                    id_cita     => $c_id,
-                    id_paciente => $c_pac,
-                    fecha       => $c[3],
-                    hora        => $c[4],
-                    motivo      => $c[6]
+                    id_cita        => $c_id,
+                    id_paciente    => $c_pac,
+                    fecha          => $c[3],
+                    hora           => $c[4],
+                    motivo         => $c[6],
+                    mismo_paciente => ($id_paciente && $c_pac eq $id_paciente) ? 1 : 0
                 };
                 last;
             }
@@ -375,12 +378,14 @@ if ($cita_activa_medico) {
         titulo      => 'Consulta en Curso Detectada', 
         skip_header => 1
     );
+    my $mismo_pac_flag = $cita_activa_medico->{mismo_paciente} ? '1' : '0';
     print <<HTML;
 <script src="https://cdn.jsdelivr.net/npm/sweetalert2\@11"></script>
 <div class="container py-5 text-center" id="citaActivaCfg"
      data-pac-nombre="$nombre_pac_act_attr"
      data-id-cita="$cita_activa_medico->{id_cita}"
-     data-id-paciente="$cita_activa_medico->{id_paciente}">
+     data-id-paciente="$cita_activa_medico->{id_paciente}"
+     data-mismo-paciente="$mismo_pac_flag">
 </div>
 HTML
     print <<'JS';
@@ -390,19 +395,25 @@ document.addEventListener('DOMContentLoaded', () => {
     const pacNom = cfg ? (cfg.dataset.pacNombre || '') : '';
     const idCita = cfg ? (cfg.dataset.idCita || '') : '';
     const idPac  = cfg ? (cfg.dataset.idPaciente || '') : '';
+    const mismoPac = cfg ? (cfg.dataset.mismoPaciente === '1') : false;
     const esc = s => String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    const detalleHtml = mismoPac
+        ? `Ya existe una consulta activa en proceso con el paciente <strong>${esc(pacNom)}</strong> (Cita ID: <code>${esc(idCita)}</code>).<br><br>No pueden coexistir 2 consultas simult&aacute;neas para el mismo m&eacute;dico y paciente. Debes <strong>concluir la consulta activa</strong> o <strong>cancelarla primero</strong> usando el bot&oacute;n de bote de basura en el <strong>Hub de Consultas &amp; Trazabilidad</strong>.`
+        : `Tiene una consulta activa en proceso con el paciente <strong>${esc(pacNom)}</strong> (Cita ID: <code>${esc(idCita)}</code>).<br><br>Como regla cl&iacute;nica, un m&eacute;dico debe concluir o cancelar su consulta activa antes de iniciar una nueva.`;
     Swal.fire({
         icon: 'warning',
         title: 'Consulta Activa en Curso',
-        html: `Tiene una consulta activa en proceso con el paciente <strong>${esc(pacNom)}</strong> (Cita ID: <code>${esc(idCita)}</code>).<br><br>Como regla clínica, un médico debe concluir y cerrar su consulta activa antes de iniciar una nueva.`,
+        html: detalleHtml,
         confirmButtonText: '<i class="bi bi-arrow-right-circle me-1"></i> Ir a la Consulta Activa',
         showCancelButton: true,
-        cancelButtonText: 'Volver a Agenda',
+        cancelButtonText: mismoPac ? 'Ir al Hub de Consultas para Cancelar' : 'Volver a Agenda',
         allowOutsideClick: false,
         customClass: { popup: 'rounded-4 shadow-lg' }
     }).then((result) => {
         if (result.isConfirmed) {
             window.location.href = 'render_consultas_privado.pl?id=' + encodeURIComponent(idPac) + '&id_cita=' + encodeURIComponent(idCita);
+        } else if (mismoPac) {
+            window.location.href = 'render_expediente_clinico.pl?id=' + encodeURIComponent(idPac) + '#tab10';
         } else {
             window.location.href = 'agenda_main.pl';
         }

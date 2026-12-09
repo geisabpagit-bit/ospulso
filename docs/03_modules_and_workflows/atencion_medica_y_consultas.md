@@ -435,3 +435,16 @@ graph LR
    - Helper unificado `SoapNet.fetchJson()` con timeout, detección `online`/`offline`, manejo explícito de HTTP `401/403/500`, validación JSON y logs estructurados `[OSpulso::SOAP]` libres de datos clínicos sensibles (PHI).
 5. **Drawer Bóveda Clínica Two-Tier (`#boveda-drawer-panel`, `js/consulta_flow_privado.js`)**:
    - Refactorizado a Tier 1 (cabecera navy + acceso directo a `#tab13` Archivos) y Tier 2 (buscador en píldora, selector `2 Niveles / Timeline` y píldoras de filtro con contadores en tiempo real incluyendo categoría `OTROS`).
+
+---
+
+## 6. Regla Estricta de Unicidad de Consulta Activa y Candado "Consulta Express"
+
+- **Invariante Operativa:** No pueden coexistir 2 consultas activas (`En consulta` / `Consulta en proceso`) simultáneas para el mismo médico y paciente (ni para el mismo médico con otro paciente).
+- **Candado Preventivo en Expediente (`views/render_expediente_clinico.pl`):**
+  - El botón **"Consulta Express"** en `#tab10` (*Hub de Consultas & Trazabilidad*) ejecuta `intentarConsultaExpress(event)` antes de navegar a `render_consultas_privado.pl?id=<id>&origen=express`.
+  - Si existe una consulta activa para ese paciente y médico en `#contenedorCitasPendientes`, bloquea la navegación y advierte que debe **concluir la consulta activa** o **cancelarla primero mediante el botón de bote de basura (`confirmarCancelarConsultaActiva`)** ubicado en la tarjeta de citas pendientes del Hub (`#tab10`), permitiendo resaltar y desplazar la vista directamente hacia dicho botón.
+  - Al cancelar la consulta activa con el bote de basura, el DOM se actualiza en vivo y **"Consulta Express"** queda habilitado de inmediato sin recargar la página.
+- **Guardia Backend en Wizard (`views/render_consultas_privado.pl`):**
+  - Al recibir `origen=express` sin `id_cita`, si el médico ya tiene una consulta en proceso con el mismo paciente, el backend **no absorbe silenciosamente la sesión**; despliega la pantalla de bloqueo con acceso para retomar la consulta activa o ir al Hub de Consultas (`render_expediente_clinico.pl?id=<id>#tab10`) para cancelarla con el bote de basura.
+  - Las recargas legítimas (`F5`) sin `origen=express` preservan la reconexión transparente a la sesión activa.
