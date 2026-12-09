@@ -16,7 +16,6 @@ use File::Spec;
 # --- CONFIGURACIÓN DE RUTAS ABSOLUTAS (Protocolo 11.1) ---
 require File::Spec->catfile($FindBin::Bin, '..', 'auth', 'check_session.pl');
 require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'sub_header.pl');
-require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'sub_footer.pl');
 require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'sub_bottom_nav.pl');
 require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'sub_sidebar.pl');
 require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'permisos_utils.pl');
@@ -39,6 +38,8 @@ if (!$session_data->{session_ok}) {
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght\@400;600;800&display=swap" rel="stylesheet">
 </head>
 <body>
+HTML
+    print <<'JS';
     <script>
         document.addEventListener('DOMContentLoaded', function() {
             Swal.fire({
@@ -55,6 +56,8 @@ if (!$session_data->{session_ok}) {
             });
         });
     </script>
+JS
+    print <<'HTML';
 </body>
 </html>
 HTML
@@ -2574,17 +2577,27 @@ HTML
     utils::sub_sidebar::render_sidebar_footer();
 
 print <<HTML;
+<div id="expJsConfig" class="d-none" data-id-paciente="$d->{id_paciente}" data-id-medico="$id_medico_actual"></div>
 <script src="https://cdn.jsdelivr.net/npm/sweetalert2\@11"></script>
 <script src="../js/estado_cuenta_spa.js?v=$^T"></script>
 <script src="../js/odontograma.js?v=$^T"></script>
 <script src="../js/odontograma_spa.js?v=$^T"></script>
-<script>
-    document.addEventListener('DOMContentLoaded', () => { 
-        initModuloFinanciero('$d->{id_paciente}', 'bento', '$id_medico_actual');
-    });
 HTML
 
 print <<'JS';
+<script>
+    function _getExpJsCfg() {
+        const el = document.getElementById('expJsConfig');
+        return {
+            idPaciente: el ? (el.dataset.idPaciente || '') : '',
+            idMedico:   el ? (el.dataset.idMedico || '') : ''
+        };
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+        const c = _getExpJsCfg();
+        initModuloFinanciero(c.idPaciente, 'bento', c.idMedico);
+    });
     function notificarInicioConsultaAgenda(idCita, idPaciente) {
         try {
             if (typeof BroadcastChannel !== 'undefined') {
@@ -2668,10 +2681,7 @@ print <<'JS';
             Swal.fire('Error de Conexión', 'No se pudo conectar con el servidor para cancelar la consulta.', 'error');
         }
     }
-JS
 
-print <<HTML;
-    
     function abrirModalCarrito() { 
         windowActiveOS = null; // Reiniciar contexto de OS
         const modalEl = document.getElementById('modalCargo');
@@ -2762,15 +2772,33 @@ print <<HTML;
             document.body.appendChild(modalEl);
         }
 
-        let url = '../uploads/crm/$d->{id_paciente}/' + file;
+        const pid = _getExpJsCfg().idPaciente;
+        let url = '../uploads/crm/' + encodeURIComponent(pid) + '/' + file;
         const previewBody = document.getElementById('previewBody');
         previewBody.innerHTML = '';
         
         const ext = file.split('.').pop().toLowerCase();
         if(['jpg','jpeg','png','webp','gif'].includes(ext)) {
-            previewBody.innerHTML = '<div class="preview-container"><img src="' + url + '" class="animate__animated animate__zoomIn" onerror="if(!this.dataset.retried){this.dataset.retried=1; this.src=\\'../dat/adjuntos_crm/$d->{id_paciente}/' + file + '\\';}"></div>';
+            const box = document.createElement('div');
+            box.className = 'preview-container';
+            const img = document.createElement('img');
+            img.src = url;
+            img.className = 'animate__animated animate__zoomIn';
+            img.onerror = function() {
+                if (!this.dataset.retried) {
+                    this.dataset.retried = '1';
+                    this.src = '../dat/adjuntos_crm/' + encodeURIComponent(pid) + '/' + file;
+                }
+            };
+            box.appendChild(img);
+            previewBody.appendChild(box);
         } else if(ext === 'pdf') {
-            previewBody.innerHTML = '<div class="preview-container"><iframe src="' + url + '"></iframe></div>';
+            const box = document.createElement('div');
+            box.className = 'preview-container';
+            const ifr = document.createElement('iframe');
+            ifr.src = url;
+            box.appendChild(ifr);
+            previewBody.appendChild(box);
         } else {
             console.log("DEBUG: Non-previewable file, opening in new tab", url);
             window.open(url, '_blank');
@@ -2796,13 +2824,14 @@ print <<HTML;
     }
 
     function exportFHIR() {
+        const pid = _getExpJsCfg().idPaciente;
         Swal.fire({
             title: 'Exportando Recurso FHIR',
             html: 'Generando bundle de interoperabilidad...',
             timer: 1500,
             didOpen: () => { Swal.showLoading(); }
         }).then(() => {
-            Swal.fire('Éxito', 'Recurso Patient/$d->{id_paciente} exportado correctamente a JSON R4', 'success');
+            Swal.fire('Éxito', 'Recurso Patient/' + pid + ' exportado correctamente a JSON R4', 'success');
         });
     }
     
@@ -2913,7 +2942,9 @@ print <<HTML;
         bootstrap.Modal.getOrCreateInstance(modalEl).show();
     }
 </script>
+JS
 
+print <<HTML;
 <!-- MODALES PREMIUM CRYSTAL (FUERA DE CONTENEDORES PARA EVITAR PROBLEMAS DE CAPAS) -->
 <div class="modal fade" id="modalCargo" tabindex="-1">
     <div class="modal-dialog modal-xl modal-dialog-centered">

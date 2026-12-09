@@ -78,3 +78,14 @@
 
 - **Causa Raíz:** Declarar `use open qw(:std :utf8);` en un endpoint CGI que recibe `multipart/form-data` con archivos binarios (PDF, JPG, PNG, DOCX) aplica capas `:utf8` y traducción CRLF a `STDIN`. En Windows esto provoca EOF prematuro al encontrarse con bytes binarios (ej. `0x1A`) y hace abortar a `CGI.pm` con: `CGI.pm: Server closed socket during multipart read (client aborted?)`.
 - **Regla Mandatoria:** En cualquier endpoint `api/*.pl` de subida de archivos binarios, **NO usar** `use open qw(:std :utf8);`; declarar explícitamente `binmode STDIN, ':raw';` y `binmode STDOUT, ':raw';` antes de `CGI->new`, decodificar campos de texto con `Encode::decode('UTF-8', ...)` y serializar respuestas JSON con `JSON::PP->new->utf8(1)->encode(...)`.
+
+
+---
+
+## 7. Aislamiento Estricto de Bloques `<script>` en HEREDOC (`<<'JS'`) y Limpieza de Legados
+
+- **Saneamiento Aplicado (`views/render_expediente_clinico.pl` y `views/render_consultas_privado.pl`):**
+  - Se eliminó el `require` huérfano a `utils/sub_footer.pl` en `views/render_expediente_clinico.pl` (las vistas usan exclusivamente `utils/sub_bottom_nav.pl`).
+  - Se migraron todos los bloques `<script>` ejecutables embebidos en HEREDOC interpolados (`<<HTML`) a bloques no interpolados (`print <<'JS';`), pasando variables Perl mediante contenedores DOM `data-*` (`#expJsConfig`, `#citaActivaCfg`) y reemplazando concatenaciones con `\'` en `abrirAdjunto` por creación segura de nodos DOM (`document.createElement`).
+  - Se reemplazaron los bloques `catch(e) {}` vacíos en `views/render_consultas_privado.pl` por trazas estructuradas sin PHI vía `SoapNet.log('warn', ...)`.
+  - **Nota de Auditoría:** Las etiquetas `<script type="application/json">` (`#odontoCollectionJson`, `#draft-json-data`) actúan como *JSON data islands* no ejecutables y son el patrón seguro permitido para hidratar payloads JSON hacia bloques `<<'JS'`.

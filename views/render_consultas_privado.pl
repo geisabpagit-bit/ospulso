@@ -363,6 +363,10 @@ if (!$id_cita && $id_paciente && !$cita_activa_medico) {
 if ($cita_activa_medico) {
     my $pac_act = cargar_datos_paciente($cita_activa_medico->{id_paciente});
     my $nombre_pac_act = $pac_act->{nombre} || $cita_activa_medico->{id_paciente};
+    (my $nombre_pac_act_attr = $nombre_pac_act) =~ s/&/&amp;/g;
+    $nombre_pac_act_attr =~ s/"/&quot;/g;
+    $nombre_pac_act_attr =~ s/</&lt;/g;
+    $nombre_pac_act_attr =~ s/>/&gt;/g;
     
     print $q->header(-type => 'text/html', -charset => 'UTF-8');
     render_header(
@@ -373,28 +377,40 @@ if ($cita_activa_medico) {
     );
     print <<HTML;
 <script src="https://cdn.jsdelivr.net/npm/sweetalert2\@11"></script>
-<div class="container py-5 text-center">
-    <script>
-    document.addEventListener('DOMContentLoaded', () => {
-        Swal.fire({
-            icon: 'warning',
-            title: 'Consulta Activa en Curso',
-            html: 'Tiene una consulta activa en proceso con el paciente <strong>$nombre_pac_act</strong> (Cita ID: <code>$cita_activa_medico->{id_cita}</code>).<br><br>Como regla clínica, un médico debe concluir y cerrar su consulta activa antes de iniciar una nueva.',
-            confirmButtonText: '<i class="bi bi-arrow-right-circle me-1"></i> Ir a la Consulta Activa',
-            showCancelButton: true,
-            cancelButtonText: 'Volver a Agenda',
-            allowOutsideClick: false,
-            customClass: { popup: 'rounded-4 shadow-lg' }
-        }).then((result) => {
-            if (result.isConfirmed) {
-                window.location.href = 'render_consultas_privado.pl?id=$cita_activa_medico->{id_paciente}&id_cita=$cita_activa_medico->{id_cita}';
-            } else {
-                window.location.href = 'agenda_main.pl';
-            }
-        });
-    });
-    </script>
+<div class="container py-5 text-center" id="citaActivaCfg"
+     data-pac-nombre="$nombre_pac_act_attr"
+     data-id-cita="$cita_activa_medico->{id_cita}"
+     data-id-paciente="$cita_activa_medico->{id_paciente}">
 </div>
+HTML
+    print <<'JS';
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+    const cfg = document.getElementById('citaActivaCfg');
+    const pacNom = cfg ? (cfg.dataset.pacNombre || '') : '';
+    const idCita = cfg ? (cfg.dataset.idCita || '') : '';
+    const idPac  = cfg ? (cfg.dataset.idPaciente || '') : '';
+    const esc = s => String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    Swal.fire({
+        icon: 'warning',
+        title: 'Consulta Activa en Curso',
+        html: `Tiene una consulta activa en proceso con el paciente <strong>${esc(pacNom)}</strong> (Cita ID: <code>${esc(idCita)}</code>).<br><br>Como regla clínica, un médico debe concluir y cerrar su consulta activa antes de iniciar una nueva.`,
+        confirmButtonText: '<i class="bi bi-arrow-right-circle me-1"></i> Ir a la Consulta Activa',
+        showCancelButton: true,
+        cancelButtonText: 'Volver a Agenda',
+        allowOutsideClick: false,
+        customClass: { popup: 'rounded-4 shadow-lg' }
+    }).then((result) => {
+        if (result.isConfirmed) {
+            window.location.href = 'render_consultas_privado.pl?id=' + encodeURIComponent(idPac) + '&id_cita=' + encodeURIComponent(idCita);
+        } else {
+            window.location.href = 'agenda_main.pl';
+        }
+    });
+});
+</script>
+JS
+    print <<'HTML';
 </body>
 </html>
 HTML
@@ -1278,14 +1294,17 @@ $draft_json
 </script>
 
 <!-- Scripts de soporte de Agenda de agenda_main.pl -->
+HTML
+print <<'JS';
 <script>
   // Funciones mockeadas para evitar errores de compilación de agenda_spa_new.js
-  function renderHeaders() {}
-  function renderView() {}
-  function renderMobileCalendar() {}
+  if (typeof window.renderHeaders !== 'function') { window.renderHeaders = function() {}; }
+  if (typeof window.renderView !== 'function') { window.renderView = function() {}; }
+  if (typeof window.renderMobileCalendar !== 'function') { window.renderMobileCalendar = function() {}; }
 </script>
+JS
+print <<HTML;
 <script src="../js/agenda_spa_new.js?v=$^T"></script>
-
 HTML
 print <<'JS';
 <script>
@@ -1567,7 +1586,9 @@ document.addEventListener('DOMContentLoaded', () => {
             ch.postMessage({ action: 'iniciar_consulta', id_cita: idCita, id_paciente: idPaciente, timestamp: Date.now() });
         }
         localStorage.setItem('ospulso_agenda_sync_ping', Date.now().toString());
-    } catch(e) {}
+    } catch(e) {
+        SoapNet.log('warn', 'agenda_broadcast_unavailable', { message: e ? e.message : 'unknown' });
+    }
     
     // 2. Cargar Draft Data
     let draftData = {};
@@ -1615,7 +1636,9 @@ document.addEventListener('DOMContentLoaded', () => {
                         recetaItems = rItems;
                         if (typeof renderRecetaItems === 'function') renderRecetaItems();
                     }
-                } catch(e) {}
+                } catch(e) {
+                    SoapNet.log('warn', 'draft_receta_json_invalid', { message: e ? e.message : 'unknown' });
+                }
             }
         } else {
             const chk = document.getElementById('check_requiere_receta');
