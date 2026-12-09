@@ -70,3 +70,11 @@
 - **Causa Raíz:** En entornos donde `use JSON;` resuelve automáticamente el backend `JSON::XS` (como XAMPP Windows / Strawberry Perl o servidores Linux con `JSON::XS`), invocar `JSON::PP->new` sin haber declarado `use JSON::PP ();` produce el error fatal en tiempo de ejecución: `Can't locate object method "new" via package "JSON::PP"`.
 - **Regla Mandatoria:** Todo script `.pl` que invoque `JSON::PP->new` debe declarar explícitamente `use JSON::PP ();` en su cabecera (corregido en `api/cerrar_consulta_privado.pl` y `views/render_expediente_clinico.pl`).
 - **Parámetros CGI en Contexto Lista:** Utilizar `$q->multi_param(...)` en lugar de `$q->param(...)` en contexto de lista para evitar advertencias de seguridad de `CGI.pm`.
+
+
+---
+
+## 6. Subidas Multipart Binarias en Perl CGI sobre Windows (`STDIN :raw`)
+
+- **Causa Raíz:** Declarar `use open qw(:std :utf8);` en un endpoint CGI que recibe `multipart/form-data` con archivos binarios (PDF, JPG, PNG, DOCX) aplica capas `:utf8` y traducción CRLF a `STDIN`. En Windows esto provoca EOF prematuro al encontrarse con bytes binarios (ej. `0x1A`) y hace abortar a `CGI.pm` con: `CGI.pm: Server closed socket during multipart read (client aborted?)`.
+- **Regla Mandatoria:** En cualquier endpoint `api/*.pl` de subida de archivos binarios, **NO usar** `use open qw(:std :utf8);`; declarar explícitamente `binmode STDIN, ':raw';` y `binmode STDOUT, ':raw';` antes de `CGI->new`, decodificar campos de texto con `Encode::decode('UTF-8', ...)` y serializar respuestas JSON con `JSON::PP->new->utf8(1)->encode(...)`.

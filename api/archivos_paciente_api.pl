@@ -3,9 +3,9 @@ use cPanelUserConfig;
 use strict;
 use warnings;
 use utf8;
-use open qw(:std :utf8);
 use CGI;
-use JSON qw(encode_json);
+use JSON::PP ();
+use Encode qw(decode encode_utf8);
 use File::Spec;
 use File::Path qw(make_path);
 use FindBin;
@@ -17,9 +17,17 @@ require File::Spec->catfile($FindBin::Bin, '..', 'auth', 'check_session.pl');
 require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'permisos_utils.pl');
 use utils::db_manager qw(actualizar_archivo);
 
+# CRÍTICO en Windows/CGI multipart: STDIN y STDOUT en modo binario (:raw)
+# antes de instanciar CGI->new (nunca usar "use open qw(:std :utf8)" en endpoints de upload).
+binmode STDIN,  ':raw';
+binmode STDOUT, ':raw';
+
 # Permite lotes de carga múltiple (límite estricto por archivo: 10 MB)
 $CGI::POST_MAX = 1024 * 1024 * 80;
 my $MAX_FILE_BYTES = 10 * 1024 * 1024; # 10 MB exactos por archivo
+
+my $JSON_ENCODER = JSON::PP->new->utf8(1);
+sub _to_json { return $JSON_ENCODER->encode($_[0]); }
 
 my %ALLOWED_EXT_MIME = (
     pdf  => 'application/pdf',
@@ -31,19 +39,17 @@ my %ALLOWED_EXT_MIME = (
     docx => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
 );
 
-binmode STDOUT, ':raw';
-
 my $q = CGI->new;
 if ($q->cgi_error) {
     print $q->header(-type => 'application/json', -charset => 'UTF-8', -status => '413 Payload Too Large');
-    print encode_json({ ok => 0, error => 'La solicitud excede el tamaño máximo permitido por el servidor.' });
+    print _to_json({ ok => 0, error => 'La solicitud excede el tamaño máximo permitido por el servidor.' });
     exit;
 }
 
 my $sd = check_session($q);
 unless ($sd && $sd->{session_ok}) {
     print $q->header(-type => 'application/json', -charset => 'UTF-8', -status => '401 Unauthorized');
-    print encode_json({ ok => 0, error => 'Sesión no válida o expirada.' });
+    print _to_json({ ok => 0, error => 'Sesión no válida o expirada.' });
     exit;
 }
 
@@ -60,7 +66,7 @@ $id_paciente =~ s/[^\w\-]//g;
 sub _json_error {
     my ($status, $msg) = @_;
     print $q->header(-type => 'application/json', -charset => 'UTF-8', -status => $status);
-    print encode_json({ ok => 0, error => $msg });
+    print _to_json({ ok => 0, error => $msg });
     exit;
 }
 
@@ -125,6 +131,9 @@ sub _leer_archivos_dat {
 sub _sanitizar_campo {
     my ($v) = @_;
     $v //= '';
+    if (!utf8::is_utf8($v)) {
+        eval { $v = decode('UTF-8', $v, Encode::FB_DEFAULT); };
+    }
     $v =~ s/\|/ /g;
     $v =~ s/[\r\n]+/ /g;
     $v =~ s/^\s+|\s+$//g;
@@ -158,7 +167,7 @@ if ($accion eq 'list') {
     } @propios;
 
     print $q->header(-type => 'application/json', -charset => 'UTF-8');
-    print encode_json({
+    print _to_json({
         ok          => 1,
         id_paciente => $id_paciente,
         total       => scalar(@out),
@@ -274,7 +283,7 @@ if ($accion eq 'upload') {
             next;
         }
 
-        my $rand_hex   = substr(sha256_hex(time() . $$ . $idx . rand() . $orig), 0, 8);
+        my $rand_hex   = substr(sha256_hex(encode_utf8(time() . $$ . $idx . rand() . $orig)), 0, 8);
         my $id_archivo = 'ARC-' . time() . '-' . uc($rand_hex);
         my $fisico     = "${id_archivo}.${ext}";
         my $dest_path  = File::Spec->catfile($pac_dir, $fisico);
@@ -332,7 +341,7 @@ if ($accion eq 'upload') {
     }
 
     print $q->header(-type => 'application/json', -charset => 'UTF-8');
-    print encode_json({
+    print _to_json({
         ok         => (@subidos > 0 ? 1 : 0),
         subidos    => \@subidos,
         rechazados => \@rechazados,
@@ -378,7 +387,7 @@ if ($accion eq 'delete') {
     }
 
     print $q->header(-type => 'application/json', -charset => 'UTF-8');
-    print encode_json({ ok => 1, msg => 'Archivo eliminado del expediente exitosamente.' });
+    print _to_json({ ok => 1, msg => 'Archivo eliminado del expediente exitosamente.' });
     exit;
 }
 
