@@ -5,7 +5,7 @@
  * ==========================================================================
  */
 
-const CACHE_NAME = 'ospulso-pwa-v1.1';
+const CACHE_NAME = 'ospulso-pwa-v1.2';
 
 // Recursos críticos para arranque instantáneo (App Shell)
 const STATIC_ASSETS = [
@@ -61,8 +61,11 @@ self.addEventListener('fetch', (event) => {
 
     const url = new URL(event.request.url);
 
-    // Omitir endpoints Perl dinámicos de sesión/auth para evitar stale data
-    if (url.pathname.includes('/api/') || url.pathname.includes('/auth/')) {
+    // Omitir orígenes externos (CDN/Google Fonts) y endpoints Perl dinámicos para evitar stale data y fallos de Response
+    if (url.origin !== self.location.origin) {
+        return;
+    }
+    if (url.pathname.includes('/api/') || url.pathname.includes('/auth/') || url.pathname.endsWith('.pl')) {
         return;
     }
 
@@ -71,7 +74,6 @@ self.addEventListener('fetch', (event) => {
         event.respondWith(
             fetch(event.request)
                 .then((response) => {
-                    // Guardar copia fresca en caché
                     if (response && response.status === 200) {
                         const copy = response.clone();
                         caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
@@ -80,14 +82,20 @@ self.addEventListener('fetch', (event) => {
                 })
                 .catch(() => {
                     return caches.match(event.request).then((cached) => {
-                        return cached || caches.match('./index.html');
+                        return cached || caches.match('./index.html').then((fallback) => {
+                            return fallback || new Response('Sin conexión disponible.', {
+                                status: 503,
+                                statusText: 'Service Unavailable',
+                                headers: { 'Content-Type': 'text/plain; charset=UTF-8' }
+                            });
+                        });
                     });
                 })
         );
         return;
     }
 
-    // Para recursos estáticos (CSS, JS, Fonts, Img): Stale-While-Revalidate
+    // Para recursos estáticos del mismo origen (CSS, JS, Img): Stale-While-Revalidate seguro
     event.respondWith(
         caches.match(event.request).then((cachedResponse) => {
             const fetchPromise = fetch(event.request)
@@ -101,7 +109,10 @@ self.addEventListener('fetch', (event) => {
                     return networkResponse;
                 })
                 .catch(() => {
-                    // Si falla la red, el retorno de cachedResponse bastará
+                    return cachedResponse || new Response('', {
+                        status: 503,
+                        statusText: 'Service Unavailable'
+                    });
                 });
 
             return cachedResponse || fetchPromise;

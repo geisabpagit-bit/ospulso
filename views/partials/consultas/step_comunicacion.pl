@@ -403,11 +403,23 @@ sub render_step_comunicacion {
             if (pacInp) pacInp.value = pacId;
 
             const f = document.getElementById('formNuevoConsentimientoWizard');
-            if (f) f.reset();
+            if (f) {
+                if (typeof f.reset === 'function') {
+                    f.reset();
+                } else {
+                    ['wiz_cons_proc', 'wiz_cons_obj', 'wiz_cons_ben', 'wiz_cons_ries', 'wiz_cons_alt', 'wiz_firma_paciente', 'wiz_firma_medico'].forEach(function(id) {
+                        const el = document.getElementById(id);
+                        if (el) el.value = '';
+                    });
+                }
+            }
             limpiarCanvasWiz('paciente');
             limpiarCanvasWiz('medico');
 
             const modalEl = document.getElementById('modalNuevoConsentimientoWizard');
+            if (modalEl && modalEl.parentElement !== document.body) {
+                document.body.appendChild(modalEl);
+            }
             const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
             modal.show();
 
