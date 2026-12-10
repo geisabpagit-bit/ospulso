@@ -654,7 +654,8 @@ my $estudios_txt = @est_parts ? join(' · ', @est_parts) : '';
 my $datos_alarma_txt = fix_utf8($d_cons->{datos_alarma} || '');
 
 # Hash criptográfico real NOM-151 + URL pública QR en ospulso.com
-my $cadena_original = "||NOM-024|$anio_actual|$folio|" . ($paciente->{curp} || "EXP-$paciente->{id}") . "|" . ($medico->{cedula_prof} || $medico->{id}) . "|$fecha_emision_iso||";
+my $anio_doc = ($fecha_emision_iso =~ /^(\d{4})/) ? $1 : $anio_actual;
+my $cadena_original = "||NOM-024|$anio_doc|$folio|" . ($paciente->{curp} || "EXP-$paciente->{id}") . "|" . ($medico->{cedula_prof} || $medico->{id}) . "|$fecha_emision_iso||";
 my $hash_real = ($d_cons->{hash_nom151} && $d_cons->{hash_nom151} =~ /^[A-Fa-f0-9]{16,64}$/)
     ? uc($d_cons->{hash_nom151})
     : uc(sha256_hex(encode_utf8($cadena_original)));

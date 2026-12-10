@@ -612,16 +612,26 @@
         print-color-adjust: exact !important;
     }
 
-    /* Ocultar Chrome del navegador, modal, toolbar y separadores */
+    /* Ocultar Chrome del navegador, wizard de fondo, modal chrome, toolbar y separadores */
     .clinical-multipage-toolbar,
     .clinical-page-separator,
     .modal-header,
     .modal-footer,
+    .modal-backdrop,
     .no-print,
     .btn-close,
+    .sdm-layout-wrapper,
+    .sdm-main-content,
+    .soap-mt-header,
+    .wizard-card-container,
+    #formConsultaPrivada,
+    #boveda-drawer-panel,
+    .sdm-bottom-nav,
+    .sdm-main-bottom-nav,
     nav,
     header,
     aside,
+    main,
     #sidebar-wrapper,
     #header-wrapper {
         display: none !important;

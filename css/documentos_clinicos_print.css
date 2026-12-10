@@ -1,0 +1,983 @@
+/**
+ * OSpulso / SDM 2.0 - Sistema Unificado de Visores Documentales Two-Tier e Impresión
+ * Aplica a: Nota SOAP (consulta_detalles.pl), Consentimiento, Recibo Consultorio,
+ *           Nota/Alta Quirúrgica, Ficha de Identificación, Expediente Completo y
+ *           Validador Público QR (views/validar_documento.pl).
+ * Paleta: Medentia Aura / Clinical Pulse (Navy #0A2A66 + Teal #00C0B5 / #19B7A5)
+ */
+
+:root {
+    --doc-navy: #0A2A66;
+    --doc-navy-deep: #0D2238;
+    --doc-ink: #0F172A;
+    --doc-teal: #00C0B5;
+    --doc-teal-dark: #00847D;
+    --doc-bg: #EEF2F7;
+    --doc-surface: #FFFFFF;
+    --doc-neutral: #F8FAFC;
+    --doc-border: #E2E8F0;
+    --doc-muted: #64748B;
+    --doc-danger-bg: #FEF2F2;
+    --doc-danger-border: #FCA5A5;
+    --doc-danger-ink: #991B1B;
+    --doc-safe-bg: #ECFDF5;
+    --doc-safe-border: #A7F3D0;
+    --doc-safe-ink: #065F46;
+    --doc-warn-bg: #FFFBEB;
+    --doc-warn-border: #FDE68A;
+    --doc-warn-ink: #92400E;
+}
+
+* {
+    box-sizing: border-box;
+}
+
+body.doc-viewer-body {
+    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    background-color: var(--doc-bg);
+    color: var(--doc-ink);
+    margin: 0;
+    padding: 0;
+    -webkit-font-smoothing: antialiased;
+}
+
+/* ==========================================================================
+   1. CABECERA TWO-TIER UNIFICADA (.doc-mt-shell.no-print)
+   ========================================================================== */
+.doc-mt-shell {
+    position: sticky;
+    top: 0;
+    z-index: 1050;
+    box-shadow: 0 6px 24px rgba(10, 42, 102, 0.12);
+}
+
+.doc-mt-tier1 {
+    background: linear-gradient(135deg, #0A2A66 0%, #0D357A 58%, #0E4D7C 100%);
+    color: #ffffff;
+    padding: 0.72rem 1.25rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+}
+
+.doc-t1-left {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    min-width: 0;
+    flex: 1 1 300px;
+}
+
+.doc-btn-back {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.42rem;
+    padding: 0.42rem 0.92rem;
+    min-height: 38px;
+    border-radius: 9999px;
+    background: rgba(255, 255, 255, 0.14);
+    border: 1px solid rgba(255, 255, 255, 0.28);
+    color: #ffffff;
+    font-size: 0.8rem;
+    font-weight: 700;
+    text-decoration: none;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: all 0.18s ease;
+}
+
+.doc-btn-back:hover,
+.doc-btn-back:focus {
+    background: rgba(255, 255, 255, 0.24);
+    color: #ffffff;
+    border-color: rgba(255, 255, 255, 0.45);
+}
+
+.doc-t1-identity {
+    min-width: 0;
+}
+
+.doc-t1-title-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+}
+
+.doc-t1-title {
+    font-size: 0.98rem;
+    font-weight: 800;
+    color: #ffffff;
+    margin: 0;
+    letter-spacing: -0.2px;
+}
+
+.doc-t1-folio {
+    background: rgba(0, 192, 181, 0.22);
+    border: 1px solid rgba(0, 192, 181, 0.55);
+    color: #CCFBF1;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.72rem;
+    font-weight: 700;
+    padding: 0.14rem 0.55rem;
+    border-radius: 9999px;
+}
+
+.doc-t1-sub {
+    font-size: 0.74rem;
+    color: rgba(226, 232, 240, 0.9);
+    margin-top: 0.1rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.doc-t1-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+}
+
+.doc-btn-t1 {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    min-height: 38px;
+    padding: 0.4rem 0.95rem;
+    border-radius: 9999px;
+    font-size: 0.8rem;
+    font-weight: 700;
+    border: 1px solid transparent;
+    cursor: pointer;
+    text-decoration: none;
+    white-space: nowrap;
+    transition: all 0.18s ease;
+}
+
+.doc-btn-t1-primary {
+    background: var(--doc-teal);
+    color: var(--doc-navy-deep);
+    box-shadow: 0 4px 12px rgba(0, 192, 181, 0.35);
+}
+.doc-btn-t1-primary:hover {
+    background: #14D4C8;
+    color: var(--doc-navy-deep);
+}
+
+.doc-btn-t1-secondary {
+    background: rgba(255, 255, 255, 0.12);
+    color: #ffffff;
+    border-color: rgba(255, 255, 255, 0.28);
+}
+.doc-btn-t1-secondary:hover {
+    background: rgba(255, 255, 255, 0.22);
+    color: #ffffff;
+}
+
+.doc-btn-t1-wa {
+    background: rgba(34, 197, 94, 0.18);
+    color: #DCFCE7;
+    border-color: rgba(74, 222, 128, 0.45);
+}
+.doc-btn-t1-wa:hover {
+    background: #16A34A;
+    color: #ffffff;
+}
+
+.doc-mt-tier2 {
+    background: #ffffff;
+    border-bottom: 1px solid var(--doc-border);
+    padding: 0.52rem 1.25rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+}
+
+.doc-t2-pills {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+}
+
+.doc-meta-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.26rem 0.68rem;
+    border-radius: 9999px;
+    font-size: 0.72rem;
+    font-weight: 700;
+    border: 1px solid var(--doc-border);
+    background: var(--doc-neutral);
+    color: var(--doc-ink);
+}
+
+.doc-meta-pill.is-norm {
+    background: var(--doc-safe-bg);
+    border-color: var(--doc-safe-border);
+    color: var(--doc-safe-ink);
+}
+
+.doc-meta-pill.is-info {
+    background: #EFF6FF;
+    border-color: #BFDBFE;
+    color: #1E40AF;
+}
+
+.doc-meta-pill.is-warn {
+    background: var(--doc-warn-bg);
+    border-color: var(--doc-warn-border);
+    color: var(--doc-warn-ink);
+}
+
+.doc-meta-pill.is-danger {
+    background: var(--doc-danger-bg);
+    border-color: var(--doc-danger-border);
+    color: var(--doc-danger-ink);
+}
+
+.doc-t2-controls {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+
+.doc-mode-switch {
+    display: inline-flex;
+    align-items: center;
+    background: #F1F5F9;
+    border: 1px solid var(--doc-border);
+    border-radius: 9999px;
+    padding: 2px;
+    gap: 2px;
+}
+
+.doc-mode-btn {
+    border: none;
+    background: transparent;
+    color: #475569;
+    font-size: 0.75rem;
+    font-weight: 700;
+    padding: 0.3rem 0.78rem;
+    border-radius: 9999px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    transition: all 0.15s ease;
+}
+
+.doc-mode-btn.active {
+    background: var(--doc-navy);
+    color: #ffffff;
+    box-shadow: 0 2px 6px rgba(10, 42, 102, 0.22);
+}
+
+/* ==========================================================================
+   2. CONTENEDORES DE HOJAS, MEMBRETE INSTITUCIONAL Y BENTO CLÍNICO
+   ========================================================================== */
+.doc-paper-stage {
+    padding: 1.5rem 1rem 3rem;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 1.25rem;
+}
+
+.doc-paper-card {
+    width: 100%;
+    max-width: 850px;
+    background: #ffffff;
+    border-radius: 1rem;
+    border: 1px solid var(--doc-border);
+    box-shadow: 0 12px 34px rgba(10, 42, 102, 0.08);
+    padding: 2rem 2.25rem;
+}
+
+.doc-org-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 1rem;
+    border-bottom: 2px solid var(--doc-navy);
+    padding-bottom: 0.9rem;
+    margin-bottom: 1.25rem;
+}
+
+.doc-org-brand {
+    display: flex;
+    align-items: center;
+    gap: 0.85rem;
+    min-width: 0;
+}
+
+.doc-org-logo {
+    width: 52px;
+    height: 52px;
+    object-fit: contain;
+    border-radius: 0.5rem;
+    flex-shrink: 0;
+}
+
+.doc-org-title {
+    font-family: 'Outfit', 'Plus Jakarta Sans', sans-serif;
+    font-size: 1.2rem;
+    font-weight: 800;
+    color: var(--doc-navy);
+    margin: 0;
+    line-height: 1.2;
+}
+
+.doc-org-razon {
+    font-size: 0.74rem;
+    font-weight: 700;
+    color: #334155;
+    margin-top: 2px;
+}
+
+.doc-org-meta {
+    font-size: 0.72rem;
+    color: var(--doc-muted);
+    line-height: 1.38;
+    margin-top: 3px;
+}
+
+.doc-org-folio-col {
+    text-align: right;
+    flex-shrink: 0;
+}
+
+.doc-norm-tag {
+    display: inline-block;
+    background: var(--doc-teal);
+    color: var(--doc-navy-deep);
+    font-size: 0.65rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+    padding: 0.2rem 0.6rem;
+    border-radius: 0.35rem;
+    margin-bottom: 0.25rem;
+}
+
+.doc-folio-heading {
+    font-size: 0.95rem;
+    font-weight: 800;
+    color: var(--doc-navy);
+    letter-spacing: 0.2px;
+}
+
+.doc-folio-meta {
+    font-size: 0.72rem;
+    color: var(--doc-muted);
+    font-family: 'JetBrains Mono', monospace;
+}
+
+.doc-section-heading {
+    font-size: 0.82rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.45px;
+    color: var(--doc-navy);
+    border-left: 3.5px solid var(--doc-teal);
+    background: #F1F5F9;
+    padding: 0.38rem 0.7rem;
+    border-radius: 0 0.45rem 0.45rem 0;
+    margin: 1.15rem 0 0.65rem;
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+}
+
+.doc-info-box {
+    background: var(--doc-neutral);
+    border: 1px solid var(--doc-border);
+    border-radius: 0.65rem;
+    padding: 0.85rem 1rem;
+    font-size: 0.84rem;
+    line-height: 1.5;
+}
+
+.doc-legal-box {
+    background: var(--doc-warn-bg);
+    border: 1px solid var(--doc-warn-border);
+    border-left: 4px solid #F59E0B;
+    border-radius: 0.65rem;
+    padding: 0.95rem 1.15rem;
+    font-size: 0.82rem;
+    color: #78350F;
+}
+
+.doc-sig-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 1.25rem;
+    margin-top: 1.5rem;
+    align-items: end;
+}
+
+.doc-sig-box {
+    text-align: center;
+}
+
+.doc-sig-pad {
+    border: 1px solid var(--doc-border);
+    border-radius: 0.6rem;
+    background: var(--doc-neutral);
+    min-height: 92px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0.5rem;
+    margin-bottom: 0.45rem;
+}
+
+.doc-sig-img {
+    max-height: 82px;
+    max-width: 100%;
+    object-fit: contain;
+}
+
+.doc-qr-strip {
+    margin-top: 1.25rem;
+    padding: 0.75rem 1rem;
+    background: var(--doc-neutral);
+    border: 1px solid var(--doc-border);
+    border-radius: 0.65rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+}
+
+.doc-qr-img {
+    width: 66px;
+    height: 66px;
+    border: 1px solid #CBD5E1;
+    border-radius: 6px;
+    padding: 2px;
+    background: #ffffff;
+    flex-shrink: 0;
+}
+
+.doc-footer-legal {
+    border-top: 1px solid #CBD5E1;
+    margin-top: 1.5rem;
+    padding-top: 0.8rem;
+    font-size: 0.72rem;
+    color: var(--doc-muted);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+
+/* ==========================================================================
+   3. DASHBOARD BENTO CLÍNICO (views/consulta_detalles.pl)
+   ========================================================================== */
+.bento-wrapper {
+    max-width: 1280px;
+    margin: 1.4rem auto 3rem;
+    padding: 0 1rem;
+}
+
+.bento-card-pro {
+    background: #ffffff;
+    border-radius: 1rem;
+    border: 1px solid var(--doc-border);
+    box-shadow: 0 4px 18px rgba(15, 23, 42, 0.04);
+    padding: 1.2rem 1.4rem;
+    height: 100%;
+}
+
+.bento-header-badge {
+    font-size: 0.72rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: var(--doc-teal-dark);
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    margin-bottom: 0.45rem;
+}
+
+.bento-title-main {
+    font-size: 1.05rem;
+    font-weight: 800;
+    color: var(--doc-navy);
+    margin-bottom: 0.9rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-bottom: 1px solid #F1F5F9;
+    padding-bottom: 0.55rem;
+}
+
+.data-label-bento {
+    font-size: 0.7rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.45px;
+    color: var(--doc-muted);
+    margin-bottom: 0.18rem;
+}
+
+.data-val-bento {
+    font-size: 0.9rem;
+    font-weight: 600;
+    color: #1E293B;
+    margin-bottom: 0.8rem;
+    line-height: 1.48;
+}
+
+.vital-box-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(100px, 1fr));
+    gap: 0.6rem;
+    margin-bottom: 0.75rem;
+}
+
+.vital-tile {
+    background: var(--doc-neutral);
+    border: 1px solid var(--doc-border);
+    border-radius: 0.7rem;
+    padding: 0.68rem 0.45rem;
+    text-align: center;
+}
+
+.vital-tile-val {
+    font-size: 1.12rem;
+    font-weight: 800;
+    color: var(--doc-navy);
+}
+
+.vital-tile-lbl {
+    font-size: 0.66rem;
+    font-weight: 700;
+    color: var(--doc-muted);
+    text-transform: uppercase;
+}
+
+.critical-allergy-banner {
+    background-color: var(--doc-danger-bg);
+    border: 1px solid var(--doc-danger-border);
+    border-left: 4px solid #DC2626;
+    color: var(--doc-danger-ink);
+    padding: 0.75rem 1rem;
+    border-radius: 0.6rem;
+    font-size: 0.84rem;
+    margin-bottom: 1.15rem;
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+}
+
+#view-wysiwyg-container {
+    display: none;
+}
+
+.sheet-logo-zone {
+    flex-shrink: 0;
+    width: 48px;
+    height: 48px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.sheet-logo-img {
+    width: 44px !important;
+    height: 44px !important;
+    max-height: 44px !important;
+    max-width: 44px !important;
+    object-fit: contain !important;
+    border-radius: 4px;
+    display: block !important;
+}
+
+/* ==========================================================================
+   4. RECIBO DE CONSULTORIO PRIVADO (Ticket 440px)
+   ========================================================================== */
+.ticket-stage {
+    padding: 1.5rem 1rem 3rem;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+}
+
+.ticket-wrapper {
+    width: 100%;
+    max-width: 460px;
+    background: #ffffff;
+    border-radius: 16px;
+    box-shadow: 0 12px 28px -5px rgba(10, 42, 102, 0.1);
+    padding: 24px;
+    border: 1px solid var(--doc-border);
+}
+
+.ticket-header-negocio {
+    text-align: center;
+    border-bottom: 2px solid var(--doc-navy);
+    padding-bottom: 14px;
+    margin-bottom: 14px;
+}
+
+.ticket-logo {
+    max-height: 48px;
+    max-width: 120px;
+    object-fit: contain;
+    margin-bottom: 6px;
+}
+
+.ticket-title {
+    font-family: 'Outfit', sans-serif;
+    font-size: 1.2rem;
+    font-weight: 800;
+    color: var(--doc-navy);
+    margin: 0 0 4px 0;
+}
+
+.ticket-medico-sub {
+    font-size: 0.92rem;
+    font-weight: 700;
+    color: #0F766E;
+    margin: 0 0 2px 0;
+}
+
+.ticket-meta {
+    font-size: 0.76rem;
+    color: var(--doc-muted);
+    margin: 2px 0;
+    line-height: 1.32;
+}
+
+.ticket-badge-folio {
+    display: inline-block;
+    background: #F0FDFA;
+    color: #0F766E;
+    border: 1px solid #99F6E4;
+    padding: 4px 12px;
+    border-radius: 9999px;
+    font-weight: 800;
+    font-size: 0.82rem;
+    letter-spacing: 0.4px;
+    margin-top: 8px;
+}
+
+.ticket-badge-borrador {
+    background: var(--doc-warn-bg);
+    color: var(--doc-warn-ink);
+    border-color: var(--doc-warn-border);
+}
+
+.ticket-info-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 5px;
+    font-size: 0.82rem;
+    background: var(--doc-neutral);
+    padding: 10px 12px;
+    border-radius: 10px;
+    border: 1px solid var(--doc-border);
+    margin-bottom: 14px;
+}
+
+.ticket-info-row {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.ticket-info-label {
+    color: var(--doc-muted);
+    font-weight: 600;
+    text-transform: uppercase;
+    font-size: 0.7rem;
+}
+
+.ticket-info-val {
+    font-weight: 700;
+    color: var(--doc-navy);
+    text-align: right;
+}
+
+.ticket-table-items {
+    width: 100%;
+    border-collapse: collapse;
+    margin-bottom: 14px;
+}
+
+.ticket-table-items th {
+    font-size: 0.7rem;
+    text-transform: uppercase;
+    color: #475569;
+    background: #F1F5F9;
+    padding: 6px 4px;
+    border-top: 1px solid #CBD5E1;
+    border-bottom: 1px solid #CBD5E1;
+}
+
+.ticket-table-items td {
+    padding: 6px 4px;
+    border-bottom: 1px dashed #CBD5E1;
+    font-size: 0.83rem;
+}
+
+.ticket-totales-box {
+    background: var(--doc-neutral);
+    border: 1px solid var(--doc-border);
+    border-radius: 10px;
+    padding: 10px 14px;
+    margin-bottom: 12px;
+}
+
+.ticket-total-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 0.86rem;
+    margin-bottom: 4px;
+}
+
+.ticket-total-principal {
+    font-family: 'Outfit', sans-serif;
+    font-size: 1.2rem;
+    font-weight: 900;
+    color: var(--doc-navy);
+    padding-top: 6px;
+    border-top: 1px dashed #CBD5E1;
+    margin-top: 6px;
+}
+
+.ticket-footer {
+    text-align: center;
+    font-size: 0.72rem;
+    color: #64748B;
+    margin-top: 12px;
+    line-height: 1.4;
+}
+
+/* ==========================================================================
+   5. VALIDADOR PÚBLICO AISLADO QR (views/validar_documento.pl)
+   ========================================================================== */
+.qr-public-wrap {
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 1.5rem 1rem;
+    background: radial-gradient(circle at top, #E0F2FE 0%, #EEF2F7 55%, #E2E8F0 100%);
+}
+
+.qr-public-card {
+    width: 100%;
+    max-width: 620px;
+    background: #ffffff;
+    border-radius: 1.25rem;
+    border: 1px solid var(--doc-border);
+    box-shadow: 0 20px 50px rgba(10, 42, 102, 0.14);
+    overflow: hidden;
+}
+
+.qr-public-header {
+    background: linear-gradient(135deg, #0A2A66 0%, #0E4D7C 100%);
+    color: #ffffff;
+    padding: 1.25rem 1.5rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+}
+
+.qr-public-status {
+    padding: 1rem 1.5rem;
+    display: flex;
+    align-items: center;
+    gap: 0.85rem;
+    border-bottom: 1px solid var(--doc-border);
+}
+
+.qr-public-status.is-valid {
+    background: var(--doc-safe-bg);
+    color: var(--doc-safe-ink);
+}
+
+.qr-public-status.is-expired {
+    background: var(--doc-warn-bg);
+    color: var(--doc-warn-ink);
+}
+
+.qr-public-status.is-invalid {
+    background: var(--doc-danger-bg);
+    color: var(--doc-danger-ink);
+}
+
+.qr-public-body {
+    padding: 1.35rem 1.5rem;
+}
+
+.qr-kv-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 0.75rem;
+    margin-bottom: 1rem;
+}
+
+.qr-kv-item {
+    background: var(--doc-neutral);
+    border: 1px solid var(--doc-border);
+    border-radius: 0.65rem;
+    padding: 0.6rem 0.8rem;
+}
+
+.qr-kv-lbl {
+    font-size: 0.66rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+    color: var(--doc-muted);
+}
+
+.qr-kv-val {
+    font-size: 0.86rem;
+    font-weight: 700;
+    color: var(--doc-ink);
+    margin-top: 2px;
+    word-break: break-word;
+}
+
+.qr-public-footer {
+    padding: 0.9rem 1.5rem 1.2rem;
+    background: var(--doc-neutral);
+    border-top: 1px solid var(--doc-border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+}
+
+/* Estado vacío / error */
+.doc-empty-wrap {
+    min-height: calc(100vh - 130px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 2rem 1rem;
+}
+
+.doc-empty-card {
+    max-width: 500px;
+    width: 100%;
+    background: #ffffff;
+    border-radius: 1.25rem;
+    border: 1px solid var(--doc-border);
+    box-shadow: 0 12px 32px rgba(10, 42, 102, 0.08);
+    padding: 2.25rem 1.75rem;
+    text-align: center;
+}
+
+/* ==========================================================================
+   6. RESPONSIVIDAD MÓVIL (< 768px)
+   ========================================================================== */
+@media (max-width: 767.98px) {
+    .doc-mt-tier1,
+    .doc-mt-tier2 {
+        padding: 0.6rem 0.85rem;
+    }
+    .doc-btn-back,
+    .doc-btn-t1 {
+        min-height: 44px;
+    }
+    .doc-paper-card {
+        padding: 1.25rem 1rem;
+    }
+    .doc-org-header {
+        flex-direction: column;
+    }
+    .doc-org-folio-col {
+        text-align: left;
+    }
+    .doc-sig-grid,
+    .qr-kv-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* ==========================================================================
+   7. REGLAS ESTRICTAS DE IMPRESIÓN (@media print)
+   ========================================================================== */
+@media print {
+    @page {
+        size: letter portrait;
+        margin: 8mm 10mm;
+    }
+    body,
+    body.doc-viewer-body {
+        background: #ffffff !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+    }
+    .doc-mt-shell,
+    .topbar-control,
+    .pdf-multipage-toolbar,
+    .no-print,
+    .bento-wrapper,
+    .page-break-indicator-web {
+        display: none !important;
+    }
+    #view-wysiwyg-container {
+        display: block !important;
+        background: #ffffff !important;
+        padding: 0 !important;
+    }
+    .doc-paper-stage,
+    .ticket-stage,
+    .pdf-sheets-scroll-area {
+        padding: 0 !important;
+        margin: 0 !important;
+        background: #ffffff !important;
+    }
+    .doc-paper-card,
+    .ticket-wrapper {
+        box-shadow: none !important;
+        border: none !important;
+        border-radius: 0 !important;
+        max-width: 100% !important;
+        width: 100% !important;
+        padding: 0 !important;
+        margin: 0 !important;
+    }
+    .clinical-sheet {
+        box-shadow: none !important;
+        border: none !important;
+        margin: 0 !important;
+        width: 100% !important;
+        min-height: auto !important;
+        page-break-after: always !important;
+        break-after: page !important;
+    }
+    .clinical-sheet:last-child {
+        page-break-after: avoid !important;
+        break-after: avoid !important;
+    }
+    .doc-sig-grid,
+    .doc-qr-strip,
+    .doc-info-box {
+        page-break-inside: avoid !important;
+        break-inside: avoid !important;
+    }
+}

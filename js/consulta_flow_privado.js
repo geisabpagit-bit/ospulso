@@ -1347,6 +1347,7 @@ const SOAPReactiveEngine = {
         const cfg = document.getElementById('js-config');
         const pacTel = cfg ? (cfg.getAttribute('data-pac-tel') || '') : '';
         const pacNombre = cfg ? (cfg.getAttribute('data-pac-nombre') || 'Paciente') : 'Paciente';
+        const orgNombre = cfg ? (cfg.getAttribute('data-org-nombre') || 'Consultorio Médico') : 'Consultorio Médico';
 
         if (typeof Swal !== 'undefined') {
             Swal.fire({
@@ -1367,7 +1368,7 @@ const SOAPReactiveEngine = {
             }).then((res) => {
                 if (res.isConfirmed) {
                     const tel = (document.getElementById('swal-pac-tel').value || '').replace(/[^0-9]/g, '');
-                    const msg = encodeURIComponent(`Estimado(a) ${pacNombre}, adjuntamos su Nota Médica Oficial SOAP y Receta COFEPRIS emitida por OsPulso Clinical Suite. Validación NOM-024.`);
+                    const msg = encodeURIComponent(`Estimado(a) ${pacNombre}, adjuntamos su Nota Médica Oficial SOAP y Receta COFEPRIS emitida por ${orgNombre}. Validación NOM-024.`);
                     window.open(`https://wa.me/${tel}?text=${msg}`, '_blank');
                 }
             });
@@ -1406,72 +1407,82 @@ const SOAPReactiveEngine = {
         return Math.min(score, 100);
     },
 
-    // Modal Visor Multi-Página PDF (2 Páginas Carta 8.5" x 11") NOM-004 / NOM-024
+    // Modal Visor Multi-Página PDF (2 Páginas Carta 8.5" x 11") NOM-004 / NOM-024 — CERO HARDCODES DEMO
     abrirModalPDFNotaQR: function() {
         const cfg = document.getElementById('js-config');
-        const pacNombre = cfg ? (cfg.getAttribute('data-pac-nombre') || 'Paciente') : 'Paciente';
+        const pacNombre = cfg ? (cfg.getAttribute('data-pac-nombre') || 'Sin registro') : 'Sin registro';
         const pacCurp = cfg ? (cfg.getAttribute('data-pac-curp') || '') : '';
-        const pacEdad = cfg ? (cfg.getAttribute('data-pac-edad') || '30') : '30';
-        const pacSexo = cfg ? (cfg.getAttribute('data-pac-sexo') || 'No especificado') : 'No especificado';
-        const pacTel = cfg ? (cfg.getAttribute('data-pac-tel') || '+52 (55) 0000-0000') : '+52 (55) 0000-0000';
-        const idPac = cfg ? (cfg.getAttribute('data-id-paciente') || '0001') : '0001';
-        const expFolio = `EXP-${String(idPac).padStart(4, '0')}`;
+        const pacEdad = cfg ? (cfg.getAttribute('data-pac-edad') || '') : '';
+        const pacSexo = cfg ? (cfg.getAttribute('data-pac-sexo') || '') : '';
+        const pacTel = cfg ? (cfg.getAttribute('data-pac-tel') || '') : '';
+        const idPac = cfg ? (cfg.getAttribute('data-id-paciente') || '') : '';
+        const expFolio = idPac ? `EXP-${idPac}` : 'Sin expediente';
 
         const medNombre = cfg ? (cfg.getAttribute('data-med-nombre') || 'Médico Tratante') : 'Médico Tratante';
-        const medCedula = cfg ? (cfg.getAttribute('data-med-cedula') || '8492019') : '8492019';
+        const medCedula = cfg ? (cfg.getAttribute('data-med-cedula') || '') : '';
         const medEspe = cfg ? (cfg.getAttribute('data-med-espe') || 'Medicina General') : 'Medicina General';
-        const orgNombre = cfg ? (cfg.getAttribute('data-org-nombre') || 'OsPulso Clinical Suite 5S') : 'OsPulso Clinical Suite 5S';
-        const orgDom = cfg ? (cfg.getAttribute('data-org-domicilio') || 'Av. Álvaro Obregón 121, Sede Roma Norte, CDMX · CLUES: DFSSA003421 · Lic. Sanitaria: 23-AM-09-015-882') : 'Av. Álvaro Obregón 121, Sede Roma Norte, CDMX · CLUES: DFSSA003421 · Lic. Sanitaria: 23-AM-09-015-882';
+        const orgNombre = cfg ? (cfg.getAttribute('data-org-nombre') || 'Organización Médica') : 'Organización Médica';
+        const orgDom = cfg ? (cfg.getAttribute('data-org-domicilio') || '') : '';
+        const orgTel = cfg ? (cfg.getAttribute('data-org-telefono') || '') : '';
+        const orgRfc = cfg ? (cfg.getAttribute('data-org-rfc') || '') : '';
+        const orgClues = cfg ? (cfg.getAttribute('data-org-clues') || '') : '';
+        const orgLogo = cfg ? (cfg.getAttribute('data-org-logo') || '../favicon/favicon.svg') : '../favicon/favicon.svg';
+        const tipoOrg = cfg ? (cfg.getAttribute('data-tipo-organizacion') || 'Consulta Médica') : 'Consulta Médica';
         const hoyFecha = cfg ? (cfg.getAttribute('data-hoy-fecha') || new Date().toISOString().slice(0, 10)) : new Date().toISOString().slice(0, 10);
-        const hoyHora = cfg ? (cfg.getAttribute('data-hoy-hora') || new Date().toLocaleTimeString()) : new Date().toLocaleTimeString();
+        const hoyHora = cfg ? (cfg.getAttribute('data-hoy-hora') || new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })) : '';
 
-        const folioNota = `NM-${hoyFecha.replace(/-/g, '')}-${String(idPac).padStart(4, '0')}`;
+        const folioNota = `NM-${hoyFecha.replace(/-/g, '')}-${idPac || '0'}`;
 
-        // Subjetivo
-        const motivo = (document.getElementById('f_motivo_consulta') ? document.getElementById('f_motivo_consulta').value : '') || 'Sin motivo de consulta registrado.';
-        const eva = document.getElementById('f_eva_dolor') ? document.getElementById('f_eva_dolor').value : '0';
-        const evolucion = (document.getElementById('f_evolucion') ? document.getElementById('f_evolucion').value : '') || 'Evolución clínica dentro de parámetros esperados sin signos de gravedad referidos.';
-        const inicioSintomas = (document.getElementById('f_inicio_sintomas') ? document.getElementById('f_inicio_sintomas').value : '') || '4 días';
-        const antecedentes = (document.getElementById('f_antecedentes_patologicos') ? document.getElementById('f_antecedentes_patologicos').value : '') || 'Interrogados y negados para enfermedades crónico-degenerativas.';
-        const alergias = (document.getElementById('f_alergias') ? document.getElementById('f_alergias').value : '') || 'Sin alergias medicamentosas conocidas (NKDA)';
-        const hasAlergias = alergias && !alergias.toUpperCase().includes('NKDA') && !alergias.toUpperCase().includes('SIN ALERGIA');
+        // Subjetivo (solo datos capturados, cero texto clínico inventado)
+        const valById = (id) => {
+            const el = document.getElementById(id);
+            return el ? (el.value || '').trim() : '';
+        };
+        const motivo = valById('f_motivo_consulta') || 'Sin registro';
+        const eva = valById('f_eva_dolor') || '0';
+        const evolucion = valById('f_evolucion') || 'Sin registro';
+        const inicioSintomas = valById('f_inicio_sintomas') || 'Sin registro';
+        const antecedentes = valById('f_antecedentes_patologicos') || 'Sin registro';
+        const chkNkda = document.getElementById('check_nkda');
+        const alergiasRaw = valById('f_alergias');
+        const hasAlergias = !(chkNkda && chkNkda.checked) && alergiasRaw !== '' && !/^(nkda|negad\w*|ningun\w*|sin alergia)/i.test(alergiasRaw);
+        const alergias = hasAlergias ? alergiasRaw : 'Sin alergias medicamentosas conocidas (NKDA)';
 
-        // Objetivo / Somatometría
-        const ta = (document.getElementById('ef_ta') ? document.getElementById('ef_ta').value : '') || '120/80';
-        const fc = (document.getElementById('ef_fc') ? document.getElementById('ef_fc').value : '') || '76';
-        const fr = (document.getElementById('ef_fr') ? document.getElementById('ef_fr').value : '') || '18';
-        const temp = (document.getElementById('ef_temp') ? document.getElementById('ef_temp').value : '') || '36.6';
-        const spo2 = (document.getElementById('ef_spo2') ? document.getElementById('ef_spo2').value : '') || '98';
-        const gluc = (document.getElementById('ef_glucosa') ? document.getElementById('ef_glucosa').value : '') || '95';
-        const peso = (document.getElementById('ef_peso') ? document.getElementById('ef_peso').value : '') || '70.0';
-        const talla = (document.getElementById('ef_talla') ? document.getElementById('ef_talla').value : '') || '170';
-        const imc = (document.getElementById('ef_imc') ? document.getElementById('ef_imc').value : '') || '24.2';
+        // Objetivo / Somatometría (cero signos vitales inventados)
+        const ta = valById('ef_ta') || '--';
+        const fc = valById('ef_fc') || '--';
+        const fr = valById('ef_fr') || '--';
+        const temp = valById('ef_temp') || '--';
+        const spo2 = valById('ef_spo2') || '--';
+        const gluc = valById('ef_glucosa') || '--';
+        const peso = valById('ef_peso') || '--';
+        const imc = valById('ef_imc') || '--';
 
-        // Exploración Física Extensa
-        const habitus = (document.getElementById('ef_inspeccion_general') ? document.getElementById('ef_inspeccion_general').value : '') || 'Paciente orientado en tiempo, espacio y persona. Marcha normal, sin facies de dolor.';
-        const cabeza = (document.getElementById('cef_cabeza_cuello') ? document.getElementById('cef_cabeza_cuello').value : '') || 'Normocéfalo, pupilas isocóricas normorreflectivas, mucosa oral bien hidratada.';
-        const torax = (document.getElementById('cef_torax') ? document.getElementById('cef_torax').value : '') || 'Normolíneo, campos pulmonares bien ventilados sin ruidos agregados, ruidos cardíacos rítmicos.';
-        const abdomen = (document.getElementById('cef_abdomen') ? document.getElementById('cef_abdomen').value : '') || 'Blando, depresible, no doloroso a la palpación media ni profunda, peristalsis presente.';
-        const extremidades = (document.getElementById('cef_extremidades') ? document.getElementById('cef_extremidades').value : '') || 'Íntegras, eutróficas, arcos de movimiento completos, pulsos distales presentes y simétricos.';
-        const neuro = (document.getElementById('cef_neuro') ? document.getElementById('cef_neuro').value : '') || 'Reflejos osteotendinosos conservados 2/4 simétricos, sensibilidad distal intacta.';
-        const hallazgos = (document.getElementById('f_exploracion_hallazgos') ? document.getElementById('f_exploracion_hallazgos').value : '') || 'Exploración física sistemática sin hallazgos patológicos adicionales.';
+        // Exploración Física Cefalocaudal
+        const habitus = valById('ef_inspeccion_general') || 'Sin registro';
+        const cabeza = valById('cef_cabeza_cuello') || 'Sin registro';
+        const torax = valById('cef_torax') || 'Sin registro';
+        const abdomen = valById('cef_abdomen') || 'Sin registro';
+        const extremidades = valById('cef_extremidades') || 'Sin registro';
+        const neuro = valById('cef_neuro') || 'Sin registro';
+        const hallazgos = valById('f_exploracion_hallazgos') || 'Sin registro';
 
         // Análisis y Diagnóstico
-        const dx = (document.getElementById('diagnostico_principal') ? document.getElementById('diagnostico_principal').value : '') || 'K29.7 — Gastritis, no especificada';
-        const impresion = (document.getElementById('f_impresion_clinica') ? document.getElementById('f_impresion_clinica').value : '') || 'Cuadro clínico compatible con gastropatía reactiva / dispepsia funcional.';
-        const pronVida = document.getElementById('f_pronostico_vida') ? document.getElementById('f_pronostico_vida').value : 'BUENO';
-        const pronFunc = document.getElementById('f_pronostico_funcion') ? document.getElementById('f_pronostico_funcion').value : 'BUENO';
+        const dx = valById('diagnostico_principal') || 'Sin diagnóstico registrado';
+        const impresion = valById('f_impresion_clinica') || 'Sin registro';
+        const pronVida = valById('f_pronostico_vida') || 'Sin registro';
+        const pronFunc = valById('f_pronostico_funcion') || 'Sin registro';
 
         // Plan y Farmacoterapia
-        const plan = (document.getElementById('f_plan_tratamiento') ? document.getElementById('f_plan_tratamiento').value : '') || 'Manejo ambulatorio con apego estricto a horario de medicamentos y cambios higiénico-dietéticos.';
-        const higienico = (document.getElementById('f_indicaciones_higienico') ? document.getElementById('f_indicaciones_higienico').value : '') || 'Fraccionar alimentación en 5 comidas al día, evitar irritantes, café, tabaco y alcohol.';
-        const labs = (document.getElementById('f_laboratorios_solicitados') ? document.getElementById('f_laboratorios_solicitados').value : '') || 'Prueba de Antígeno en heces para H. pylori, Biometría hemática y Química sanguínea.';
-        const alarma = (document.getElementById('f_datos_alarma') ? document.getElementById('f_datos_alarma').value : '') || 'Acudir a Urgencias de inmediato ante hematemesis, melena, síncope o dolor epigástrico incoercible.';
-        const hashNom = (document.getElementById('f_hash_nom151') ? document.getElementById('f_hash_nom151').value : '') || 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855';
+        const plan = valById('f_plan_tratamiento') || 'Sin registro';
+        const higienico = valById('f_indicaciones_higienico') || 'Sin registro';
+        const labs = valById('f_laboratorios_solicitados') || 'No solicitados';
+        const alarma = valById('f_datos_alarma') || 'Sin registro';
+        const hashNom = valById('f_hash_nom151') || 'PENDIENTE-DE-SELLADO-NOM151';
 
         const compliance = this.calcularCumplimientoNOM();
 
-        // Mapeo dinámico de medicamentos prescritos
+        // Mapeo dinámico real de medicamentos (cero Pantoprazol/Magaldrato demo)
         let rxTableRows = '';
         if (window.recetaItems && window.recetaItems.length > 0) {
             window.recetaItems.forEach((m, idx) => {
@@ -1479,8 +1490,8 @@ const SOAPReactiveEngine = {
                     <tr>
                         <td class="fw-bold">${idx + 1}. ${this.escapeHtml(m.generico)} ${m.comercial ? '<span class="text-muted small">(' + this.escapeHtml(m.comercial) + ')</span>' : ''}</td>
                         <td>${this.escapeHtml(m.concentracion || m.dosis || '--')}</td>
-                        <td>${this.escapeHtml(m.forma || 'Comprimido')}</td>
-                        <td>${this.escapeHtml(m.posologia || '1 cada 24 hrs')}</td>
+                        <td>${this.escapeHtml(m.forma || '--')}</td>
+                        <td>${this.escapeHtml(m.posologia || '--')}</td>
                         <td>${this.escapeHtml(m.via || 'Oral')}</td>
                     </tr>
                 `;
@@ -1488,47 +1499,41 @@ const SOAPReactiveEngine = {
         } else {
             rxTableRows = `
                 <tr>
-                    <td class="fw-bold">1. Pantoprazol</td>
-                    <td>40 mg</td>
-                    <td>Comprimidos lib. retardada</td>
-                    <td>1 comprimido VO en ayuno por 14 días</td>
-                    <td>Oral</td>
-                </tr>
-                <tr>
-                    <td class="fw-bold">2. Magaldrato / Dimeticona</td>
-                    <td>800 mg / 100 mg</td>
-                    <td>Gel oral</td>
-                    <td>1 sobre VO 1 hr postprandial y al acostarse por 7 días</td>
-                    <td>Oral</td>
+                    <td colspan="5" class="text-center text-muted">Sin prescripción farmacológica registrada en esta consulta.</td>
                 </tr>
             `;
         }
 
-        const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=110x110&data=${encodeURIComponent('OSPULSO-NOM024|EXP:' + idPac + '|FOLIO:' + folioNota + '|MED:' + medCedula + '|HASH:' + hashNom.substring(0, 32))}`;
+        const orgMetaParts = [
+            orgDom,
+            orgClues ? ('CLUES: ' + orgClues) : '',
+            orgRfc ? ('RFC: ' + orgRfc) : '',
+            orgTel ? ('Tel: ' + orgTel) : ''
+        ].filter(Boolean);
+        const orgSubLine = orgMetaParts.join(' · ') || tipoOrg;
+
+        const qrTokenPreview = hashNom.replace(/[^A-Fa-f0-9]/g, '').substring(0, 16) || 'BORRADOR';
+        const qrPublicLink = `https://ospulso.com/views/validar_documento.pl?tipo=NOTA_SOAP&folio=${encodeURIComponent(folioNota)}&v=${encodeURIComponent(qrTokenPreview)}`;
+        const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=110x110&data=${encodeURIComponent(qrPublicLink)}`;
 
         // Actualizar badges del toolbar
         const tFolio = document.getElementById('toolbar-folio-badge');
         if (tFolio) tFolio.innerText = `Folio: ${folioNota}`;
         const tMeta = document.getElementById('toolbar-patient-meta');
-        if (tMeta) tMeta.innerHTML = `Expediente: ${expFolio} &bull; Paciente: ${this.escapeHtml(pacNombre)}`;
+        if (tMeta) tMeta.innerHTML = `Expediente: ${this.escapeHtml(expFolio)} &bull; Paciente: ${this.escapeHtml(pacNombre)}`;
 
         const cont = document.getElementById('modal-pdf-nota-qr-body');
         if (cont) {
             cont.innerHTML = `
-                <!-- ========================================================
-                     HOJA 1 (PÁGINA 1 DE 2: ANAMNESIS, TRIAGE Y EXPLORACIÓN)
-                     ======================================================== -->
+                <!-- HOJA 1 (PÁGINA 1 DE 2: ANAMNESIS, TRIAGE Y EXPLORACIÓN) -->
                 <div class="clinical-sheet page-1 shadow-xl">
                     <div>
-                        <!-- Membrete Institucional y Sellado Temporal -->
                         <div class="sheet-header-top">
                             <div class="sheet-logo-box">
-                                <div class="sheet-logo-icon">
-                                    <i class="bi bi-hospital"></i>
-                                </div>
+                                <img src="${this.escapeHtml(orgLogo)}" alt="${this.escapeHtml(orgNombre)}" class="sheet-logo-img" onerror="this.onerror=null;this.src='../favicon/favicon.svg';">
                                 <div>
                                     <h5 class="sheet-org-title">${this.escapeHtml(orgNombre)}</h5>
-                                    <div class="sheet-org-sub">${this.escapeHtml(orgDom)}</div>
+                                    <div class="sheet-org-sub">${this.escapeHtml(orgSubLine)}</div>
                                     <div class="sheet-badge-compliance mt-1">
                                         <i class="bi bi-shield-check"></i> NOM-004-SSA3 &bull; NOM-024-SSA3 &bull; NOM-151-SCFI &bull; Cumplimiento: ${compliance}%
                                     </div>
@@ -1536,17 +1541,15 @@ const SOAPReactiveEngine = {
                             </div>
                             <div class="text-end" style="font-size: 9.5px;">
                                 <div class="fw-bold" style="color: var(--clinical-navy-dark); font-size: 11px;">FOLIO: ${this.escapeHtml(folioNota)}</div>
-                                <div class="text-muted">Emisión: ${this.escapeHtml(hoyFecha)} &bull; ${this.escapeHtml(hoyHora)} hrs CST</div>
-                                <div class="text-muted">Médico: ${this.escapeHtml(medNombre)} &bull; Céd: ${this.escapeHtml(medCedula)}</div>
+                                <div class="text-muted">Emisión: ${this.escapeHtml(hoyFecha)} &bull; ${this.escapeHtml(hoyHora)} hrs</div>
+                                <div class="text-muted">Médico: ${this.escapeHtml(medNombre)}${medCedula ? ' &bull; Céd: ' + this.escapeHtml(medCedula) : ''}</div>
                             </div>
                         </div>
 
-                        <!-- Cintillo Institucional en Navy -->
                         <div class="sheet-title-banner">
                             NOTA MÉDICA DE CONSULTA Y EVOLUCIÓN (MÉTODO S.O.A.P. MULTI-PÁGINA)
                         </div>
 
-                        <!-- Cédula de Identificación del Paciente -->
                         <div class="sheet-patient-grid">
                             <div class="sheet-data-item">
                                 <span class="sheet-data-label">Paciente</span>
@@ -1558,270 +1561,186 @@ const SOAPReactiveEngine = {
                             </div>
                             <div class="sheet-data-item">
                                 <span class="sheet-data-label">Edad / Sexo</span>
-                                <span class="sheet-data-value">${this.escapeHtml(pacEdad)} años &bull; ${this.escapeHtml(pacSexo)}</span>
+                                <span class="sheet-data-value">${this.escapeHtml(pacEdad || 'Sin registro')} &bull; ${this.escapeHtml(pacSexo || 'Sin registro')}</span>
                             </div>
                             <div class="sheet-data-item">
                                 <span class="sheet-data-label">CURP</span>
-                                <span class="sheet-data-value font-monospace">${this.escapeHtml(pacCurp || 'NO REGISTRADA')}</span>
+                                <span class="sheet-data-value font-monospace">${this.escapeHtml(pacCurp || 'Sin registro')}</span>
                             </div>
                             <div class="sheet-data-item">
-                                <span class="sheet-data-label">Teléfono de Contacto</span>
-                                <span class="sheet-data-value">${this.escapeHtml(pacTel)}</span>
+                                <span class="sheet-data-label">Teléfono</span>
+                                <span class="sheet-data-value">${this.escapeHtml(pacTel || 'Sin registro')}</span>
                             </div>
                             <div class="sheet-data-item">
-                                <span class="sheet-data-label">Tipo de Servicio</span>
-                                <span class="sheet-data-value">Consulta Privada Especializada</span>
+                                <span class="sheet-data-label">Tipo de Atención</span>
+                                <span class="sheet-data-value">${this.escapeHtml(tipoOrg)}</span>
                             </div>
                             <div class="sheet-data-item">
                                 <span class="sheet-data-label">Escala Dolor EVA</span>
                                 <span class="sheet-data-value">${this.escapeHtml(eva)} / 10</span>
                             </div>
                             <div class="sheet-data-item">
-                                <span class="sheet-data-label">Estado de Validación</span>
-                                <span class="sheet-data-value text-success fw-bold">✓ COTEJADO RENAPO / INE</span>
+                                <span class="sheet-data-label">Especialidad</span>
+                                <span class="sheet-data-value">${this.escapeHtml(medEspe)}</span>
                             </div>
                         </div>
 
-                        <!-- Bloque Alérgico Crítico Destacado -->
                         <div class="${hasAlergias ? 'sheet-alert-allergies' : 'sheet-patient-grid'}" style="${!hasAlergias ? 'background: var(--clinical-success-bg); border-color: var(--clinical-success-border); margin-bottom: 0.65rem;' : ''}">
                             <i class="bi bi-shield-exclamation sheet-alert-allergies-icon" style="${!hasAlergias ? 'color: #059669;' : ''}"></i>
                             <div>
                                 <div class="fw-bold" style="font-size: 10px; text-transform: uppercase;">
-                                    ${hasAlergias ? 'ALERGIAS MEDICAMENTOSAS CONOCIDAS — ADVERTENCIA CRÍTICA' : 'SIN ALERGIAS CONOCIDAS (NKDA)'}
+                                    ${hasAlergias ? 'ALERGIAS MEDICAMENTOSAS REGISTRADAS' : 'SIN ALERGIAS CONOCIDAS (NKDA)'}
                                 </div>
                                 <div style="font-size: 10.5px;">${this.escapeHtml(alergias)}</div>
                             </div>
                         </div>
 
-                        <!-- Somatometría y Triage al Ingreso (7 Parámetros) -->
                         <div class="sheet-vitals-grid">
-                            <div class="sheet-vital-card">
-                                <div class="sheet-vital-lbl">T. Arterial</div>
-                                <div class="sheet-vital-val">${this.escapeHtml(ta)}</div>
-                                <div class="sheet-vital-unit">mmHg</div>
-                            </div>
-                            <div class="sheet-vital-card">
-                                <div class="sheet-vital-lbl">F. Cardíaca</div>
-                                <div class="sheet-vital-val">${this.escapeHtml(fc)}</div>
-                                <div class="sheet-vital-unit">lpm</div>
-                            </div>
-                            <div class="sheet-vital-card">
-                                <div class="sheet-vital-lbl">F. Respiratoria</div>
-                                <div class="sheet-vital-val">${this.escapeHtml(fr)}</div>
-                                <div class="sheet-vital-unit">rpm</div>
-                            </div>
-                            <div class="sheet-vital-card">
-                                <div class="sheet-vital-lbl">Temperatura</div>
-                                <div class="sheet-vital-val">${this.escapeHtml(temp)}</div>
-                                <div class="sheet-vital-unit">°C</div>
-                            </div>
-                            <div class="sheet-vital-card">
-                                <div class="sheet-vital-lbl">SpO₂ Oximetría</div>
-                                <div class="sheet-vital-val">${this.escapeHtml(spo2)}</div>
-                                <div class="sheet-vital-unit">% O₂</div>
-                            </div>
-                            <div class="sheet-vital-card">
-                                <div class="sheet-vital-lbl">Glucosa Capilar</div>
-                                <div class="sheet-vital-val">${this.escapeHtml(gluc)}</div>
-                                <div class="sheet-vital-unit">mg/dL</div>
-                            </div>
-                            <div class="sheet-vital-card">
-                                <div class="sheet-vital-lbl">Peso / IMC</div>
-                                <div class="sheet-vital-val">${this.escapeHtml(peso)}kg</div>
-                                <div class="sheet-vital-unit">IMC ${this.escapeHtml(imc)}</div>
-                            </div>
+                            <div class="sheet-vital-card"><div class="sheet-vital-lbl">T. Arterial</div><div class="sheet-vital-val">${this.escapeHtml(ta)}</div><div class="sheet-vital-unit">mmHg</div></div>
+                            <div class="sheet-vital-card"><div class="sheet-vital-lbl">F. Cardíaca</div><div class="sheet-vital-val">${this.escapeHtml(fc)}</div><div class="sheet-vital-unit">lpm</div></div>
+                            <div class="sheet-vital-card"><div class="sheet-vital-lbl">F. Respiratoria</div><div class="sheet-vital-val">${this.escapeHtml(fr)}</div><div class="sheet-vital-unit">rpm</div></div>
+                            <div class="sheet-vital-card"><div class="sheet-vital-lbl">Temperatura</div><div class="sheet-vital-val">${this.escapeHtml(temp)}</div><div class="sheet-vital-unit">°C</div></div>
+                            <div class="sheet-vital-card"><div class="sheet-vital-lbl">SpO₂</div><div class="sheet-vital-val">${this.escapeHtml(spo2)}</div><div class="sheet-vital-unit">%</div></div>
+                            <div class="sheet-vital-card"><div class="sheet-vital-lbl">Glucosa</div><div class="sheet-vital-val">${this.escapeHtml(gluc)}</div><div class="sheet-vital-unit">mg/dL</div></div>
+                            <div class="sheet-vital-card"><div class="sheet-vital-lbl">Peso / IMC</div><div class="sheet-vital-val">${this.escapeHtml(peso)}</div><div class="sheet-vital-unit">IMC ${this.escapeHtml(imc)}</div></div>
                         </div>
 
-                        <!-- [S] Subjetivo • Anamnesis y Motivo de Consulta -->
                         <div class="sheet-clinical-section">
-                            <div class="sheet-section-header">
-                                <i class="bi bi-person-lines-fill text-teal"></i> [S] Subjetivo &bull; Anamnesis y Motivo de Consulta
-                            </div>
+                            <div class="sheet-section-header"><i class="bi bi-person-lines-fill text-teal"></i> [S] Subjetivo &bull; Anamnesis y Motivo de Consulta</div>
                             <div class="sheet-section-body">
-                                <div><strong>Motivo Principal:</strong> ${this.escapeHtml(motivo)} (Evolución: ${this.escapeHtml(inicioSintomas)}, EVA: ${this.escapeHtml(eva)}/10)</div>
-                                <div class="mt-1"><strong>Padecimiento Actual Detallado:</strong> ${this.escapeHtml(evolucion)}</div>
+                                <div><strong>Motivo Principal:</strong> ${this.escapeHtml(motivo)} (Inicio: ${this.escapeHtml(inicioSintomas)}, EVA: ${this.escapeHtml(eva)}/10)</div>
+                                <div class="mt-1"><strong>Padecimiento Actual:</strong> ${this.escapeHtml(evolucion)}</div>
                                 <div class="mt-1 text-muted" style="font-size: 9.5px;"><strong>Antecedentes:</strong> ${this.escapeHtml(antecedentes)}</div>
                             </div>
                         </div>
 
-                        <!-- [O] Objetivo • Exploración Física Cefalocaudal Extensa -->
                         <div class="sheet-clinical-section">
-                            <div class="sheet-section-header">
-                                <i class="bi bi-activity text-teal"></i> [O] Objetivo &bull; Exploración Física Cefalocaudal Extensa
-                            </div>
+                            <div class="sheet-section-header"><i class="bi bi-activity text-teal"></i> [O] Objetivo &bull; Exploración Física</div>
                             <div class="sheet-exploration-grid">
-                                <div class="sheet-exploration-box">
-                                    <div class="sheet-exploration-title">Habitus Exterior / General</div>
-                                    <div>${this.escapeHtml(habitus)}</div>
-                                </div>
-                                <div class="sheet-exploration-box">
-                                    <div class="sheet-exploration-title">Cabeza y Cuello</div>
-                                    <div>${this.escapeHtml(cabeza)}</div>
-                                </div>
-                                <div class="sheet-exploration-box">
-                                    <div class="sheet-exploration-title">Tórax y Cardiorrespiratorio</div>
-                                    <div>${this.escapeHtml(torax)}</div>
-                                </div>
-                                <div class="sheet-exploration-box">
-                                    <div class="sheet-exploration-title">Abdomen y Pelvis</div>
-                                    <div>${this.escapeHtml(abdomen)}</div>
-                                </div>
-                                <div class="sheet-exploration-box">
-                                    <div class="sheet-exploration-title">Extremidades y Sistema Motor</div>
-                                    <div>${this.escapeHtml(extremidades)}</div>
-                                </div>
-                                <div class="sheet-exploration-box">
-                                    <div class="sheet-exploration-title">Sistema Neurológico y Reflejos</div>
-                                    <div>${this.escapeHtml(neuro)}</div>
-                                </div>
+                                <div class="sheet-exploration-box"><div class="sheet-exploration-title">Habitus Exterior</div><div>${this.escapeHtml(habitus)}</div></div>
+                                <div class="sheet-exploration-box"><div class="sheet-exploration-title">Cabeza y Cuello</div><div>${this.escapeHtml(cabeza)}</div></div>
+                                <div class="sheet-exploration-box"><div class="sheet-exploration-title">Tórax y Cardiorrespiratorio</div><div>${this.escapeHtml(torax)}</div></div>
+                                <div class="sheet-exploration-box"><div class="sheet-exploration-title">Abdomen y Pelvis</div><div>${this.escapeHtml(abdomen)}</div></div>
+                                <div class="sheet-exploration-box"><div class="sheet-exploration-title">Extremidades</div><div>${this.escapeHtml(extremidades)}</div></div>
+                                <div class="sheet-exploration-box"><div class="sheet-exploration-title">Neurológico</div><div>${this.escapeHtml(neuro)}</div></div>
                             </div>
                             <div class="mt-1 px-1 text-muted" style="font-size: 9.5px;">
-                                <strong>Hallazgos Adicionales / Estudios Previos:</strong> ${this.escapeHtml(hallazgos)}
+                                <strong>Hallazgos Adicionales:</strong> ${this.escapeHtml(hallazgos)}
                             </div>
                         </div>
                     </div>
 
-                    <!-- Pie Continuo de Hoja 1 -->
                     <div class="sheet-footer-page border-top pt-2 mt-auto">
                         <div class="fw-semibold text-teal" style="color: var(--clinical-teal-active);">
-                            &darr; Continúa en Página 2 (Análisis Diagnóstico, Plan Farmacológico y Firma Legal NOM-151)
+                            &darr; Continúa en Página 2 (Análisis Diagnóstico, Plan Farmacológico y Firma NOM-151)
                         </div>
                         <div class="d-flex justify-content-between align-items-center mt-1">
-                            <span>Folio Oficial: <strong>${this.escapeHtml(folioNota)}</strong></span>
+                            <span>${this.escapeHtml(orgNombre)} &bull; Folio: <strong>${this.escapeHtml(folioNota)}</strong></span>
                             <span>Expediente: ${this.escapeHtml(expFolio)}</span>
                             <span class="fw-bold">Página 1 de 2</span>
                         </div>
                     </div>
                 </div>
 
-                <!-- SEPARADOR VISUAL DE SALTO DE PÁGINA EN PANTALLA -->
                 <div class="clinical-page-separator no-print">
                     <i class="bi bi-scissors me-1"></i> SALTO DE PÁGINA OFICIAL &bull; HOJA 2/2
                 </div>
 
-                <!-- ========================================================
-                     HOJA 2 (PÁGINA 2 DE 2: DIAGNÓSTICO, PLAN, RECETA Y FIRMA)
-                     ======================================================== -->
+                <!-- HOJA 2 (PÁGINA 2 DE 2: DIAGNÓSTICO, PLAN, RECETA Y FIRMA) -->
                 <div class="clinical-sheet page-2 shadow-xl">
                     <div>
-                        <!-- Running Header de Continuidad Institucional -->
                         <div class="sheet-running-header">
-                            <div>
-                                <strong>OsPulso Clinical Suite</strong> &bull; Folio: <strong>${this.escapeHtml(folioNota)}</strong>
-                            </div>
-                            <div>
-                                Paciente: <strong>${this.escapeHtml(pacNombre)}</strong> (${this.escapeHtml(expFolio)}) &bull; Fecha: ${this.escapeHtml(hoyFecha)}
-                            </div>
+                            <div><strong>${this.escapeHtml(orgNombre)}</strong> &bull; Folio: <strong>${this.escapeHtml(folioNota)}</strong></div>
+                            <div>Paciente: <strong>${this.escapeHtml(pacNombre)}</strong> (${this.escapeHtml(expFolio)}) &bull; ${this.escapeHtml(hoyFecha)}</div>
                             <div class="fw-bold text-teal">HOJA 2 DE 2</div>
                         </div>
 
-                        <!-- [A] Análisis y Diagnóstico Clínico (Clasificación CIE-10) -->
                         <div class="sheet-clinical-section">
-                            <div class="sheet-section-header">
-                                <i class="bi bi-clipboard2-pulse text-teal"></i> [A] Análisis y Diagnóstico Clínico (Clasificación CIE-10)
-                            </div>
+                            <div class="sheet-section-header"><i class="bi bi-clipboard2-pulse text-teal"></i> [A] Análisis y Diagnóstico Clínico</div>
                             <div class="sheet-section-body">
                                 <div class="p-2 rounded" style="background: var(--clinical-box-alt); border: 1px solid #CBD5E1;">
-                                    <div class="fw-bold" style="color: var(--clinical-navy-dark); font-size: 11.5px;">
-                                        Diagnóstico Principal: ${this.escapeHtml(dx)}
-                                    </div>
+                                    <div class="fw-bold" style="color: var(--clinical-navy-dark); font-size: 11.5px;">Diagnóstico Principal: ${this.escapeHtml(dx)}</div>
                                     <div class="mt-1">${this.escapeHtml(impresion)}</div>
                                     <div class="d-flex gap-3 mt-1.5 pt-1.5 border-top" style="font-size: 9.5px;">
-                                        <div><strong>Pronóstico de Vida:</strong> <span class="badge bg-success">${this.escapeHtml(pronVida)}</span></div>
-                                        <div><strong>Pronóstico de Función:</strong> <span class="badge bg-success">${this.escapeHtml(pronFunc)}</span></div>
-                                        <div class="text-muted ms-auto">Correlación Fisiopatológica Favorable con apego farmacológico</div>
+                                        <div><strong>Pronóstico de Vida:</strong> <span class="badge bg-secondary">${this.escapeHtml(pronVida)}</span></div>
+                                        <div><strong>Pronóstico de Función:</strong> <span class="badge bg-secondary">${this.escapeHtml(pronFunc)}</span></div>
                                     </div>
                                 </div>
                             </div>
                         </div>
 
-                        <!-- [P] Plan Terapéutico, Farmacoterapia y Manejo Clínico -->
                         <div class="sheet-clinical-section">
-                            <div class="sheet-section-header">
-                                <i class="bi bi-prescription text-teal"></i> [P] Plan Terapéutico y Prescripción Farmacológica (COFEPRIS)
-                            </div>
+                            <div class="sheet-section-header"><i class="bi bi-prescription text-teal"></i> [P] Plan Terapéutico y Farmacoterapia</div>
                             <div class="sheet-section-body">
-                                <!-- Tabla de Medicamentos -->
+                                <div class="mb-2"><strong>Plan Terapéutico:</strong> ${this.escapeHtml(plan)}</div>
                                 <table class="sheet-rx-table">
                                     <thead>
                                         <tr>
-                                            <th>Fármaco (Genérico / Comercial)</th>
+                                            <th>Fármaco</th>
                                             <th>Dosis / Conc.</th>
                                             <th>Presentación</th>
-                                            <th>Posología y Horario</th>
+                                            <th>Posología</th>
                                             <th>Vía</th>
                                         </tr>
                                     </thead>
-                                    <tbody>
-                                        ${rxTableRows}
-                                    </tbody>
+                                    <tbody>${rxTableRows}</tbody>
                                 </table>
 
-                                <!-- Medidas Higiénico-Dietéticas y Estudios Solicitados -->
                                 <div class="row g-2 mt-1">
                                     <div class="col-6">
                                         <div class="p-2 rounded h-100" style="background: var(--clinical-box-neutral); border: 1px solid #E2E8F0;">
-                                            <div class="sheet-data-label text-teal"><i class="bi bi-shield-plus me-1"></i>Medidas Higiénico-Dietéticas</div>
+                                            <div class="sheet-data-label text-teal">Medidas Higiénico-Dietéticas</div>
                                             <div style="font-size: 10px;">${this.escapeHtml(higienico)}</div>
                                         </div>
                                     </div>
                                     <div class="col-6">
                                         <div class="p-2 rounded h-100" style="background: var(--clinical-box-neutral); border: 1px solid #E2E8F0;">
-                                            <div class="sheet-data-label text-teal"><i class="bi bi-search me-1"></i>Estudios de Laboratorio / Gabinete</div>
+                                            <div class="sheet-data-label text-teal">Estudios Solicitados</div>
                                             <div style="font-size: 10px;">${this.escapeHtml(labs)}</div>
                                         </div>
                                     </div>
                                 </div>
 
-                                <!-- Datos de Alarma Explicados -->
                                 <div class="p-2 rounded mt-2" style="background: var(--clinical-alert-bg); border: 1px solid var(--clinical-alert-border); color: var(--clinical-alert-text); font-size: 10px;">
-                                    <div class="fw-bold text-uppercase"><i class="bi bi-exclamation-octagon-fill me-1"></i>Datos de Alarma Médica (Acudir a Urgencias de Inmediato)</div>
+                                    <div class="fw-bold text-uppercase"><i class="bi bi-exclamation-octagon-fill me-1"></i>Datos de Alarma Médica</div>
                                     <div>${this.escapeHtml(alarma)}</div>
                                 </div>
                             </div>
                         </div>
                     </div>
 
-                    <!-- Cierre Médico Legal, Firma FIEL y Trazabilidad Criptográfica -->
                     <div class="sheet-legal-closing mt-auto">
                         <div class="sheet-signature-box">
                             <div style="font-size: 9.5px; line-height: 1.35; max-width: 58%;">
                                 <div class="fw-bold" style="color: var(--clinical-navy-dark); font-size: 10.5px;">${this.escapeHtml(medNombre)}</div>
                                 <div>Especialidad: <strong>${this.escapeHtml(medEspe)}</strong></div>
-                                <div>Cédula Profesional: <strong>${this.escapeHtml(medCedula)}</strong> &bull; Céd. Especialidad: <strong>11029482</strong></div>
-                                <div class="text-muted">Certificación Vigente por Consejo Mexicano de la Especialidad</div>
+                                <div>Cédula Profesional: <strong>${this.escapeHtml(medCedula || 'Pendiente de registro')}</strong></div>
+                                <div class="text-muted">${this.escapeHtml(orgNombre)}</div>
                             </div>
-
                             <div class="sheet-doc-seal">
                                 <div class="fw-bold text-success" style="font-size: 9px; letter-spacing: 0.05em;">
-                                    <i class="bi bi-patch-check-fill"></i> É.FIRMA VALIDADA (FIEL / SAT)
+                                    <i class="bi bi-patch-check-fill"></i> SELLO CLÍNICO NOM-151
                                 </div>
                                 <div class="sheet-sig-line">
-                                    <span class="text-muted" style="font-size: 8.5px;">FIRMA DIGITAL DEL MÉDICO TRATANTE</span>
+                                    <span class="text-muted" style="font-size: 8.5px;">FIRMA DEL MÉDICO TRATANTE</span>
                                 </div>
                             </div>
                         </div>
 
-                        <!-- Bloque Criptográfico SHA-256 y QR NOM-024 -->
                         <div class="sheet-crypto-block">
                             <div class="sheet-crypto-hash">
-                                <div class="fw-bold" style="color: var(--clinical-navy-dark); font-size: 9px;">
-                                    CADENA ORIGINAL DE SELLADO NOM-024-SSA3 / NOM-151-SCFI-2016
-                                </div>
-                                <div>||${this.escapeHtml(folioNota)}|${this.escapeHtml(expFolio)}|${this.escapeHtml(medCedula)}|${this.escapeHtml(hoyFecha)}|${this.escapeHtml(hoyHora)}|${this.escapeHtml(hashNom.substring(0, 32))}||</div>
+                                <div class="fw-bold" style="color: var(--clinical-navy-dark); font-size: 9px;">CADENA DE INTEGRIDAD NOM-024 / NOM-151</div>
+                                <div>||${this.escapeHtml(folioNota)}|${this.escapeHtml(expFolio)}|${this.escapeHtml(medCedula || 'S/C')}|${this.escapeHtml(hoyFecha)}|${this.escapeHtml(hoyHora)}||</div>
                                 <div class="mt-1"><strong>HASH SHA-256:</strong> ${this.escapeHtml(hashNom)}</div>
-                                <div class="text-muted mt-0.5">Constancia Digital de Conservación de Mensajes de Datos NOM-151 Certificada ante la Secretaría de Economía.</div>
                             </div>
-
                             <div class="text-center">
-                                <img src="${qrUrl}" alt="QR Validación NOM-024" class="sheet-qr-img">
-                                <div class="text-muted mt-1" style="font-size: 7.5px;">VALIDACIÓN QR SSA</div>
+                                <img src="${qrUrl}" alt="QR Validación Oficial" class="sheet-qr-img">
+                                <div class="text-muted mt-1" style="font-size: 7.5px;">VALIDAR EN OSPULSO.COM</div>
                             </div>
                         </div>
 
-                        <!-- Foliado de Cierre -->
                         <div class="sheet-footer-page">
-                            Página 2 de 2 &bull; Fin del Documento Clínico Oficial &bull; Folio: ${this.escapeHtml(folioNota)}
+                            Página 2 de 2 &bull; ${this.escapeHtml(orgNombre)} &bull; Folio: ${this.escapeHtml(folioNota)}
                         </div>
                     </div>
                 </div>
@@ -1830,6 +1749,7 @@ const SOAPReactiveEngine = {
 
         const modalEl = document.getElementById('modalPDFNotaClinicaQR');
         if (modalEl && window.bootstrap) {
+            if (modalEl.parentElement !== document.body) document.body.appendChild(modalEl);
             this.setViewerMode('continuous');
             this.setViewerZoom('100');
             bootstrap.Modal.getOrCreateInstance(modalEl).show();

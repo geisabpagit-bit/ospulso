@@ -11,6 +11,7 @@ use FindBin;
 use lib "$FindBin::Bin/..";
 
 require File::Spec->catfile($FindBin::Bin, '..', 'auth', 'check_session.pl');
+require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'org_branding_utils.pl');
 use utils::db_manager qw(leer_tabla);
 
 my $q = CGI->new;
@@ -149,72 +150,23 @@ if ($domicilio_paciente eq 'No registrado') {
     }
 }
 
-# 2. Cargar Datos de la Sucursal / Organización (dat/negocios.dat y dat/negocios_config.dat)
-my $id_negocio_activo = ($session_data->{id_sucursal} && $session_data->{id_sucursal} ne '0') 
-                      ? $session_data->{id_sucursal} 
-                      : ($session_data->{id_empresa} // '0');
-
-my $tipo_org_cfg = '';
-my $cfg_file = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'negocios_config.dat');
-if (-e $cfg_file && open(my $fhc, '<:encoding(UTF-8)', $cfg_file)) {
-    while (my $lc = <$fhc>) {
-        chomp $lc;
-        next if $lc =~ /^\s*$/ || $lc =~ /^#/;
-        my @c = split /\|/, $lc, -1;
-        if ($c[0] eq $id_negocio_activo && $c[1] eq 'TIPO_ORGANIZACION') {
-            $tipo_org_cfg = $c[2] // '';
-            last;
-        }
-    }
-    close $fhc;
-}
-
+# 2. Cargar Datos Reales de la Organización (Single Source of Truth — org_branding_utils)
+my ($pac_org_exp) = split(/:/, $paciente->{tenant} || '');
+my $id_emp_exp = ($session_data->{id_empresa} && $session_data->{id_empresa} ne '0') ? $session_data->{id_empresa} : ($pac_org_exp || '');
+my $org_b_exp  = utils::org_branding_utils::cargar_branding_org($id_emp_exp, $session_data->{id_sucursal} || '', '../');
 my $org = {
-    nombre            => 'Consultorio Médico',
-    razon_social      => '',
-    rfc               => '',
-    domicilio         => 'Dirección no registrada',
-    telefono          => '',
-    email             => '',
-    tipo_organizacion => 'Consultorio Individual',
-    clues             => ''
+    nombre            => $org_b_exp->{nombre_negocio},
+    razon_social      => $org_b_exp->{razon_social},
+    rfc               => $org_b_exp->{rfc},
+    domicilio         => $org_b_exp->{domicilio} || 'Sin domicilio registrado',
+    telefono          => $org_b_exp->{telefono},
+    email             => $org_b_exp->{email},
+    tipo_organizacion => $org_b_exp->{tipo_organizacion},
+    clues             => $org_b_exp->{clues},
+    logo_url          => $org_b_exp->{logo_url}
 };
-
-my $negocios_file = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'negocios.dat');
-if (-e $negocios_file && open(my $fhn, '<:encoding(UTF-8)', $negocios_file)) {
-    <$fhn>;
-    while (my $line = <$fhn>) {
-        chomp $line;
-        next if $line =~ /^\s*$/;
-        my @f = split /\|/, $line, -1;
-        # 0:ID, 1:NOMBRE, 2:ID_MATRIZ, 3:Activo, 4:ini, 5:fin, 6:domicilio, 7:tel, 8:email, 9:logo, 10:rfc, 11:razon, 14:cp, 15:entidad, 16:municipio, 17:colonia, 18:clues
-        if ($f[0] eq $id_negocio_activo || ($id_negocio_activo eq '0' && ($f[0] eq '0' || $f[0] eq 'ORG-000'))) {
-            $org->{nombre}       = $f[1] if defined $f[1] && $f[1] ne '';
-            $org->{telefono}     = $f[7] if defined $f[7] && $f[7] ne '';
-            $org->{email}        = $f[8] if defined $f[8] && $f[8] ne '';
-            $org->{rfc}          = $f[10] if defined $f[10] && $f[10] ne '' && $f[10] ne '1';
-            $org->{razon_social} = $f[11] if defined $f[11] && $f[11] ne '';
-            $org->{clues}        = $f[18] if defined $f[18] && $f[18] ne '' && $f[18] ne '0';
-            
-            my @partes_dom;
-            push @partes_dom, $f[6] if defined $f[6] && $f[6] ne '';
-            push @partes_dom, "Col. $f[17]" if defined $f[17] && $f[17] ne '';
-            push @partes_dom, $f[16] if defined $f[16] && $f[16] ne '';
-            push @partes_dom, $f[15] if defined $f[15] && $f[15] ne '';
-            push @partes_dom, "C.P. $f[14]" if defined $f[14] && $f[14] ne '';
-            $org->{domicilio} = join(', ', @partes_dom) if @partes_dom;
-            last;
-        }
-    }
-    close $fhn;
-}
-
-$org->{tipo_organizacion} = $tipo_org_cfg || ($org->{clues} ? 'Clínica Privada' : 'Consultorio Individual');
-if ($org->{nombre} =~ /dental/i) {
-    $org->{tipo_organizacion} = 'Consultorio Odontológico / Dental';
-} elsif ($org->{nombre} =~ /consultorio/i) {
-    $org->{tipo_organizacion} = 'Consultorio Médico Individual';
-}
+my $ret_exp = utils::org_branding_utils::sanear_return_url($q->param('return_url') || ($ENV{HTTP_REFERER} || ''), "../views/render_expediente_clinico.pl?id=$id_paciente#tab2");
+$ret_exp =~ s{^\.\./views/}{};
 
 # 3. Cargar Catálogos de Usuarios (Médicos) y Especialidades
 my %usuarios_map;
@@ -750,7 +702,7 @@ print <<HTML;
                 padding: 0 !important;
                 margin: 0 !important;
             }
-            .no-print-bar {
+            .doc-mt-shell, .no-print, .no-print-bar {
                 display: none !important;
             }
             .sheet-container {
@@ -763,25 +715,36 @@ print <<HTML;
             }
         }
     </style>
+    <link rel="stylesheet" href="../css/documentos_clinicos_print.css?v=$^T">
 </head>
-<body>
+<body class="doc-viewer-body">
 
-    <!-- Barra de Acciones Superior (No Imprimible) -->
-    <div class="no-print-bar">
-        <div style="display: flex; align-items: center; gap: 10px;">
-            <i class="bi bi-file-earmark-medical-fill fs-5" style="color: #19B7A5;"></i>
-            <span style="font-weight: 700; font-size: 13px;">Reporte Clínico de Consultas</span>
-            <span style="background: rgba(255,255,255,0.18); padding: 3px 8px; border-radius: 12px; font-size: 10px;">Hoja Carta Vertical</span>
+    <header class="doc-mt-shell no-print">
+        <div class="doc-mt-tier1">
+            <div class="doc-t1-left">
+                <a href="$ret_exp" class="doc-btn-back"><i class="bi bi-arrow-left"></i><span>Volver al Expediente</span></a>
+                <div class="doc-t1-identity">
+                    <div class="doc-t1-title-row">
+                        <i class="bi bi-file-earmark-medical-fill" style="color:#00C0B5;"></i>
+                        <h1 class="doc-t1-title">Reporte Clínico de Consultas</h1>
+                        <span class="doc-t1-folio">$folio_reporte</span>
+                    </div>
+                    <div class="doc-t1-sub">$paciente->{nombre} &bull; $org->{nombre}</div>
+                </div>
+            </div>
+            <div class="doc-t1-actions">
+                <button type="button" class="doc-btn-t1 doc-btn-t1-primary" onclick="window.print()">
+                    <i class="bi bi-printer-fill"></i><span>Imprimir / PDF</span>
+                </button>
+            </div>
         </div>
-        <div style="display: flex; gap: 8px;">
-            <button class="btn-action btn-print" onclick="window.print()">
-                <i class="bi bi-printer-fill"></i> Imprimir Reporte
-            </button>
-            <button class="btn-action btn-back" onclick="cerrarORegresar()">
-                <i class="bi bi-arrow-left-circle-fill"></i> Regresar / Cerrar
-            </button>
+        <div class="doc-mt-tier2">
+            <div class="doc-t2-pills">
+                <span class="doc-meta-pill is-norm"><i class="bi bi-shield-check"></i> NOM-004-SSA3-2012 &bull; Carta Vertical</span>
+                <span class="doc-meta-pill"><i class="bi bi-clock-history"></i> Emisión: $fecha_reporte</span>
+            </div>
         </div>
-    </div>
+    </header>
 
     <!-- Contenedor Hoja Carta Vertical -->
     <div class="sheet-container">

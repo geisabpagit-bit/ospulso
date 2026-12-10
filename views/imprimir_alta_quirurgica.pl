@@ -10,6 +10,9 @@ use FindBin;
 
 use lib "$FindBin::Bin/..";
 require File::Spec->catfile($FindBin::Bin, '..', 'auth', 'check_session.pl');
+require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'org_branding_utils.pl');
+use Digest::SHA qw(sha256_hex);
+use Encode qw(encode_utf8);
 
 my $q  = CGI->new;
 my $sd = check_session($q);
@@ -89,28 +92,68 @@ my $sal_fin  = sprintf("%.2f", ($liq->{saldo_a_liquidar} || 0) + 0);
 my $folio_pase = $rec->{folio_pase_salida} || "PASE-PENDIENTE";
 my $hash_nom   = $rec->{hash_firma_electronica} || "NOM151-SHA256-PENDIENTE";
 my $cie10      = $rec->{diagnostico_egreso_cie10} || $nq->{diagnostico_postop} || $dossier->{procedimiento};
-my $indic      = $rec->{indicaciones_generales} || 'Indicaciones generales de cuidado postoperatorio.';
+my $indic      = $rec->{indicaciones_generales} || 'Sin indicaciones adicionales registradas.';
+my $org_qx     = utils::org_branding_utils::cargar_branding_org($dossier->{id_org} || $sd->{id_empresa} || '', $sd->{id_sucursal} || '', '../');
+my $ret_alta   = utils::org_branding_utils::sanear_return_url($q->param('return_url') || ($ENV{HTTP_REFERER} || ''), $dossier->{id_paciente} ? "../views/render_expediente_clinico.pl?id=$dossier->{id_paciente}#tab12" : '../views/quirofano_kanban.pl');
+$ret_alta =~ s{^\.\./views/}{};
+my $qr_hash_aq = ($hash_nom && $hash_nom =~ /^[A-Fa-f0-9]{16,64}$/) ? uc($hash_nom) : uc(sha256_hex(encode_utf8("ALTA_QX|$dossier->{id_cirugia}|" . ($dossier->{id_paciente} || '') . "|" . ($dossier->{fecha} || ''))));
+my $qr_url_aq  = utils::org_branding_utils::construir_url_qr_publico('ALTA_QX', $dossier->{id_cirugia}, $dossier->{id_paciente} || '', $qr_hash_aq);
+my $qr_enc_aq  = $qr_url_aq;
+$qr_enc_aq =~ s/([^A-Za-z0-9\-_.~])/sprintf('%%%02X', ord($1))/ge;
+my $qr_img_aq  = "https://api.qrserver.com/v1/create-qr-code/?size=68x68&data=$qr_enc_aq";
 
 print <<HTML;
 <!DOCTYPE html>
-<html lang="es">
+<html lang="es-MX">
 <head>
     <meta charset="UTF-8">
-    <title>Resumen de Alta Quirúrgica y Receta - $dossier->{id_cirugia}</title>
-    <link rel="stylesheet" href="../css/quirofano_print.css">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Resumen de Alta Quirúrgica - $dossier->{id_cirugia} | $org_qx->{nombre_negocio}</title>
+    <link rel="icon" type="image/svg+xml" href="../favicon/favicon.svg">
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght\@400;600;700;800&family=JetBrains+Mono:wght\@400;600&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons\@1.11.3/font/bootstrap-icons.css">
+    <link rel="stylesheet" href="../css/documentos_clinicos_print.css?v=$^T">
+    <link rel="stylesheet" href="../css/quirofano_print.css?v=$^T">
 </head>
-<body class="qx-print-body">
-    <div class="no-print-bar">
-        <button onclick="window.print()" class="btn-print">🖨️ Imprimir Resumen de Alta, Receta y Pase de Salida</button>
-        <button onclick="window.close()" class="btn-close-win">Cerrar Ventana</button>
-    </div>
+<body class="doc-viewer-body qx-print-body">
+    <header class="doc-mt-shell no-print">
+        <div class="doc-mt-tier1">
+            <div class="doc-t1-left">
+                <a href="$ret_alta" class="doc-btn-back"><i class="bi bi-arrow-left"></i><span>Volver</span></a>
+                <div class="doc-t1-identity">
+                    <div class="doc-t1-title-row">
+                        <i class="bi bi-hospital" style="color:#00C0B5;"></i>
+                        <h1 class="doc-t1-title">Alta Quirúrgica y Pase de Salida</h1>
+                        <span class="doc-t1-folio">$dossier->{id_cirugia}</span>
+                    </div>
+                    <div class="doc-t1-sub">$dossier->{nombre_paciente} &bull; $org_qx->{nombre_negocio}</div>
+                </div>
+            </div>
+            <div class="doc-t1-actions">
+                <button type="button" onclick="window.print()" class="doc-btn-t1 doc-btn-t1-primary">
+                    <i class="bi bi-printer-fill"></i><span>Imprimir / PDF</span>
+                </button>
+            </div>
+        </div>
+        <div class="doc-mt-tier2">
+            <div class="doc-t2-pills">
+                <span class="doc-meta-pill is-norm"><i class="bi bi-shield-check"></i> NOM-004 &bull; NOM-024</span>
+                <span class="doc-meta-pill is-info"><i class="bi bi-calendar3"></i> $dossier->{fecha} $dossier->{hora}</span>
+                <span class="doc-meta-pill">Pase: $folio_pase</span>
+            </div>
+        </div>
+    </header>
 
     <div class="print-sheet">
-        <!-- Encabezado Legal -->
+        <!-- Encabezado Legal Real de la Organización -->
         <header class="print-header">
-            <div>
-                <h1 class="org-title">OSPULSO CLINICAL SUITE — UNIDAD QUIRÚRGICA</h1>
-                <p class="org-sub">Expediente Clínico Quirúrgico conforme a NOM-004-SSA3-2012 y NOM-024-SSA3-2012</p>
+            <div style="display:flex;align-items:center;gap:12px;">
+                <img src="$org_qx->{logo_url}" alt="$org_qx->{nombre_negocio}" class="doc-org-logo" onerror="this.onerror=null;this.src='../favicon/favicon.svg';">
+                <div>
+                    <h1 class="org-title">$org_qx->{nombre_negocio}</h1>
+                    <p class="org-sub">@{[$org_qx->{clues} ? "CLUES: $org_qx->{clues} &bull; " : '']}@{[$org_qx->{rfc} ? "RFC: $org_qx->{rfc} &bull; " : '']}$org_qx->{domicilio}</p>
+                    <p class="org-sub">Unidad Quirúrgica &bull; Expediente Clínico conforme a NOM-004-SSA3-2012 y NOM-024-SSA3-2012</p>
+                </div>
             </div>
             <div class="folio-box">
                 <div><strong>FOLIO QX:</strong> $dossier->{id_cirugia}</div>
@@ -231,6 +274,14 @@ print <<HTML;
                 <strong>Autorizó:</strong> $dossier->{nombre_medico}
             </div>
         </section>
+
+        <div class="doc-qr-strip">
+            <div class="small">
+                <strong>Constancia de Integridad Alta Quirúrgica (NOM-151)</strong><br>
+                <span class="font-monospace" style="font-size:0.68rem;">SHA-256: $qr_hash_aq</span>
+            </div>
+            <img src="$qr_img_aq" alt="QR Validación Alta Quirúrgica" class="doc-qr-img">
+        </div>
     </div>
 </body>
 </html>

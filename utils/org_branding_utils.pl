@@ -3,6 +3,8 @@ use strict;
 use warnings;
 use utf8;
 use File::Spec;
+use File::Basename qw(dirname);
+use Cwd qw(abs_path);
 use FindBin;
 use Digest::SHA qw(sha256_hex);
 use Encode qw(encode_utf8);
@@ -33,6 +35,8 @@ sub escape_html {
 }
 
 sub _root_dir {
+    my $dir = abs_path(File::Spec->catdir(dirname(__FILE__), '..'));
+    return $dir if defined $dir && -d $dir;
     return File::Spec->catdir($FindBin::Bin, '..');
 }
 

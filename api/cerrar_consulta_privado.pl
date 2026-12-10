@@ -215,126 +215,156 @@ my $cons_file = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'consentimientos
 my $cons_cabecera = "id_consentimiento|id_consulta|id_paciente|id_medico|fecha|procedimiento|payload_json";
 
 if ($requiere_consentimiento eq '1') {
-    unless (-d $firmas_dir) {
-        mkdir $firmas_dir or warn "No se pudo crear directorio $firmas_dir: $!";
-    }
-    foreach my $tipo ('paciente', 'medico') {
-        my $campo = "firma_${tipo}_data";
-        my $b64_data = $q->param($campo) || $payload{$campo} || '';
-        
-        if ($b64_data =~ /^data:image\/(png|jpeg);base64,(.*)$/) {
-            my $ext = $1;
-            my $base64 = $2;
-            my $img_data = decode_base64($base64);
-            
-            my $filename = "${id_consentimiento_ref}_${tipo}.${ext}";
-            my $filepath = File::Spec->catfile($firmas_dir, $filename);
-            if (open my $fh_img, '>:raw', $filepath) {
-                print $fh_img $img_data;
-                close $fh_img;
-                
-                $payload{$campo} = "uploads/firmas/$filename";
-                $payload{"tipo_firma_${tipo}"} = "Autógrafa Digital (Pad)";
-            }
-        }
-    }
     $payload{requiere_consentimiento} = '1';
+    my $id_cons_vinculado = $q->param('id_consentimiento_vinculado') || $payload{id_consentimiento_vinculado} || '';
+    $id_cons_vinculado =~ s/^\s+|\s+$//g;
 
-    my $proc_consentimiento = $payload{procedimiento_descripcion} || 'Procedimiento Médico General';
-    my $consentimiento_json = encode_json(\%payload);
-    $consentimiento_json =~ s/\r|\n/\\n/g;
-    my $linea_cons = join('|', $id_consentimiento_ref, $id_consulta, $id_paciente, $id_medico, $hoy_fecha, $proc_consentimiento, $consentimiento_json);
-
-    my @cons_lineas = ();
-    my $cons_encontrado = 0;
-    my $id_cons_final = $id_consentimiento_ref;
-    if (-e $cons_file && open my $fhc, '<:encoding(UTF-8)', $cons_file) {
-        my $h = <$fhc>;
-        $cons_cabecera = $h ? $h : "$cons_cabecera\n";
-        chomp $cons_cabecera;
-        while (my $lc = <$fhc>) {
-            chomp $lc;
-            next if $lc =~ /^\s*$/;
-            my @cr = split /\|/, $lc, -1;
-            if ($cr[1] eq $id_consulta) {
-                $id_cons_final = $cr[0];
-                $linea_cons = join('|', $cr[0], $id_consulta, $id_paciente, $id_medico, $hoy_fecha, $proc_consentimiento, $consentimiento_json);
-                push @cons_lineas, $linea_cons;
-                $cons_encontrado = 1;
-            } else {
-                push @cons_lineas, $lc;
-            }
-        }
-        close $fhc;
-    }
-    push @cons_lineas, $linea_cons unless $cons_encontrado;
-    utils::db_manager::actualizar_archivo($cons_file, $cons_cabecera, \@cons_lineas);
-
-    # Sincronización en Repositorio Atómico dat/consentimientos/paciente_<id>.json
     my $dir_cons_atom = File::Spec->catdir($FindBin::Bin, '..', 'dat', 'consentimientos');
     mkdir $dir_cons_atom unless -d $dir_cons_atom;
     my $file_cons_atom = File::Spec->catfile($dir_cons_atom, "paciente_${id_paciente}.json");
 
-    my @items_cons_atom = ();
-    if (-e $file_cons_atom && open(my $fh_ja, '<:encoding(UTF-8)', $file_cons_atom)) {
-        local $/;
-        my $c_raw = <$fh_ja>;
-        close($fh_ja);
-        my $d_parsed = eval { decode_json($c_raw) };
-        if ($d_parsed && ref($d_parsed->{consentimientos}) eq 'ARRAY') {
-            @items_cons_atom = grep { $_->{id_consulta} ne $id_consulta } @{ $d_parsed->{consentimientos} };
-        }
-    }
-    unshift @items_cons_atom, {
-        id_consentimiento => $id_cons_final,
-        id_consulta       => $id_consulta,
-        id_paciente       => $id_paciente,
-        id_medico         => $id_medico,
-        tipo              => 'CONSULTA_PROCEDIMIENTO',
-        fecha             => $hoy_fecha,
-        hora              => sprintf("%02d:%02d", $hour, $min),
-        procedimiento     => $proc_consentimiento,
-        objetivo          => $payload{procedimiento_objetivo} || '',
-        beneficios        => $payload{procedimiento_beneficios} || '',
-        riesgos           => $payload{procedimiento_riesgos} || '',
-        alternativas      => $payload{procedimiento_alternativas} || '',
-        firmas            => {
-            paciente => $payload{firma_paciente_data} || '',
-            medico   => $payload{firma_medico_data} || ''
-        },
-        estado            => 'Firmado'
-    };
-    if (open(my $fh_ja_w, '>:encoding(UTF-8)', $file_cons_atom)) {
-        flock($fh_ja_w, LOCK_EX);
-        print $fh_ja_w encode_json({ id_paciente => $id_paciente, actualizado => time(), consentimientos => \@items_cons_atom });
-        flock($fh_ja_w, LOCK_UN);
-        close($fh_ja_w);
-    }
+    if ($id_cons_vinculado ne '') {
+        # Vincular el consentimiento real emitido en Paso 4 SIN crear un duplicado vacío
+        $payload{id_consentimiento_vinculado} = $id_cons_vinculado;
 
-    # Si se vinculó un consentimiento previo por ID, marcarlo como utilizado
-    my $id_cons_vinculado = $q->param('id_consentimiento_vinculado') || '';
-    if ($id_cons_vinculado && -e $file_cons_atom && open(my $fh_vinc, '<:encoding(UTF-8)', $file_cons_atom)) {
-        local $/;
-        my $v_raw = <$fh_vinc>;
-        close($fh_vinc);
-        my $d_vinc = eval { decode_json($v_raw) };
-        if ($d_vinc && ref($d_vinc->{consentimientos}) eq 'ARRAY') {
-            my $hubo_act = 0;
-            foreach my $it (@{ $d_vinc->{consentimientos} }) {
-                if ($it->{id_consentimiento} eq $id_cons_vinculado) {
-                    $it->{utilizado} = 1;
-                    $it->{id_consulta} = $id_consulta;
-                    $hubo_act = 1;
-                    last;
+        # 1) Asociar id_consulta en dat/consentimientos.dat
+        if (-e $cons_file && open my $fhc, '<:encoding(UTF-8)', $cons_file) {
+            my @cons_lineas = ();
+            my $h = <$fhc>;
+            $cons_cabecera = $h ? $h : "$cons_cabecera\n";
+            chomp $cons_cabecera;
+            my $hubo_act_dat = 0;
+            while (my $lc = <$fhc>) {
+                chomp $lc;
+                next if $lc =~ /^\s*$/;
+                my @cr = split /\|/, $lc, -1;
+                if (($cr[0] // '') eq $id_cons_vinculado) {
+                    $cr[1] = $id_consulta;
+                    $lc = join('|', @cr);
+                    $hubo_act_dat = 1;
+                }
+                push @cons_lineas, $lc;
+            }
+            close $fhc;
+            utils::db_manager::actualizar_archivo($cons_file, $cons_cabecera, \@cons_lineas) if $hubo_act_dat;
+        }
+
+        # 2) Marcar como utilizado + id_consulta en dat/consentimientos/paciente_<id>.json
+        if (-e $file_cons_atom && open(my $fh_vinc, '<:encoding(UTF-8)', $file_cons_atom)) {
+            local $/;
+            my $v_raw = <$fh_vinc>;
+            close($fh_vinc);
+            my $d_vinc = eval { decode_json($v_raw) };
+            if ($d_vinc && ref($d_vinc->{consentimientos}) eq 'ARRAY') {
+                my $hubo_act = 0;
+                foreach my $it (@{ $d_vinc->{consentimientos} }) {
+                    if (($it->{id_consentimiento} // '') eq $id_cons_vinculado) {
+                        $it->{utilizado} = 1;
+                        $it->{id_consulta} = $id_consulta;
+                        $hubo_act = 1;
+                        last;
+                    }
+                }
+                if ($hubo_act && open(my $fh_vw, '>:encoding(UTF-8)', $file_cons_atom)) {
+                    flock($fh_vw, LOCK_EX);
+                    print $fh_vw encode_json($d_vinc);
+                    flock($fh_vw, LOCK_UN);
+                    close($fh_vw);
                 }
             }
-            if ($hubo_act && open(my $fh_vw, '>:encoding(UTF-8)', $file_cons_atom)) {
-                flock($fh_vw, LOCK_EX);
-                print $fh_vw encode_json($d_vinc);
-                flock($fh_vw, LOCK_UN);
-                close($fh_vw);
+        }
+    } elsif (($payload{procedimiento_descripcion} // '') =~ /\S/ || ($payload{firma_paciente_data} // '') =~ /\S/) {
+        # Flujo directo legacy: solo crear nuevo registro si el usuario realmente capturó datos en el form principal
+        unless (-d $firmas_dir) {
+            mkdir $firmas_dir or warn "No se pudo crear directorio $firmas_dir: $!";
+        }
+        foreach my $tipo ('paciente', 'medico') {
+            my $campo = "firma_${tipo}_data";
+            my $b64_data = $q->param($campo) || $payload{$campo} || '';
+            if ($b64_data =~ /^data:image\/(png|jpeg);base64,(.*)$/) {
+                my ($ext, $base64) = ($1, $2);
+                my $img_data = decode_base64($base64);
+                my $filename = "${id_consentimiento_ref}_${tipo}.${ext}";
+                my $filepath = File::Spec->catfile($firmas_dir, $filename);
+                if (open my $fh_img, '>:raw', $filepath) {
+                    print $fh_img $img_data;
+                    close $fh_img;
+                    $payload{$campo} = "uploads/firmas/$filename";
+                    $payload{"tipo_firma_${tipo}"} = "Autógrafa Digital (Pad)";
+                }
             }
         }
+
+        my $proc_consentimiento = $payload{procedimiento_descripcion};
+        my $consentimiento_json = encode_json(\%payload);
+        $consentimiento_json =~ s/\r|\n/\\n/g;
+        my $linea_cons = join('|', $id_consentimiento_ref, $id_consulta, $id_paciente, $id_medico, $hoy_fecha, $proc_consentimiento, $consentimiento_json);
+
+        my @cons_lineas = ();
+        my $cons_encontrado = 0;
+        my $id_cons_final = $id_consentimiento_ref;
+        if (-e $cons_file && open my $fhc, '<:encoding(UTF-8)', $cons_file) {
+            my $h = <$fhc>;
+            $cons_cabecera = $h ? $h : "$cons_cabecera\n";
+            chomp $cons_cabecera;
+            while (my $lc = <$fhc>) {
+                chomp $lc;
+                next if $lc =~ /^\s*$/;
+                my @cr = split /\|/, $lc, -1;
+                if (($cr[1] // '') eq $id_consulta) {
+                    $id_cons_final = $cr[0];
+                    $linea_cons = join('|', $cr[0], $id_consulta, $id_paciente, $id_medico, $hoy_fecha, $proc_consentimiento, $consentimiento_json);
+                    push @cons_lineas, $linea_cons;
+                    $cons_encontrado = 1;
+                } else {
+                    push @cons_lineas, $lc;
+                }
+            }
+            close $fhc;
+        }
+        push @cons_lineas, $linea_cons unless $cons_encontrado;
+        utils::db_manager::actualizar_archivo($cons_file, $cons_cabecera, \@cons_lineas);
+
+        my @items_cons_atom = ();
+        if (-e $file_cons_atom && open(my $fh_ja, '<:encoding(UTF-8)', $file_cons_atom)) {
+            local $/;
+            my $c_raw = <$fh_ja>;
+            close($fh_ja);
+            my $d_parsed = eval { decode_json($c_raw) };
+            if ($d_parsed && ref($d_parsed->{consentimientos}) eq 'ARRAY') {
+                @items_cons_atom = grep { ($_->{id_consulta} // '') ne $id_consulta } @{ $d_parsed->{consentimientos} };
+            }
+        }
+        unshift @items_cons_atom, {
+            id_consentimiento => $id_cons_final,
+            id_consulta       => $id_consulta,
+            id_paciente       => $id_paciente,
+            id_medico         => $id_medico,
+            tipo              => 'CONSULTA_PROCEDIMIENTO',
+            ambito_uso        => 'USO_CONSULTA',
+            utilizado         => 1,
+            fecha             => $hoy_fecha,
+            hora              => sprintf("%02d:%02d", $hour, $min),
+            procedimiento     => $proc_consentimiento,
+            objetivo          => $payload{procedimiento_objetivo} || '',
+            beneficios        => $payload{procedimiento_beneficios} || '',
+            riesgos           => $payload{procedimiento_riesgos} || '',
+            alternativas      => $payload{procedimiento_alternativas} || '',
+            firmas            => {
+                paciente => $payload{firma_paciente_data} || '',
+                medico   => $payload{firma_medico_data} || ''
+            },
+            estado            => 'Firmado'
+        };
+        if (open(my $fh_ja_w, '>:encoding(UTF-8)', $file_cons_atom)) {
+            flock($fh_ja_w, LOCK_EX);
+            print $fh_ja_w encode_json({ id_paciente => $id_paciente, actualizado => time(), consentimientos => \@items_cons_atom });
+            flock($fh_ja_w, LOCK_UN);
+            close($fh_ja_w);
+        }
+    } else {
+        # Marcado sin consentimiento real vinculado ni datos capturados: evitar registro fantasma
+        $payload{requiere_consentimiento} = '0';
     }
 } else {
     # NO requiere consentimiento: purga preventiva absoluta para evitar fugas de otras consultas

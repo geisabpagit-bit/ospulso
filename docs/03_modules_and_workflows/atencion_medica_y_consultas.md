@@ -448,3 +448,18 @@ graph LR
 - **Guardia Backend en Wizard (`views/render_consultas_privado.pl`):**
   - Al recibir `origen=express` sin `id_cita`, si el médico ya tiene una consulta en proceso con el mismo paciente, el backend **no absorbe silenciosamente la sesión**; despliega la pantalla de bloqueo con acceso para retomar la consulta activa o ir al Hub de Consultas (`render_expediente_clinico.pl?id=<id>#tab10`) para cancelarla con el bote de basura.
   - Las recargas legítimas (`F5`) sin `origen=express` preservan la reconexión transparente a la sesión activa.
+
+
+---
+
+## 7. Sincronización Documental Wizard → Expediente y Validador Público QR (`ospulso.com`)
+
+- **Single Source of Truth (`utils/org_branding_utils.pl` + `css/documentos_clinicos_print.css`):**
+  - Todos los documentos clínicos (`views/consulta_detalles.pl`, `api/imprimir_receta_api.pl`, `api/imprimir_consentimiento_api.pl`, `api/imprimir_recibo_caja_consultorio.pl`, `views/imprimir_nota_quirurgica.pl`, `views/imprimir_alta_quirurgica.pl`, `views/imprime_ficha_identificacion.pl`, `views/imprime_expediente_completo.pl`) resuelven su membrete, médico y credenciales desde los catálogos reales sin hardcodes ni datos demo inventados.
+  - Se corrigió la duplicación de consentimientos en `api/cerrar_consulta_privado.pl` cuando existe `id_consentimiento_vinculado`, el aislamiento `@media print` del modal PDF Nota+QR (`css/nota_clinica_soap_multipage.css`) y la eliminación de fallbacks clínicos ficticios en `js/consulta_flow_privado.js`.
+  - **Frontera Financiera CLUE:** Ningún archivo del proceso financiero de organizaciones con CLUE fue modificado.
+- **Validador Público Aislado QR (`views/validar_documento.pl`):**
+  - Endpoint público en `https://ospulso.com/views/validar_documento.pl?tipo=<TIPO>&folio=<FOLIO>&v=<TOKEN16>` sin login (de momento), con cabeceras `noindex/nofollow` y `Referrer-Policy: no-referrer`, botón único **Cerrar Vista** y **cero navegación hacia el ERP**.
+  - Aplica política **Privacy-by-Design (LFPDPPP / NOM-004)**:
+    - `RECETA`: vigencia de 30 días, organización, médico + cédula, paciente enmascarado y listado de fármacos prescritos (**sin** diagnóstico CIE-10 ni alergias).
+    - `NOTA_SOAP`, `CONSENTIMIENTO`, `NOTA_QX`, `ALTA_QX`, `RECIBO_CONS`: constancia criptográfica de autenticidad con paciente enmascarado (**cero** exposición de PHI clínico ni firmas autógrafas).

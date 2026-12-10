@@ -1284,6 +1284,9 @@ print <<HTML;
     data-id-medico="$id_medico" 
     data-pac-nombre="$paciente->{nombre}" 
     data-pac-curp="$paciente->{curp}" 
+    data-pac-edad="$paciente->{edad}" 
+    data-pac-sexo="$paciente->{sexo}" 
+    data-pac-tel="$paciente->{telefono}" 
     data-med-nombre="$med_nombre" 
     data-med-cedula="$paciente->{cedula_medico}" 
     data-med-espe="$paciente->{espe_nombre_medico}" 
@@ -2004,9 +2007,9 @@ function verReciboPrevio() {
                 subtotal: 0.00
             });
         } else {
-            let precioDefault = montoAbono > 0 ? montoAbono : 500.00;
+            let precioDefault = montoAbono > 0 ? montoAbono : 0.00;
             items.push({
-                concepto: 'Consulta Médica General',
+                concepto: 'Consulta Médica',
                 precio: precioDefault,
                 cantidad: 1,
                 subtotal: precioDefault

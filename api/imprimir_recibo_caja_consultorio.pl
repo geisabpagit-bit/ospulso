@@ -12,6 +12,9 @@ use open qw(:std :utf8);
 
 use lib "$FindBin::Bin/..";
 require File::Spec->catfile($FindBin::Bin, '..', 'auth', 'check_session.pl');
+require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'org_branding_utils.pl');
+use Digest::SHA qw(sha256_hex);
+use Encode qw(encode_utf8);
 
 my $q = CGI->new;
 my $session_data = check_session($q);
@@ -289,38 +292,30 @@ if ($medico_esp_id ne '' && $medico_esp_id ne '0') {
     }
 }
 
-# 4. Obtener Datos del Consultorio / Negocio
-my $negocio_nombre = 'Consultorio Médico';
-my $negocio_dir = 'Dirección no registrada';
-my $negocio_tel = '';
-my $negocio_rfc = '';
-my $negocio_logo = '';
+# 4. Obtener Datos del Consultorio / Negocio vía Single Source of Truth (org_branding_utils)
+my $org_b = utils::org_branding_utils::cargar_branding_org($recibo->{id_negocio} || $ses_org, $recibo->{id_sucursal} || '', '../');
+my $negocio_nombre = $org_b->{nombre_negocio};
+my $negocio_razon  = $org_b->{razon_social} || '';
+my $negocio_dir    = $org_b->{domicilio} || '';
+my $negocio_tel    = $org_b->{telefono} || '';
+my $negocio_rfc    = $org_b->{rfc} || '';
+my $negocio_logo   = $org_b->{logo_url} || '../favicon/favicon.svg';
 
-my $negocios_file = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'negocios.dat');
-if (-e $negocios_file && open(my $fhn, '<:encoding(UTF-8)', $negocios_file)) {
-    <$fhn>;
-    while (my $ln = <$fhn>) {
-        $ln =~ s/\x00//g;
-        chomp $ln;
-        next if $ln =~ /^\s*$/;
-        my @n = split /\|/, $ln, -1;
-        if ($n[0] eq $recibo->{id_negocio}) {
-            $negocio_nombre = $n[1] // $negocio_nombre;
-            my $calle   = $n[6] // $n[3] // '';
-            my $colonia = $n[17] // '';
-            my $muni    = $n[16] // '';
-            my $ent     = $n[15] // '';
-            my $cp      = $n[14] // '';
-            my @partes_dir = grep { $_ ne '' } ($calle, $colonia, $muni, $ent, ($cp ? "C.P. $cp" : ''));
-            $negocio_dir    = join(', ', @partes_dir) if @partes_dir;
-            $negocio_tel    = $n[7] // $n[12] // '';
-            $negocio_rfc    = $n[10] // '';
-            $negocio_logo   = $n[9] // '';
-            last;
-        }
-    }
-    close $fhn;
-}
+my $return_url_raw = $q->param('return_url') || '';
+my $default_ret = ($recibo->{id_paciente} && $recibo->{id_paciente} ne 'PAC-GENERICO')
+    ? "../views/render_expediente_clinico.pl?id=$recibo->{id_paciente}#tab10"
+    : '../views/caja_consultorio.pl';
+my $return_url = utils::org_branding_utils::sanear_return_url($return_url_raw || ($ENV{HTTP_REFERER} || ''), $default_ret);
+my $ret_label  = ($return_url =~ /#tab10\b/i) ? 'Volver al Hub de Consultas'
+               : ($return_url =~ /caja_consultorio/i) ? 'Volver a Caja'
+               : 'Volver al Origen';
+
+my $qr_seed_rec = "RECIBO_CONS|$recibo->{folio}|$recibo->{id_paciente}|$recibo->{fecha}|$recibo->{total_abonos}";
+my $qr_hash_rec = uc(sha256_hex(encode_utf8($qr_seed_rec)));
+my $qr_public_url = utils::org_branding_utils::construir_url_qr_publico('RECIBO_CONS', $recibo->{folio}, $recibo->{id_paciente}, $qr_hash_rec);
+my $qr_enc = $qr_public_url;
+$qr_enc =~ s/([^A-Za-z0-9\-_.~])/sprintf('%%%02X', ord($1))/ge;
+my $qr_img_src = "https://api.qrserver.com/v1/create-qr-code/?size=68x68&data=$qr_enc";
 
 # 5. Parsear Ítems Vendidos
 my $items = [];
@@ -463,280 +458,147 @@ foreach my $it (@$items) {
 
 print <<HTML;
 <!DOCTYPE html>
-<html lang="es">
+<html lang="es-MX">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Recibo de Cobro - Folio $recibo->{folio}</title>
+    <title>Recibo de Cobro - Folio $recibo->{folio} | $negocio_nombre</title>
+    <link rel="icon" type="image/svg+xml" href="../favicon/favicon.svg">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700;900&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons\@1.11.1/font/bootstrap-icons.css">
-    <style>
-        * { box-sizing: border-box; }
-        body {
-            font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
-            background-color: #f1f5f9;
-            color: #1e293b;
-            margin: 0;
-            padding: 20px;
-            display: flex;
-            justify-content: center;
-        }
-        .ticket-wrapper {
-            width: 100%;
-            max-width: 440px;
-            background: #ffffff;
-            border-radius: 16px;
-            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.08), 0 8px 10px -6px rgba(0, 0, 0, 0.04);
-            padding: 24px;
-            border: 1px solid #e2e8f0;
-        }
-        .header-negocio {
-            text-align: center;
-            border-bottom: 2px solid #0A2A66;
-            padding-bottom: 14px;
-            margin-bottom: 14px;
-        }
-        .negocio-title {
-            font-family: 'Outfit', sans-serif;
-            font-size: 1.25rem;
-            font-weight: 800;
-            color: #0A2A66;
-            margin: 0 0 4px 0;
-            line-height: 1.2;
-        }
-        .medico-subtitle {
-            font-size: 0.95rem;
-            font-weight: 700;
-            color: #0f766e;
-            margin: 0 0 2px 0;
-        }
-        .medico-meta {
-            font-size: 0.78rem;
-            color: #64748b;
-            margin: 0;
-            line-height: 1.3;
-        }
-        .badge-folio {
-            display: inline-block;
-            background: #f0fdfa;
-            color: #0f766e;
-            border: 1px solid #99f6e4;
-            padding: 4px 12px;
-            border-radius: 9999px;
-            font-weight: 800;
-            font-size: 0.85rem;
-            letter-spacing: 0.5px;
-            margin: 10px 0 4px 0;
-        }
-        .info-grid {
-            display: grid;
-            grid-template-columns: 1fr;
-            gap: 4px;
-            font-size: 0.82rem;
-            background: #f8fafc;
-            padding: 10px 12px;
-            border-radius: 10px;
-            border: 1px solid #e2e8f0;
-            margin-bottom: 14px;
-        }
-        .info-row {
-            display: flex;
-            justify-content: space-between;
-        }
-        .info-label { color: #64748b; font-weight: 600; text-transform: uppercase; font-size: 0.72rem; }
-        .info-val { font-weight: 700; color: #0A2A66; }
-        .table-items {
-            width: 100%;
-            border-collapse: collapse;
-            margin-bottom: 14px;
-        }
-        .table-items th {
-            font-size: 0.72rem;
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
-            color: #475569;
-            background: #f1f5f9;
-            padding: 6px 4px;
-            border-top: 1px solid #cbd5e1;
-            border-bottom: 1px solid #cbd5e1;
-        }
-        .totales-box {
-            background: #f8fafc;
-            border: 1px solid #e2e8f0;
-            border-radius: 10px;
-            padding: 10px 14px;
-            margin-bottom: 14px;
-        }
-        .total-row {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            font-size: 0.88rem;
-            margin-bottom: 4px;
-        }
-        .total-principal {
-            font-family: 'Outfit', sans-serif;
-            font-size: 1.25rem;
-            font-weight: 900;
-            color: #0A2A66;
-            padding-top: 6px;
-            border-top: 1px dashed #cbd5e1;
-            margin-top: 6px;
-        }
-        .footer-recibo {
-            text-align: center;
-            font-size: 0.72rem;
-            color: #94a3b8;
-            margin-top: 16px;
-            line-height: 1.4;
-        }
-        .action-bar {
-            display: flex;
-            gap: 10px;
-            margin-bottom: 16px;
-            width: 100%;
-            max-width: 440px;
-        }
-        .btn-action {
-            flex: 1;
-            padding: 10px;
-            border: none;
-            border-radius: 10px;
-            font-weight: 700;
-            font-size: 0.88rem;
-            cursor: pointer;
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            gap: 6px;
-            transition: all 0.2s;
-        }
-        .btn-print { background: #0A2A66; color: #ffffff; }
-        .btn-print:hover { background: #071c44; }
-        .btn-close { background: #e2e8f0; color: #334155; }
-        .btn-close:hover { background: #cbd5e1; }
-
-        \@media print {
-            body { background: #ffffff; padding: 0; }
-            .action-bar { display: none !important; }
-            .ticket-wrapper {
-                box-shadow: none;
-                border: none;
-                padding: 0;
-                max-width: 100%;
-                width: 100%;
-            }
-        }
-    </style>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght\@400;600;700;900&family=Plus+Jakarta+Sans:wght\@400;500;600;700;800&family=JetBrains+Mono:wght\@400;600&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons\@1.11.3/font/bootstrap-icons.css">
+    <link rel="stylesheet" href="../css/documentos_clinicos_print.css?v=$^T">
 </head>
-<body>
-    <div style="display: flex; flex-direction: column; align-items: center; width: 100%;">
-        <!-- Barra de Acciones (No imprimible) -->
-        <div class="action-bar">
-            <button class="btn-action btn-print" onclick="window.print()">
-                <i class="bi bi-printer-fill"></i> Imprimir Recibo
-            </button>
-            <button class="btn-action btn-close" onclick="cerrarORegresar()">
-                <i class="bi bi-arrow-left-circle-fill"></i> Regresar / Cerrar
-            </button>
+<body class="doc-viewer-body">
+    <header class="doc-mt-shell no-print">
+        <div class="doc-mt-tier1">
+            <div class="doc-t1-left">
+                <a href="$return_url" class="doc-btn-back"><i class="bi bi-arrow-left"></i><span>$ret_label</span></a>
+                <div class="doc-t1-identity">
+                    <div class="doc-t1-title-row">
+                        <i class="bi bi-receipt" style="color:#00C0B5;"></i>
+                        <h1 class="doc-t1-title">Recibo de Consultorio</h1>
+                        <span class="doc-t1-folio">#$recibo->{folio}</span>
+                    </div>
+                    <div class="doc-t1-sub">$paciente_nombre &bull; $negocio_nombre</div>
+                </div>
+            </div>
+            <div class="doc-t1-actions">
+                <button type="button" class="doc-btn-t1 doc-btn-t1-primary" onclick="window.print()">
+                    <i class="bi bi-printer-fill"></i><span>Imprimir / PDF</span>
+                </button>
+            </div>
         </div>
+        <div class="doc-mt-tier2">
+            <div class="doc-t2-pills">
+                <span class="doc-meta-pill is-norm"><i class="bi bi-check-circle-fill"></i> $estatus_recibo</span>
+                <span class="doc-meta-pill is-info"><i class="bi bi-wallet2"></i> $recibo->{metodo_pago}</span>
+                <span class="doc-meta-pill"><i class="bi bi-calendar3"></i> $recibo->{fecha} $recibo->{hora}</span>
+            </div>
+            <div class="doc-t2-controls">
+                <span class="doc-meta-pill">Cobrado: <strong>\$$total_abonos_fmt</strong></span>
+            </div>
+        </div>
+    </header>
 
-        <!-- Ticket de Recibo Consultorio -->
+    <main class="ticket-stage">
         <div class="ticket-wrapper">
-            <!-- Header Negocio / Médico -->
-            <div class="header-negocio">
-                <h1 class="negocio-title">$negocio_nombre</h1>
+            <div class="ticket-header-negocio">
+                <img src="$negocio_logo" alt="$negocio_nombre" class="ticket-logo" onerror="this.onerror=null;this.src='../favicon/favicon.svg';">
+                <h1 class="ticket-title">$negocio_nombre</h1>
+                @{[($negocio_razon ne '' && lc($negocio_razon) ne lc($negocio_nombre)) ? qq{<p class="ticket-meta" style="font-weight:700;color:#334155;">$negocio_razon</p>} : '']}
                 @{[$medico_nombre ? qq{
-                    <div class="medico-subtitle">$medico_nombre</div>
-                    <p class="medico-meta">
-                        $medico_especialidad
-                        @{[ $medico_cedula ? " | Céd. Prof. $medico_cedula" : "" ]}
-                    </p>
+                    <div class="ticket-medico-sub">$medico_nombre</div>
+                    <p class="ticket-meta">$medico_especialidad@{[ $medico_cedula ? " | Céd. Prof. $medico_cedula" : "" ]}</p>
                 } : ""]}
-                <p class="medico-meta" style="margin-top: 4px;">$negocio_dir</p>
-                @{[$negocio_tel ? qq{<p class="medico-meta">Tel. $negocio_tel</p>} : ""]}
-                
-                <div class="badge-folio">FOLIO: #$recibo->{folio}</div>
+                @{[$negocio_dir ? qq{<p class="ticket-meta">$negocio_dir</p>} : ""]}
+                @{[$negocio_tel ? qq{<p class="ticket-meta">Tel. $negocio_tel</p>} : ""]}
+                @{[$negocio_rfc ? qq{<p class="ticket-meta">RFC: $negocio_rfc</p>} : ""]}
+                <div class="ticket-badge-folio">FOLIO: #$recibo->{folio}</div>
             </div>
 
-            <!-- Metadatos de la Venta -->
-            <div class="info-grid">
-                <div class="info-row">
-                    <span class="info-label">Fecha y Hora:</span>
-                    <span class="info-val">$recibo->{fecha} $recibo->{hora}</span>
+            <div class="ticket-info-grid">
+                <div class="ticket-info-row">
+                    <span class="ticket-info-label">Fecha y Hora:</span>
+                    <span class="ticket-info-val">$recibo->{fecha} $recibo->{hora}</span>
                 </div>
-                <div class="info-row">
-                    <span class="info-label">Paciente:</span>
-                    <span class="info-val" style="max-width: 65%; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="$paciente_nombre">$paciente_nombre</span>
+                <div class="ticket-info-row">
+                    <span class="ticket-info-label">Paciente:</span>
+                    <span class="ticket-info-val" title="$paciente_nombre">$paciente_nombre</span>
                 </div>
-                <div class="info-row">
-                    <span class="info-label">Método de Pago:</span>
-                    <span class="info-val" style="color: #0f766e;">$recibo->{metodo_pago}</span>
+                <div class="ticket-info-row">
+                    <span class="ticket-info-label">Método de Pago:</span>
+                    <span class="ticket-info-val" style="color:#0f766e;">$recibo->{metodo_pago}</span>
                 </div>
                 @{[$concepto_cabecera ? qq{
-                <div class="info-row">
-                    <span class="info-label">Nota / Concepto:</span>
-                    <span class="info-val">$concepto_cabecera</span>
+                <div class="ticket-info-row">
+                    <span class="ticket-info-label">Nota / Concepto:</span>
+                    <span class="ticket-info-val">$concepto_cabecera</span>
                 </div>
                 } : ""]}
             </div>
 
-            <!-- Tabla de Ítems Cobrados -->
-            <table class="table-items">
+            <table class="ticket-table-items">
                 <thead>
                     <tr>
-                        <th style="width: 35px; text-align: center;">Cant.</th>
+                        <th style="width:35px;text-align:center;">Cant.</th>
                         <th>Concepto</th>
-                        <th style="width: 75px; text-align: right;">Precio</th>
-                        <th style="width: 80px; text-align: right;">Importe</th>
+                        <th style="width:75px;text-align:right;">Precio</th>
+                        <th style="width:80px;text-align:right;">Importe</th>
                     </tr>
                 </thead>
-                <tbody>
-                    $items_html
-                </tbody>
+                <tbody>$items_html</tbody>
             </table>
 
-            <!-- Desglose de Totales -->
-            <div class="totales-box">
-                <div class="total-row">
-                    <span style="color: #64748b; font-weight: 600;">Total Servicios / Tratamiento:</span>
-                    <span style="font-weight: 700;">\$$total_cargos_fmt</span>
+            <div class="ticket-totales-box">
+                <div class="ticket-total-row">
+                    <span style="color:#64748b;font-weight:600;">Total Servicios / Tratamiento:</span>
+                    <span style="font-weight:700;">\$$total_cargos_fmt</span>
                 </div>
                 @{[$es_recibo_tratamiento && $abonos_anteriores_trat > 0 ? qq{
-                <div class="total-row" style="font-size: 0.82rem; color: #64748b;">
+                <div class="ticket-total-row" style="font-size:0.82rem;color:#64748b;">
                     <span>Abonos Anteriores:</span>
                     <span>-\$$abonos_anteriores_fmt</span>
                 </div>
                 } : '']}
-                <div class="total-row total-principal">
+                <div class="ticket-total-row ticket-total-principal">
                     <span>IMPORTE COBRADO:</span>
                     <span>\$$total_abonos_fmt</span>
                 </div>
                 @{[$es_recibo_tratamiento && $abonos_anteriores_trat > 0 ? qq{
-                <div class="total-row" style="font-size: 0.82rem; color: #0f766e; font-weight: 700;">
+                <div class="ticket-total-row" style="font-size:0.82rem;color:#0f766e;font-weight:700;">
                     <span>Total Pagado Acumulado:</span>
                     <span>\$$abonos_acumulados_fmt</span>
                 </div>
                 } : '']}
-                <div class="total-row" style="margin-top: 6px; padding-top: 6px; border-top: 1px dashed #cbd5e1;">
-                    <span style="font-weight: 700; color: @{[$saldo_remanente_val > 0 ? '#b91c1c' : '#0f766e']};">Saldo Remanente:</span>
-                    <span style="font-weight: 800; font-size: 0.95rem; color: @{[$saldo_remanente_val > 0 ? '#b91c1c' : '#0f766e']};">\$$saldo_remanente_fmt @{[$saldo_remanente_val <= 0 ? '(Liquidado)' : '']}</span>
+                <div class="ticket-total-row" style="margin-top:6px;padding-top:6px;border-top:1px dashed #cbd5e1;">
+                    <span style="font-weight:700;color:@{[$saldo_remanente_val > 0 ? '#b91c1c' : '#0f766e']};">Saldo Remanente:</span>
+                    <span style="font-weight:800;font-size:0.95rem;color:@{[$saldo_remanente_val > 0 ? '#b91c1c' : '#0f766e']};">\$$saldo_remanente_fmt @{[$saldo_remanente_val <= 0 ? '(Liquidado)' : '']}</span>
                 </div>
-                <div class="total-row" style="margin-top: 4px; font-size: 0.78rem;">
-                    <span style="color: #0f766e; font-weight: 700;"><i class="bi bi-check-circle-fill me-1"></i>Estatus:</span>
-                    <span style="font-weight: 800; color: #0f766e;">$estatus_recibo</span>
+                <div class="ticket-total-row" style="margin-top:4px;font-size:0.78rem;">
+                    <span style="color:#0f766e;font-weight:700;"><i class="bi bi-check-circle-fill me-1"></i>Estatus:</span>
+                    <span style="font-weight:800;color:#0f766e;">$estatus_recibo</span>
                 </div>
             </div>
 
-            <!-- Pie de Recibo -->
-            <div class="footer-recibo">
-                <p style="margin: 0 0 4px 0;">Comprobante emitido para control de cobro en consultorio privado.</p>
-                <p style="margin: 0; font-weight: 600;">¡Gracias por su visita y preferencia médica!</p>
+            <div class="doc-qr-strip" style="margin-top:10px;padding:8px 10px;">
+                <div style="font-size:0.65rem;color:#64748b;line-height:1.3;">
+                    <strong style="color:#0A2A66;">Verificación de Comprobante</strong><br>
+                    Escanea el QR para validar este recibo en ospulso.com.
+                </div>
+                <img src="$qr_img_src" alt="QR Validación Recibo" class="doc-qr-img" style="width:54px;height:54px;">
+            </div>
+
+            <div class="ticket-footer">
+                <p style="margin:0 0 4px 0;">Comprobante emitido por <strong>$negocio_nombre</strong> para control de cobro en consultorio privado.</p>
+                <p style="margin:0;font-weight:600;">¡Gracias por su visita y preferencia médica!</p>
             </div>
         </div>
-    </div>
+    </main>
+HTML
+
+print <<'JS';
     <script>
         function cerrarORegresar() {
             if (window.opener && !window.opener.closed) {
@@ -749,6 +611,9 @@ print <<HTML;
             }
         }
     </script>
+JS
+
+print <<'HTML';
 </body>
 </html>
 HTML

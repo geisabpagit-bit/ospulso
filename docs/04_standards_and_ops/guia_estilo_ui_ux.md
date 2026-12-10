@@ -641,3 +641,10 @@ Para que la plataforma se renderice en dispositivos móviles con la apariencia d
 3. **Envío Real por Correo (`accion=send_email`) y Vista Previa Viva del Wizard**:
    - Modal Bootstrap `#modalEnviarRecetaCorreo` precargado con el correo del paciente (`pacientes.dat`), despacho real vía `MIME::Lite` con bitácora en `dat/historial_correos.dat` y fallback `mailto:` si SMTP no está disponible en entorno local.
    - `SOAPReactiveEngine.abrirModalRecetaPreview()` envía el borrador vivo del wizard por `POST` (`preview=1`) junto con `return_url` al paso exacto (`#step-panel-N`).
+
+
+---
+
+## 11. Sistema CSS Unificado de Visores Documentales Two-Tier (`css/documentos_clinicos_print.css`)
+
+- Homologa la cabecera sticky Two-Tier (`.doc-mt-shell.no-print` → `.doc-mt-tier1` + `.doc-mt-tier2`), membrete organizacional (`.doc-org-header`), tarjetas Bento/Carta, recibo de consultorio (`.ticket-wrapper`), reglas `@media print` y tarjeta aislada del Validador Público QR (`.qr-public-card`) eliminando bloques `<style>` inline de los scripts `.pl`.

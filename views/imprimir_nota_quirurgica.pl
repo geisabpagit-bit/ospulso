@@ -12,6 +12,9 @@ use open qw(:std :utf8);
 
 use lib "$FindBin::Bin/..";
 require File::Spec->catfile($FindBin::Bin, '..', 'auth', 'check_session.pl');
+require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'org_branding_utils.pl');
+use Digest::SHA qw(sha256_hex);
+use Encode qw(encode_utf8);
 use utils::db_manager qw(leer_tabla);
 
 my $q = CGI->new;
@@ -115,31 +118,25 @@ if ($id_paciente) {
     }
 }
 
-# 3. Cargar Datos de la Organización y CLUE
-my $id_org = $dossier->{id_org} || $session_data->{id_empresa} || '0';
+# 3. Cargar Datos Reales de la Organización (Single Source of Truth — CERO HARDCODES)
+my $id_org = $dossier->{id_org} || $session_data->{id_empresa} || '';
+my $org_b  = utils::org_branding_utils::cargar_branding_org($id_org, $session_data->{id_sucursal} || '', '../');
 my $clinica = {
-    nombre => 'Clínica Quirúrgica y Hospitalaria OsPulso',
-    clue => 'QTSMP000116',
-    domicilio => 'Servicio Quirúrgico Central',
-    telefono => ''
+    nombre    => $org_b->{nombre_negocio},
+    clue      => $org_b->{clues} || '',
+    domicilio => $org_b->{domicilio} || '',
+    telefono  => $org_b->{telefono} || '',
+    logo_url  => $org_b->{logo_url} || '../favicon/favicon.svg',
+    rfc       => $org_b->{rfc} || ''
 };
 
-my $neg_file = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'negocios.dat');
-if (-e $neg_file && open my $fhn, '<:encoding(UTF-8)', $neg_file) {
-    my $hdr = <$fhn>;
-    while (my $line = <$fhn>) {
-        chomp $line;
-        my @n = split /\|/, $line, -1;
-        if ($n[0] eq $id_org || ($id_org eq '0' && $n[0] eq '0')) {
-            $clinica->{nombre} = $n[1] if $n[1];
-            $clinica->{domicilio} = $n[6] if $n[6];
-            $clinica->{telefono} = $n[7] if $n[7];
-            $clinica->{clue} = $n[18] if scalar(@n) > 18 && $n[18];
-            last;
-        }
-    }
-    close $fhn;
-}
+my $ret_qx = utils::org_branding_utils::sanear_return_url($q->param('return_url') || ($ENV{HTTP_REFERER} || ''), $id_paciente ? "../views/render_expediente_clinico.pl?id=$id_paciente#tab12" : '../views/quirofano_kanban.pl');
+$ret_qx =~ s{^\.\./views/}{};
+my $qr_hash_qx = uc(sha256_hex(encode_utf8("NOTA_QX|$id_cirugia|$id_paciente|" . ($dossier->{fecha} || ''))));
+my $qr_url_qx  = utils::org_branding_utils::construir_url_qr_publico('NOTA_QX', $id_cirugia, $id_paciente, $qr_hash_qx);
+my $qr_enc_qx  = $qr_url_qx;
+$qr_enc_qx =~ s/([^A-Za-z0-9\-_.~])/sprintf('%%%02X', ord($1))/ge;
+my $qr_img_qx  = "https://api.qrserver.com/v1/create-qr-code/?size=68x68&data=$qr_enc_qx";
 
 # 4. Extraer Sub-Estructuras
 my $preop = $dossier->{checklist_preop} || {};
@@ -168,181 +165,50 @@ print <<"HTML";
     <link rel="icon" type="image/svg+xml" href="../favicon/favicon.svg">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap\@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons\@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght\@400;500;600;700;800&family=JetBrains+Mono:wght\@400;600&display=swap" rel="stylesheet">
-    <style>
-        body {
-            font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-            background: #f1f5f9;
-            color: #0f172a;
-            font-size: 11.5px;
-            line-height: 1.45;
-        }
-        .sheet-container {
-            max-width: 900px;
-            margin: 25px auto;
-            background: #ffffff;
-            padding: 35px 45px;
-            border-radius: 8px;
-            box-shadow: 0 4px 20px rgba(0,0,0,0.08);
-            border: 1px solid #e2e8f0;
-        }
-        .header-box {
-            border-bottom: 2.5px solid #0f172a;
-            padding-bottom: 12px;
-            margin-bottom: 18px;
-        }
-        .inst-title {
-            font-size: 17px;
-            font-weight: 800;
-            color: #0f172a;
-            letter-spacing: -0.3px;
-            text-transform: uppercase;
-        }
-        .inst-sub {
-            font-size: 11px;
-            color: #475569;
-            font-weight: 500;
-        }
-        .badge-folio {
-            background: #0f172a;
-            color: #ffffff;
-            padding: 5px 12px;
-            border-radius: 6px;
-            font-family: 'JetBrains Mono', monospace;
-            font-size: 12px;
-            font-weight: 700;
-        }
-        .section-header {
-            background: #f8fafc;
-            border-left: 4px solid #0f172a;
-            padding: 5px 10px;
-            font-size: 11.5px;
-            font-weight: 700;
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
-            margin-top: 14px;
-            margin-bottom: 8px;
-            color: #1e293b;
-        }
-        .field-label {
-            font-size: 10px;
-            font-weight: 700;
-            color: #64748b;
-            text-transform: uppercase;
-            letter-spacing: 0.4px;
-            display: block;
-            margin-bottom: 2px;
-        }
-        .field-value {
-            font-size: 11.5px;
-            font-weight: 600;
-            color: #0f172a;
-        }
-        .field-box {
-            background: #ffffff;
-            border: 1px solid #e2e8f0;
-            padding: 6px 10px;
-            border-radius: 5px;
-            margin-bottom: 8px;
-            min-height: 38px;
-        }
-        .text-narrative {
-            background: #f8fafc;
-            border: 1px solid #cbd5e1;
-            padding: 8px 12px;
-            border-radius: 6px;
-            min-height: 65px;
-            white-space: pre-wrap;
-            font-size: 11px;
-            color: #1e293b;
-        }
-        .check-item {
-            display: inline-flex;
-            align-items: center;
-            gap: 5px;
-            margin-right: 15px;
-            font-weight: 600;
-            font-size: 10.5px;
-        }
-        .signature-line {
-            border-top: 1.5px solid #0f172a;
-            margin-top: 55px;
-            padding-top: 5px;
-            text-align: center;
-        }
-        .sig-title {
-            font-size: 10.5px;
-            font-weight: 700;
-            color: #0f172a;
-            text-transform: uppercase;
-        }
-        .sig-sub {
-            font-size: 9.5px;
-            color: #64748b;
-        }
-        .aldrete-pill {
-            display: inline-block;
-            background: #f1f5f9;
-            border: 1px solid #cbd5e1;
-            padding: 3px 8px;
-            border-radius: 4px;
-            font-size: 10px;
-            margin-right: 6px;
-        }
-
-        \@media print {
-            body {
-                background: #ffffff !important;
-                padding: 0 !important;
-                margin: 0 !important;
-            }
-            .no-print {
-                display: none !important;
-            }
-            .sheet-container {
-                box-shadow: none !important;
-                border: none !important;
-                padding: 10px 20px !important;
-                max-width: 100% !important;
-                margin: 0 !important;
-            }
-            .section-header {
-                background: #f1f5f9 !important;
-                -webkit-print-color-adjust: exact;
-                print-color-adjust: exact;
-            }
-        }
-    </style>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght\@400;500;600;700;800&family=Plus+Jakarta+Sans:wght\@400;600;700;800&family=JetBrains+Mono:wght\@400;600&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../css/documentos_clinicos_print.css?v=$^T">
+    <link rel="stylesheet" href="../css/quirofano_print.css?v=$^T">
 </head>
-<body onload="window.print()">
+<body class="doc-viewer-body">
 
-    <!-- Barra de Navegación de Impresión (No Imprimible) -->
-    <div class="no-print bg-dark text-white p-2.5 text-center d-flex justify-content-between align-items-center px-4 shadow-sm">
-        <div class="d-flex align-items-center gap-2">
-            <span class="badge bg-primary px-2 py-1 font-monospace">NOM-004-SSA3-2012</span>
-            <span class="fw-semibold small">Expediente Clínico & Hoja Quirúrgica Oficial</span>
-        </div>
-        <div class="d-flex gap-2">
-            <button onclick="window.print()" class="btn btn-sm btn-success fw-bold px-3">
-                <i class="bi bi-printer me-1"></i> Imprimir Documento
-            </button>
-            <button onclick="window.close()" class="btn btn-sm btn-outline-light px-3">
-                <i class="bi bi-x-circle me-1"></i> Cerrar
-            </button>
-        </div>
-    </div>
-
-    <div class="sheet-container">
-        <!-- 1. Encabezado Institucional -->
-        <div class="header-box d-flex justify-content-between align-items-start">
-            <div class="d-flex align-items-center gap-3">
-                <div class="p-2.5 rounded-3 bg-light border border-2 text-primary">
-                    <i class="bi bi-hospital fs-3"></i>
+    <header class="doc-mt-shell no-print">
+        <div class="doc-mt-tier1">
+            <div class="doc-t1-left">
+                <a href="$ret_qx" class="doc-btn-back"><i class="bi bi-arrow-left"></i><span>Volver</span></a>
+                <div class="doc-t1-identity">
+                    <div class="doc-t1-title-row">
+                        <i class="bi bi-hospital-fill" style="color:#00C0B5;"></i>
+                        <h1 class="doc-t1-title">Nota Quirúrgica Oficial</h1>
+                        <span class="doc-t1-folio">QX-$id_cirugia</span>
+                    </div>
+                    <div class="doc-t1-sub">$paciente->{nombre} &bull; $clinica->{nombre}</div>
                 </div>
+            </div>
+            <div class="doc-t1-actions">
+                <button type="button" onclick="window.print()" class="doc-btn-t1 doc-btn-t1-primary">
+                    <i class="bi bi-printer-fill"></i><span>Imprimir / PDF</span>
+                </button>
+            </div>
+        </div>
+        <div class="doc-mt-tier2">
+            <div class="doc-t2-pills">
+                <span class="doc-meta-pill is-norm"><i class="bi bi-shield-check"></i> NOM-004-SSA3-2012 &bull; NOM-006</span>
+                <span class="doc-meta-pill is-info"><i class="bi bi-calendar3"></i> $fecha_qx $hora_qx</span>
+                <span class="doc-meta-pill"><i class="bi bi-door-open"></i> $sala_qx</span>
+            </div>
+        </div>
+    </header>
+
+    <div class="doc-paper-stage">
+    <div class="doc-paper-card">
+        <div class="doc-org-header">
+            <div class="doc-org-brand">
+                <img src="$clinica->{logo_url}" alt="$clinica->{nombre}" class="doc-org-logo" onerror="this.onerror=null;this.src='../favicon/favicon.svg';">
                 <div>
-                    <div class="inst-title">$clinica->{nombre}</div>
-                    <div class="inst-sub">
-                        <span><strong>CLUE:</strong> $clinica->{clue}</span> &bull; 
+                    <div class="doc-org-title">$clinica->{nombre}</div>
+                    <div class="doc-org-meta">
+                        @{[$clinica->{clue} ? "<span><strong>CLUES:</strong> $clinica->{clue}</span> &bull; " : '']}
+                        @{[$clinica->{rfc} ? "<span><strong>RFC:</strong> $clinica->{rfc}</span> &bull; " : '']}
                         <span>$clinica->{domicilio}</span>
                     </div>
                     <div class="inst-sub text-muted">
@@ -566,9 +432,19 @@ print <<"HTML";
             </div>
         </div>
 
-        <div class="mt-4 pt-3 border-top text-center text-muted" style="font-size: 9px;">
-            Documento médico-legal generado electrónicamente por <strong>OsPulso SaaS</strong> bajo las especificaciones de la Norma Oficial Mexicana NOM-004-SSA3-2012 del Expediente Clínico y NOM-006-SSA3-2011 para la práctica de la Anestesiología.
+        <div class="doc-qr-strip mt-4">
+            <div class="small">
+                <div class="fw-bold text-dark">Verificación de Nota Quirúrgica (NOM-004 / NOM-006)</div>
+                <div class="font-monospace text-muted" style="font-size:0.64rem;word-break:break-all;">SHA-256: $qr_hash_qx</div>
+            </div>
+            <img src="$qr_img_qx" alt="QR Validación Nota Quirúrgica" class="doc-qr-img">
         </div>
+
+        <div class="doc-footer-legal">
+            <span>Documento médico-legal emitido por <strong>$clinica->{nombre}</strong> conforme a NOM-004-SSA3-2012 y NOM-006-SSA3-2011.</span>
+            <strong>Folio QX-$id_cirugia</strong>
+        </div>
+    </div>
     </div>
 
 </body>
