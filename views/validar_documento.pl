@@ -348,8 +348,8 @@ if ($tipos_permitidos{$tipo} && $folio ne '' && length($token) == 16) {
                         { lbl => 'Importe Cobrado',    val => "$imp_fmt ($met)" },
                         { lbl => 'Estatus / Paciente', val => ($est || 'Cobrado') . ' · ' . utils::org_branding_utils::enmascarar_nombre_paciente($pac->{nombre}) },
                     ];
+                    last;
                 }
-                last;
             }
             close($fh);
         }

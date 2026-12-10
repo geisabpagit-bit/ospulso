@@ -24,6 +24,7 @@ Antes de editar código o datos, activar el skill técnico correspondiente en `.
 | Seguridad y Control de Acceso | `rbac-security-access` | Endpoints `api/*.pl`, vistas protegidas, `permisos_utils.pl`, `.htaccess`, medios clínicos |
 | Datos Flat-File `.dat` e Integridad | `flatfile-dat-integrity` | Lectura/escritura `.dat`, 3NF por CLUE, DataTables Server-Side, finanzas/caja real vs CXC |
 | Arquitectura Clínica Polimórfica | `polymorphic-soap-plugins` | Pipeline SOAP único, `soap.objective.especialidad_data`, parciales en `views/partials/`, NOM-004 |
+| QA Multi-Rol y Validación Funcional | `qa-role-testing` | Auditoría por perfil (`tester-medico`, `tester-dentista`, `tester-contabilidad`, `tester-administrador-global`, `tester-paciente`), frontera CLUE y guiones de prueba |
 
 ## 4. Salvaguardas Base Innegociables
 - Todo script `.pl` editado debe pasar `perl -c <script.pl>` sin errores antes del commit.
