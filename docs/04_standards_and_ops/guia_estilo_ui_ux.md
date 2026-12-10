@@ -648,3 +648,8 @@ Para que la plataforma se renderice en dispositivos móviles con la apariencia d
 ## 11. Sistema CSS Unificado de Visores Documentales Two-Tier (`css/documentos_clinicos_print.css`)
 
 - Homologa la cabecera sticky Two-Tier (`.doc-mt-shell.no-print` → `.doc-mt-tier1` + `.doc-mt-tier2`), membrete organizacional (`.doc-org-header`), tarjetas Bento/Carta, recibo de consultorio (`.ticket-wrapper`), reglas `@media print` y tarjeta aislada del Validador Público QR (`.qr-public-card`) eliminando bloques `<style>` inline de los scripts `.pl`.
+- **Regla Universal WYSIWYG de Envío Documental (Lo que veo = Lo que envío = Lo que adjunto):**
+  - Todo envío por correo electrónico o WhatsApp desde un visor documental debe mantener fidelidad 1:1 entre la vista en pantalla, el cuerpo HTML enviado (legible y con diseño UI/UX equivalente) y el archivo PDF adjunto generado desde el mismo nodo DOM (`#recibo-wysiwyg-card` vía `html2pdf.js`).
+  - **Controles Tier-2 en `api/imprimir_recibo_caja_consultorio.pl`:**
+    - Píldora interactiva en `.doc-t2-pills` (`#pill-email-recibo`: `Enviar a [correo]` → `Enviado a [destinatario]` persistida en `dat/historial_correos.dat` con adjunto PDF archivado en `dat/adjuntos_crm/<id_paciente>/`).
+    - Botón **`Enviar por WhatsApp`** (`.doc-btn-t2-wa`) en `.doc-t2-controls`: adjunta el PDF exacto vía Web Share API Level 2 en dispositivos compatibles, o descarga el PDF exacto y abre `wa.me` con el resumen y enlace QR oficial `ospulso.com` en escritorio.

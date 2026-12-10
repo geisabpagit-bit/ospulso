@@ -4383,16 +4383,38 @@ HTML
         }
     }
 
+    let hasDrawModPac = false, hasDrawModMed = false;
+
     function bindCanvasModalEvents(canvas, ctx, tipo) {
         ctx.lineWidth = 2;
         ctx.strokeStyle = '#0A2A66';
         ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+
+        if (canvas.dataset.sigBound === '1') return;
+        canvas.dataset.sigBound = '1';
 
         const getPos = (e) => {
             const rect = canvas.getBoundingClientRect();
-            const clientX = e.touches ? e.touches[0].clientX : e.clientX;
-            const clientY = e.touches ? e.touches[0].clientY : e.clientY;
-            return { x: clientX - rect.left, y: clientY - rect.top };
+            const src = (e.touches && e.touches.length) ? e.touches[0]
+                      : (e.changedTouches && e.changedTouches.length) ? e.changedTouches[0]
+                      : e;
+            const scaleX = rect.width > 0 ? (canvas.width / rect.width) : 1;
+            const scaleY = rect.height > 0 ? (canvas.height / rect.height) : 1;
+            return {
+                x: (src.clientX - rect.left) * scaleX,
+                y: (src.clientY - rect.top) * scaleY
+            };
+        };
+
+        const syncHidden = () => {
+            if (tipo === 'paciente') {
+                const hp = document.getElementById('modal_exp_firma_paciente');
+                if (hp && hasDrawModPac) hp.value = canvas.toDataURL('image/png');
+            } else {
+                const hm = document.getElementById('modal_exp_firma_medico');
+                if (hm && hasDrawModMed) hm.value = canvas.toDataURL('image/png');
+            }
         };
 
         const start = (e) => {
@@ -4400,7 +4422,16 @@ HTML
             const pos = getPos(e);
             ctx.beginPath();
             ctx.moveTo(pos.x, pos.y);
-            if (tipo === 'paciente') isDrawModPac = true; else isDrawModMed = true;
+            ctx.lineTo(pos.x + 0.1, pos.y + 0.1);
+            ctx.stroke();
+            if (tipo === 'paciente') {
+                isDrawModPac = true;
+                hasDrawModPac = true;
+            } else {
+                isDrawModMed = true;
+                hasDrawModMed = true;
+            }
+            syncHidden();
         };
 
         const move = (e) => {
@@ -4413,31 +4444,51 @@ HTML
         };
 
         const stop = () => {
+            const drawing = (tipo === 'paciente') ? isDrawModPac : isDrawModMed;
+            if (!drawing) return;
             if (tipo === 'paciente') {
                 isDrawModPac = false;
-                document.getElementById('modal_exp_firma_paciente').value = canvas.toDataURL();
             } else {
                 isDrawModMed = false;
-                document.getElementById('modal_exp_firma_medico').value = canvas.toDataURL();
             }
+            syncHidden();
         };
 
-        canvas.onmousedown = start; canvas.onmousemove = move; window.onmouseup = stop;
-        canvas.ontouchstart = start; canvas.ontouchmove = move; window.ontouchend = stop;
+        canvas.addEventListener('mousedown', start);
+        canvas.addEventListener('mousemove', move);
+        canvas.addEventListener('mouseup', stop);
+        window.addEventListener('mouseup', stop);
+
+        canvas.addEventListener('touchstart', start, { passive: false });
+        canvas.addEventListener('touchmove', move, { passive: false });
+        canvas.addEventListener('touchend', stop);
+        window.addEventListener('touchend', stop);
     }
 
     function limpiarCanvasModal(tipo) {
         if (tipo === 'paciente' && canvasModPac) {
             ctxModPac.clearRect(0, 0, canvasModPac.width, canvasModPac.height);
+            hasDrawModPac = false;
+            isDrawModPac = false;
             document.getElementById('modal_exp_firma_paciente').value = '';
         } else if (tipo === 'medico' && canvasModMed) {
             ctxModMed.clearRect(0, 0, canvasModMed.width, canvasModMed.height);
+            hasDrawModMed = false;
+            isDrawModMed = false;
             document.getElementById('modal_exp_firma_medico').value = '';
         }
     }
 
     async function guardarNuevoConsentimientoExp(e) {
         e.preventDefault();
+        if (hasDrawModPac && canvasModPac) {
+            const hp = document.getElementById('modal_exp_firma_paciente');
+            if (hp) hp.value = canvasModPac.toDataURL('image/png');
+        }
+        if (hasDrawModMed && canvasModMed) {
+            const hm = document.getElementById('modal_exp_firma_medico');
+            if (hm) hm.value = canvasModMed.toDataURL('image/png');
+        }
         const form = document.getElementById('formNuevoConsentimientoExp');
         const formData = new FormData(form);
         formData.append('accion', 'save');

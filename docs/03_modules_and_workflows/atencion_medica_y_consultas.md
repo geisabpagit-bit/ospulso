@@ -429,8 +429,9 @@ graph LR
 2. **Señal de Práctica Médica con Confirmación Obligatoria ante Consentimientos (`PracticaMedicaController`)**:
    - En consultas ordinarias, `Iniciar / Concluir Práctica Médica` es opcional de 1 clic para cero fricción (registra `practica_inicio_ts`, `practica_fin_ts`, `practica_duracion_seg`).
    - Cuando el paciente cuenta con un consentimiento informado vigente de procedimiento o cirugía (`CONSULTA_PROCEDIMIENTO`, `CIRUGIA_MAYOR`, `ANESTESIA`, `HEMODERIVADOS`), se despliega un banner NOM-004 y **se exige confirmación explícita obligatoria** antes de iniciar la práctica médica o cerrar la consulta (`finalizarConsulta`), persistiendo `practica_consentimiento_verificado` y `practica_consentimiento_folio`.
-3. **Cobertura Total de Dictado por Voz (`js/dictado_voz.js`)**:
-   - Se completaron los 4 `<textarea>` faltantes de los 6 pasos activos: `indicaciones_higienico` y `datos_alarma` en `step_soap.pl`, más `procedimiento_riesgos` y `procedimiento_alternativas` en `step_comunicacion.pl`.
+3. **Cobertura Total de Dictado por Voz y Limpieza (`js/dictado_voz.js`)**:
+   - Se cubrieron los campos narrativos de los 6 pasos activos (`indicaciones_higienico` y `datos_alarma` en `step_soap.pl`) y los **5 campos** del modal *"Emitir Consentimiento (Uso Consulta)"* en `views/partials/consultas/step_comunicacion.pl` (`procedimiento_descripcion`, `procedimiento_objetivo`, `procedimiento_beneficios`, `procedimiento_riesgos` y `procedimiento_alternativas`) con botones de dictado y limpieza.
+   - Se corrigió la captura de **Firma Digital del Paciente** tanto en `step_comunicacion.pl` como en `#tab11` de `views/render_expediente_clinico.pl`, reemplazando `window.onmouseup = stop` (que sobrescribía el listener del paciente con el del médico) por listeners independientes (`addEventListener` con guarda `dataset.sigBound`), escalado responsivo de coordenadas y sincronización forzada de ambos canvas al guardar.
 4. **Resiliencia de Red y Consola sin Fuga PHI (`SoapNet`)**:
    - Helper unificado `SoapNet.fetchJson()` con timeout, detección `online`/`offline`, manejo explícito de HTTP `401/403/500`, validación JSON y logs estructurados `[OSpulso::SOAP]` libres de datos clínicos sensibles (PHI).
 5. **Drawer Bóveda Clínica Two-Tier (`#boveda-drawer-panel`, `js/consulta_flow_privado.js`)**:
@@ -457,7 +458,8 @@ graph LR
 - **Single Source of Truth (`utils/org_branding_utils.pl` + `css/documentos_clinicos_print.css`):**
   - Todos los documentos clínicos (`views/consulta_detalles.pl`, `api/imprimir_receta_api.pl`, `api/imprimir_consentimiento_api.pl`, `api/imprimir_recibo_caja_consultorio.pl`, `views/imprimir_nota_quirurgica.pl`, `views/imprimir_alta_quirurgica.pl`, `views/imprime_ficha_identificacion.pl`, `views/imprime_expediente_completo.pl`) resuelven su membrete, médico y credenciales desde los catálogos reales sin hardcodes ni datos demo inventados.
   - Se corrigió la duplicación de consentimientos en `api/cerrar_consulta_privado.pl` cuando existe `id_consentimiento_vinculado`, el aislamiento `@media print` del modal PDF Nota+QR (`css/nota_clinica_soap_multipage.css`) y la eliminación de fallbacks clínicos ficticios en `js/consulta_flow_privado.js`.
-  - **Frontera Financiera CLUE:** Ningún archivo del proceso financiero de organizaciones con CLUE fue modificado.
+  - **Frontera Financiera CLUE:** Ningún archivo del proceso financiero de organizaciones con CLUE fue modificado (`api/imprimir_recibo_caja.pl` intacto).
+  - **Envío WYSIWYG en `api/imprimir_recibo_caja_consultorio.pl`:** Barra Tier-2 equipada con píldora persistente `Enviado a [destinatario]` / `Enviar a [correo]` (correo HTML visual idéntico + PDF adjunto generado desde `#recibo-wysiwyg-card` vía `html2pdf.js` y despachado en `accion=send_email`) y botón `Enviar por WhatsApp` con PDF adjunto vía Web Share API o descarga 1:1 + `wa.me`.
 - **Validador Público Aislado QR (`views/validar_documento.pl`):**
   - Endpoint público en `https://ospulso.com/views/validar_documento.pl?tipo=<TIPO>&folio=<FOLIO>&v=<TOKEN16>` sin login (de momento), con cabeceras `noindex/nofollow` y `Referrer-Policy: no-referrer`, botón único **Cerrar Vista** y **cero navegación hacia el ERP**.
   - Aplica política **Privacy-by-Design (LFPDPPP / NOM-004)**:

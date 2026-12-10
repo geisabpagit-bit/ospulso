@@ -30,3 +30,4 @@ Antes de editar código o datos, activar el skill técnico correspondiente en `.
 - Todo script `.pl` editado debe pasar `perl -c <script.pl>` sin errores antes del commit.
 - Ningún endpoint `api/*.pl` puede operar sin validación de sesión y verificación RBAC.
 - Ningún cálculo financiero puede sumar en paralelo `estado_cuenta.dat` y `folios_recibos_privados.dat`.
+- **Regla Documental WYSIWYG (Coincidencia 1:1 en Envíos):** Al enviar cualquier documento (correo o WhatsApp), **debe coincidir exactamente lo que el usuario ve en pantalla, lo que se envía en el cuerpo del mensaje y el archivo PDF que se adjunta** (generado desde el mismo documento visual con membrete y datos reales, sin plantillas divergentes ni hardcodes).

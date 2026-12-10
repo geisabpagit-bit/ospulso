@@ -176,18 +176,39 @@ sub render_step_comunicacion {
 
                                 <div class="row g-2.5">
                                     <div class="col-12">
+                                        <div class="d-flex justify-content-between align-items-center mb-1">
+                                            <span class="small fw-semibold text-secondary">Procedimiento / Tratamiento en Consulta <span class="text-danger">*</span></span>
+                                            <div class="d-flex gap-1">
+                                                <button type="button" class="btn btn-sm btn-dictado-voz rounded-pill px-2 py-0" onclick="toggleDictadoVoz('#wiz_cons_proc', this)" title="Dictar procedimiento por voz"><i class="bi bi-mic-fill"></i></button>
+                                                <button type="button" class="btn btn-sm btn-limpiar-campo rounded-pill px-2 py-0" onclick="limpiarCampoTexto('#wiz_cons_proc')" title="Limpiar procedimiento"><i class="bi bi-eraser-fill"></i></button>
+                                            </div>
+                                        </div>
                                         <div class="form-floating">
                                             <input type="text" class="form-control wizard-input" name="procedimiento_descripcion" id="wiz_cons_proc" placeholder=" " required>
                                             <label for="wiz_cons_proc">Procedimiento / Tratamiento en Consulta <span class="text-danger">*</span></label>
                                         </div>
                                     </div>
                                     <div class="col-12 col-md-6">
+                                        <div class="d-flex justify-content-between align-items-center mb-1">
+                                            <span class="small fw-semibold text-secondary">Objetivo del Procedimiento</span>
+                                            <div class="d-flex gap-1">
+                                                <button type="button" class="btn btn-sm btn-dictado-voz rounded-pill px-2 py-0" onclick="toggleDictadoVoz('#wiz_cons_obj', this)" title="Dictar objetivo por voz"><i class="bi bi-mic-fill"></i></button>
+                                                <button type="button" class="btn btn-sm btn-limpiar-campo rounded-pill px-2 py-0" onclick="limpiarCampoTexto('#wiz_cons_obj')" title="Limpiar objetivo"><i class="bi bi-eraser-fill"></i></button>
+                                            </div>
+                                        </div>
                                         <div class="form-floating">
                                             <input type="text" class="form-control wizard-input" name="procedimiento_objetivo" id="wiz_cons_obj" placeholder=" ">
                                             <label for="wiz_cons_obj">Objetivo del Procedimiento</label>
                                         </div>
                                     </div>
                                     <div class="col-12 col-md-6">
+                                        <div class="d-flex justify-content-between align-items-center mb-1">
+                                            <span class="small fw-semibold text-secondary">Beneficios Esperados</span>
+                                            <div class="d-flex gap-1">
+                                                <button type="button" class="btn btn-sm btn-dictado-voz rounded-pill px-2 py-0" onclick="toggleDictadoVoz('#wiz_cons_ben', this)" title="Dictar beneficios por voz"><i class="bi bi-mic-fill"></i></button>
+                                                <button type="button" class="btn btn-sm btn-limpiar-campo rounded-pill px-2 py-0" onclick="limpiarCampoTexto('#wiz_cons_ben')" title="Limpiar beneficios"><i class="bi bi-eraser-fill"></i></button>
+                                            </div>
+                                        </div>
                                         <div class="form-floating">
                                             <input type="text" class="form-control wizard-input" name="procedimiento_beneficios" id="wiz_cons_ben" placeholder=" ">
                                             <label for="wiz_cons_ben">Beneficios Esperados</label>
@@ -261,6 +282,7 @@ sub render_step_comunicacion {
     (function() {
         let canvasWizPac, ctxWizPac, canvasWizMed, ctxWizMed;
         let isDrawingWizPac = false, isDrawingWizMed = false;
+        let hasDrawnWizPac = false, hasDrawnWizMed = false;
 
         function obtenerIdPacienteWizard() {
             const inp = document.querySelector('input[name="id_paciente"]');
@@ -443,12 +465,32 @@ sub render_step_comunicacion {
             ctx.lineWidth = 2;
             ctx.strokeStyle = '#0A2A66';
             ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+
+            if (canvas.dataset.sigBound === '1') return;
+            canvas.dataset.sigBound = '1';
 
             const getPos = function(e) {
                 const rect = canvas.getBoundingClientRect();
-                const clientX = e.touches ? e.touches[0].clientX : e.clientX;
-                const clientY = e.touches ? e.touches[0].clientY : e.clientY;
-                return { x: clientX - rect.left, y: clientY - rect.top };
+                const src = (e.touches && e.touches.length) ? e.touches[0]
+                          : (e.changedTouches && e.changedTouches.length) ? e.changedTouches[0]
+                          : e;
+                const scaleX = rect.width > 0 ? (canvas.width / rect.width) : 1;
+                const scaleY = rect.height > 0 ? (canvas.height / rect.height) : 1;
+                return {
+                    x: (src.clientX - rect.left) * scaleX,
+                    y: (src.clientY - rect.top) * scaleY
+                };
+            };
+
+            const syncHidden = function() {
+                if (tipo === 'paciente') {
+                    const hiddenPac = document.getElementById('wiz_firma_paciente');
+                    if (hiddenPac && hasDrawnWizPac) hiddenPac.value = canvas.toDataURL('image/png');
+                } else {
+                    const hiddenMed = document.getElementById('wiz_firma_medico');
+                    if (hiddenMed && hasDrawnWizMed) hiddenMed.value = canvas.toDataURL('image/png');
+                }
             };
 
             const start = function(e) {
@@ -456,7 +498,16 @@ sub render_step_comunicacion {
                 const pos = getPos(e);
                 ctx.beginPath();
                 ctx.moveTo(pos.x, pos.y);
-                if (tipo === 'paciente') isDrawingWizPac = true; else isDrawingWizMed = true;
+                ctx.lineTo(pos.x + 0.1, pos.y + 0.1);
+                ctx.stroke();
+                if (tipo === 'paciente') {
+                    isDrawingWizPac = true;
+                    hasDrawnWizPac = true;
+                } else {
+                    isDrawingWizMed = true;
+                    hasDrawnWizMed = true;
+                }
+                syncHidden();
             };
 
             const move = function(e) {
@@ -469,28 +520,38 @@ sub render_step_comunicacion {
             };
 
             const stop = function() {
+                const drawing = (tipo === 'paciente') ? isDrawingWizPac : isDrawingWizMed;
+                if (!drawing) return;
                 if (tipo === 'paciente') {
                     isDrawingWizPac = false;
-                    const hiddenPac = document.getElementById('wiz_firma_paciente');
-                    if (hiddenPac) hiddenPac.value = canvas.toDataURL();
                 } else {
                     isDrawingWizMed = false;
-                    const hiddenMed = document.getElementById('wiz_firma_medico');
-                    if (hiddenMed) hiddenMed.value = canvas.toDataURL();
                 }
+                syncHidden();
             };
 
-            canvas.onmousedown = start; canvas.onmousemove = move; window.onmouseup = stop;
-            canvas.ontouchstart = start; canvas.ontouchmove = move; window.ontouchend = stop;
+            canvas.addEventListener('mousedown', start);
+            canvas.addEventListener('mousemove', move);
+            canvas.addEventListener('mouseup', stop);
+            window.addEventListener('mouseup', stop);
+
+            canvas.addEventListener('touchstart', start, { passive: false });
+            canvas.addEventListener('touchmove', move, { passive: false });
+            canvas.addEventListener('touchend', stop);
+            window.addEventListener('touchend', stop);
         }
 
         function limpiarCanvasWiz(tipo) {
             if (tipo === 'paciente' && canvasWizPac) {
                 ctxWizPac.clearRect(0, 0, canvasWizPac.width, canvasWizPac.height);
+                hasDrawnWizPac = false;
+                isDrawingWizPac = false;
                 const hiddenPac = document.getElementById('wiz_firma_paciente');
                 if (hiddenPac) hiddenPac.value = '';
             } else if (tipo === 'medico' && canvasWizMed) {
                 ctxWizMed.clearRect(0, 0, canvasWizMed.width, canvasWizMed.height);
+                hasDrawnWizMed = false;
+                isDrawingWizMed = false;
                 const hiddenMed = document.getElementById('wiz_firma_medico');
                 if (hiddenMed) hiddenMed.value = '';
             }
@@ -498,6 +559,15 @@ sub render_step_comunicacion {
 
         async function guardarNuevoConsentimientoWizard(e) {
             if (e && e.preventDefault) e.preventDefault();
+            // Garantizar sincronización de ambos canvas antes de serializar
+            if (hasDrawnWizPac && canvasWizPac) {
+                const hp = document.getElementById('wiz_firma_paciente');
+                if (hp) hp.value = canvasWizPac.toDataURL('image/png');
+            }
+            if (hasDrawnWizMed && canvasWizMed) {
+                const hm = document.getElementById('wiz_firma_medico');
+                if (hm) hm.value = canvasWizMed.toDataURL('image/png');
+            }
             const container = document.getElementById('formNuevoConsentimientoWizard');
             const formData = new FormData();
             if (container) {

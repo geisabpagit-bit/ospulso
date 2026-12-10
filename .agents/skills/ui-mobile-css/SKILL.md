@@ -25,6 +25,9 @@ Aplica estas reglas en cualquier cambio visual, responsivo o de impresión.
    - Evitar doble scroll y respetar el z-index del drawer lateral y sus cortinas.
 4. **Impresión Controlada:**
    - Toda barra de herramientas o control de navegación en vistas imprimibles debe llevar `.no-print`.
+5. **Coincidencia Documental WYSIWYG en Envíos (Correo / WhatsApp / PDF):**
+   - Siempre que un visor documental permita enviar el documento por correo o WhatsApp, debe existir coincidencia exacta 1:1 entre **lo que se ve en pantalla**, **el diseño visual enviado en el correo** y **el PDF adjunto** (capturado del mismo contenedor renderizado con identidad real vía `utils/org_branding_utils.pl`).
+   - En barra Tier-2 de comprobantes/documentos con despacho, ubicar la píldora de estado `"Enviado a [destinatario]"` / `"Enviar a [correo]"` en `.doc-t2-pills` y el botón `"Enviar por WhatsApp"` (`.doc-btn-t2-wa`) en `.doc-t2-controls`.
 
 ## Verificación Mínima
 

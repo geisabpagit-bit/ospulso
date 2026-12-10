@@ -917,6 +917,249 @@ body.doc-viewer-body {
 
 /* ==========================================================================
    7. REGLAS ESTRICTAS DE IMPRESIÓN (@media print)
+/* ==========================================================================
+   CONTROLES TIER-2 DE ENVÍO WYSIWYG (WHATSAPP PDF + PILL CORREO)
+   ========================================================================== */
+.doc-btn-t2-wa {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.38rem;
+    padding: 0.32rem 0.85rem;
+    min-height: 32px;
+    border-radius: 9999px;
+    font-size: 0.75rem;
+    font-weight: 700;
+    border: 1px solid #16A34A;
+    background: #16A34A;
+    color: #ffffff;
+    cursor: pointer;
+    text-decoration: none;
+    white-space: nowrap;
+    transition: all 0.18s ease;
+    box-shadow: 0 2px 8px rgba(22, 163, 74, 0.22);
+}
+
+.doc-btn-t2-wa:hover,
+.doc-btn-t2-wa:focus {
+    background: #15803D;
+    border-color: #15803D;
+    color: #ffffff;
+    transform: translateY(-1px);
+}
+
+.doc-btn-t2-wa:disabled {
+    opacity: 0.65;
+    cursor: wait;
+    transform: none;
+}
+
+.doc-pill-action {
+    cursor: pointer;
+    transition: all 0.18s ease;
+    font-family: inherit;
+    line-height: 1.25;
+}
+
+.doc-meta-pill.is-email-ready {
+    background: #EFF6FF;
+    border-color: #93C5FD;
+    color: #0A2A66;
+}
+
+.doc-meta-pill.is-email-ready:hover {
+    background: #DBEAFE;
+    border-color: #3B82F6;
+}
+
+.doc-meta-pill.is-sent {
+    background: #ECFDF5;
+    border-color: #6EE7B7;
+    color: #065F46;
+}
+
+.doc-meta-pill.is-sent:hover {
+    background: #D1FAE5;
+    border-color: #10B981;
+}
+
+.doc-share-modal-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 2000;
+    background: rgba(15, 23, 42, 0.55);
+    backdrop-filter: blur(3px);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 1rem;
+}
+
+.doc-share-modal-backdrop.is-open {
+    display: flex;
+}
+
+.doc-share-modal {
+    width: 100%;
+    max-width: 440px;
+    background: #ffffff;
+    border-radius: 16px;
+    overflow: hidden;
+    box-shadow: 0 24px 60px rgba(10, 42, 102, 0.28);
+    border: 1px solid var(--doc-border);
+}
+
+.doc-share-modal-head {
+    background: linear-gradient(135deg, #0A2A66 0%, #0E4D7C 100%);
+    color: #ffffff;
+    padding: 0.95rem 1.2rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+}
+
+.doc-share-modal-title {
+    margin: 0;
+    font-size: 0.95rem;
+    font-weight: 800;
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+}
+
+.doc-share-modal-close {
+    background: rgba(255, 255, 255, 0.16);
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    color: #ffffff;
+    width: 30px;
+    height: 30px;
+    border-radius: 9999px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.doc-share-modal-body {
+    padding: 1.15rem 1.2rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.85rem;
+}
+
+.doc-share-field label {
+    display: block;
+    font-size: 0.74rem;
+    font-weight: 700;
+    color: var(--doc-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+    margin-bottom: 0.3rem;
+}
+
+.doc-share-field input {
+    width: 100%;
+    padding: 0.55rem 0.8rem;
+    border-radius: 10px;
+    border: 1px solid #CBD5E1;
+    font-size: 0.86rem;
+    font-family: inherit;
+    color: var(--doc-ink);
+}
+
+.doc-share-field input:focus {
+    outline: none;
+    border-color: var(--doc-teal);
+    box-shadow: 0 0 0 3px rgba(0, 192, 181, 0.18);
+}
+
+.doc-share-note {
+    background: #F8FAFC;
+    border: 1px solid var(--doc-border);
+    border-left: 3px solid var(--doc-teal);
+    border-radius: 10px;
+    padding: 0.65rem 0.8rem;
+    font-size: 0.76rem;
+    color: #334155;
+    line-height: 1.45;
+}
+
+.doc-share-modal-foot {
+    padding: 0.85rem 1.2rem;
+    background: #F8FAFC;
+    border-top: 1px solid var(--doc-border);
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.5rem;
+}
+
+.doc-share-btn-cancel {
+    padding: 0.48rem 0.95rem;
+    border-radius: 9999px;
+    border: 1px solid #CBD5E1;
+    background: #ffffff;
+    color: #334155;
+    font-size: 0.8rem;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.doc-share-btn-submit {
+    padding: 0.48rem 1.1rem;
+    border-radius: 9999px;
+    border: 1px solid #0A2A66;
+    background: #0A2A66;
+    color: #ffffff;
+    font-size: 0.8rem;
+    font-weight: 700;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+}
+
+.doc-share-btn-submit:disabled {
+    opacity: 0.65;
+    cursor: wait;
+}
+
+.doc-toast {
+    position: fixed;
+    right: 1rem;
+    bottom: 1rem;
+    z-index: 2500;
+    max-width: 390px;
+    background: #0A2A66;
+    color: #ffffff;
+    border-radius: 12px;
+    padding: 0.78rem 1rem;
+    box-shadow: 0 12px 30px rgba(10, 42, 102, 0.3);
+    font-size: 0.8rem;
+    line-height: 1.4;
+    display: none;
+    align-items: flex-start;
+    gap: 0.6rem;
+}
+
+.doc-toast.is-visible {
+    display: flex;
+}
+
+.doc-toast.is-success {
+    background: #065F46;
+}
+
+.doc-toast.is-warn {
+    background: #92400E;
+}
+
+.doc-toast.is-error {
+    background: #991B1B;
+}
+
+/* ==========================================================================
+   IMPRESIÓN CONTROLADA (@media print)
    ========================================================================== */
 @media print {
     @page {
@@ -932,6 +1175,8 @@ body.doc-viewer-body {
         print-color-adjust: exact !important;
     }
     .doc-mt-shell,
+    .doc-share-modal-backdrop,
+    .doc-toast,
     .topbar-control,
     .pdf-multipage-toolbar,
     .no-print,
