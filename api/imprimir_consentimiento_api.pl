@@ -217,6 +217,9 @@ if (!$doc) {
     <link href="https://cdn.jsdelivr.net/npm/bootstrap\@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons\@1.11.3/font/bootstrap-icons.css" rel="stylesheet">
     <link rel="stylesheet" href="../css/documentos_clinicos_print.css?v=$^T">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js" defer></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" defer></script>
+    <script src="../js/doc_wysiwyg_pdf.js?v=$^T" defer></script>
 </head>
 <body class="doc-viewer-body">
     <header class="doc-mt-shell no-print">
@@ -334,6 +337,9 @@ print <<HTML;
     <link href="https://cdn.jsdelivr.net/npm/bootstrap\@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons\@1.11.3/font/bootstrap-icons.css" rel="stylesheet">
     <link rel="stylesheet" href="../css/documentos_clinicos_print.css?v=$^T">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js" defer></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" defer></script>
+    <script src="../js/doc_wysiwyg_pdf.js?v=$^T" defer></script>
 </head>
 <body class="doc-viewer-body">
 
@@ -351,6 +357,9 @@ print <<HTML;
                 </div>
             </div>
             <div class="doc-t1-actions">
+                <button type="button" id="btnDescargarPdfCons" class="doc-btn-t1 doc-btn-t1-secondary" onclick="descargarPdfConsentimiento()">
+                    <i class="bi bi-file-earmark-pdf-fill"></i><span>Descargar PDF</span>
+                </button>
                 <button type="button" class="doc-btn-t1 doc-btn-t1-primary" onclick="window.print()">
                     <i class="bi bi-printer-fill"></i><span>Imprimir / PDF</span>
                 </button>
@@ -369,7 +378,7 @@ print <<HTML;
     </header>
 
     <main class="doc-paper-stage">
-        <article class="doc-paper-card">
+        <article class="doc-paper-card" id="consentimiento-wysiwyg-card" data-folio="$folio_e">
             <div class="doc-org-header">
                 <div class="doc-org-brand">
                     <img src="$org_logo_e" alt="$org_nom_e" class="doc-org-logo" onerror="this.onerror=null;this.src='../favicon/favicon.svg';">
@@ -439,7 +448,7 @@ print <<HTML;
                     <div class="font-monospace text-muted" style="font-size:0.65rem;word-break:break-all;">SHA-256: $hash_e</div>
                     <div class="text-muted" style="font-size:0.68rem;">Verificable en ospulso.com escaneando el código QR.</div>
                 </div>
-                <img src="$qr_img_src" alt="QR Validación Oficial" class="doc-qr-img">
+                <img src="$qr_img_src" crossorigin="anonymous" alt="QR Validación Oficial" class="doc-qr-img">
             </div>
 
             <div class="doc-footer-legal">
@@ -448,6 +457,46 @@ print <<HTML;
             </div>
         </article>
     </main>
+HTML
+
+print <<'JS';
+    <script>
+        async function descargarPdfConsentimiento() {
+            const card = document.getElementById('consentimiento-wysiwyg-card');
+            const btn = document.getElementById('btnDescargarPdfCons');
+            if (!card || !window.OSpulsoWysiwygPdf) {
+                window.print();
+                return;
+            }
+            const folio = (card.getAttribute('data-folio') || 'CONSENTIMIENTO').replace(/[^A-Za-z0-9_\-]/g, '_');
+            const prevHtml = btn ? btn.innerHTML : '';
+            if (btn) {
+                btn.disabled = true;
+                btn.innerHTML = '<i class="bi bi-hourglass-split"></i><span>Generando PDF...</span>';
+            }
+            try {
+                const res = await window.OSpulsoWysiwygPdf.buildLetterPdf(card, {
+                    filename: 'Consentimiento_' + folio + '.pdf',
+                    mode: 'smart-letter',
+                    marginMm: 10,
+                    orphanThreshold: 0.15,
+                    scale: 2
+                });
+                window.OSpulsoWysiwygPdf.downloadBlob(res.blob, res.filename);
+            } catch (err) {
+                console.error('[OSpulso::ConsentimientoPDF] Error generando PDF Carta:', err);
+                window.print();
+            } finally {
+                if (btn) {
+                    btn.disabled = false;
+                    btn.innerHTML = prevHtml;
+                }
+            }
+        }
+    </script>
+JS
+
+print <<'HTML';
 </body>
 </html>
 HTML

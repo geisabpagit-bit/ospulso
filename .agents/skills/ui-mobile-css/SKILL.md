@@ -25,9 +25,12 @@ Aplica estas reglas en cualquier cambio visual, responsivo o de impresión.
    - Evitar doble scroll y respetar el z-index del drawer lateral y sus cortinas.
 4. **Impresión Controlada:**
    - Toda barra de herramientas o control de navegación en vistas imprimibles debe llevar `.no-print`.
-5. **Coincidencia Documental WYSIWYG en Envíos (Correo / WhatsApp / PDF):**
-   - Siempre que un visor documental permita enviar el documento por correo o WhatsApp, debe existir coincidencia exacta 1:1 entre **lo que se ve en pantalla**, **el diseño visual enviado en el correo** y **el PDF adjunto** (capturado del mismo contenedor renderizado con identidad real vía `utils/org_branding_utils.pl`).
-   - En barra Tier-2 de comprobantes/documentos con despacho, ubicar la píldora de estado `"Enviado a [destinatario]"` / `"Enviar a [correo]"` en `.doc-t2-pills` y el botón `"Enviar por WhatsApp"` (`.doc-btn-t2-wa`) en `.doc-t2-controls`.
+5. **Coincidencia Documental WYSIWYG y Paginación Inteligente (`js/doc_wysiwyg_pdf.js`):**
+   - Siempre que un visor documental permita descargar o enviar por correo/WhatsApp, debe existir coincidencia exacta 1:1 entre **lo que se ve en pantalla**, **el diseño visual enviado en el correo** y **el PDF adjunto** (capturado del mismo contenedor renderizado con identidad real vía `utils/org_branding_utils.pl`).
+   - **Ajuste Perfecto por Página (Hoja Carta `215.9 × 279.4 mm`):**
+     - Comprobantes compactos (`mode: 'single-page-letter'`, ej. `api/imprimir_recibo_caja_consultorio.pl`): siempre escalados y centrados a **1 sola hoja Carta exacta** (WhatsApp y adjunto de correo).
+     - Documentos clínicos extensos (`mode: 'smart-letter'`, ej. Consentimiento, Receta, Notas): paginan en hojas Carta estándar (~45 líneas/hoja); si la última página secundaria contiene **menos del 15%** de una hoja Carta (`overflowRatio < 0.15`), aplicar compactación proporcional suave sobre las páginas precedentes para absorberla y liberar la hoja huérfana.
+   - En barra Tier-2 de comprobantes con despacho, ubicar la píldora `"Enviado a [destinatario]"` / `"Enviar a [correo]"` en `.doc-t2-pills` y el botón `"Enviar por WhatsApp"` (`.doc-btn-t2-wa`) en `.doc-t2-controls`.
 
 ## Verificación Mínima
 

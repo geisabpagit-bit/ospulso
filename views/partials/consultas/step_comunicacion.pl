@@ -177,68 +177,53 @@ sub render_step_comunicacion {
                                 <div class="row g-2.5">
                                     <div class="col-12">
                                         <div class="d-flex justify-content-between align-items-center mb-1">
-                                            <span class="small fw-semibold text-secondary">Procedimiento / Tratamiento en Consulta <span class="text-danger">*</span></span>
+                                            <label for="wiz_cons_proc" class="small fw-semibold text-secondary mb-0">Procedimiento / Tratamiento en Consulta <span class="text-danger">*</span></label>
                                             <div class="d-flex gap-1">
                                                 <button type="button" class="btn btn-sm btn-dictado-voz rounded-pill px-2 py-0" onclick="toggleDictadoVoz('#wiz_cons_proc', this)" title="Dictar procedimiento por voz"><i class="bi bi-mic-fill"></i></button>
                                                 <button type="button" class="btn btn-sm btn-limpiar-campo rounded-pill px-2 py-0" onclick="limpiarCampoTexto('#wiz_cons_proc')" title="Limpiar procedimiento"><i class="bi bi-eraser-fill"></i></button>
                                             </div>
                                         </div>
-                                        <div class="form-floating">
-                                            <input type="text" class="form-control wizard-input" name="procedimiento_descripcion" id="wiz_cons_proc" placeholder=" " required>
-                                            <label for="wiz_cons_proc">Procedimiento / Tratamiento en Consulta <span class="text-danger">*</span></label>
-                                        </div>
+                                        <input type="text" class="form-control wizard-input" name="procedimiento_descripcion" id="wiz_cons_proc" required>
                                     </div>
                                     <div class="col-12 col-md-6">
                                         <div class="d-flex justify-content-between align-items-center mb-1">
-                                            <span class="small fw-semibold text-secondary">Objetivo del Procedimiento</span>
+                                            <label for="wiz_cons_obj" class="small fw-semibold text-secondary mb-0">Objetivo del Procedimiento</label>
                                             <div class="d-flex gap-1">
                                                 <button type="button" class="btn btn-sm btn-dictado-voz rounded-pill px-2 py-0" onclick="toggleDictadoVoz('#wiz_cons_obj', this)" title="Dictar objetivo por voz"><i class="bi bi-mic-fill"></i></button>
                                                 <button type="button" class="btn btn-sm btn-limpiar-campo rounded-pill px-2 py-0" onclick="limpiarCampoTexto('#wiz_cons_obj')" title="Limpiar objetivo"><i class="bi bi-eraser-fill"></i></button>
                                             </div>
                                         </div>
-                                        <div class="form-floating">
-                                            <input type="text" class="form-control wizard-input" name="procedimiento_objetivo" id="wiz_cons_obj" placeholder=" ">
-                                            <label for="wiz_cons_obj">Objetivo del Procedimiento</label>
-                                        </div>
+                                        <input type="text" class="form-control wizard-input" name="procedimiento_objetivo" id="wiz_cons_obj">
                                     </div>
                                     <div class="col-12 col-md-6">
                                         <div class="d-flex justify-content-between align-items-center mb-1">
-                                            <span class="small fw-semibold text-secondary">Beneficios Esperados</span>
+                                            <label for="wiz_cons_ben" class="small fw-semibold text-secondary mb-0">Beneficios Esperados</label>
                                             <div class="d-flex gap-1">
                                                 <button type="button" class="btn btn-sm btn-dictado-voz rounded-pill px-2 py-0" onclick="toggleDictadoVoz('#wiz_cons_ben', this)" title="Dictar beneficios por voz"><i class="bi bi-mic-fill"></i></button>
                                                 <button type="button" class="btn btn-sm btn-limpiar-campo rounded-pill px-2 py-0" onclick="limpiarCampoTexto('#wiz_cons_ben')" title="Limpiar beneficios"><i class="bi bi-eraser-fill"></i></button>
                                             </div>
                                         </div>
-                                        <div class="form-floating">
-                                            <input type="text" class="form-control wizard-input" name="procedimiento_beneficios" id="wiz_cons_ben" placeholder=" ">
-                                            <label for="wiz_cons_ben">Beneficios Esperados</label>
-                                        </div>
+                                        <input type="text" class="form-control wizard-input" name="procedimiento_beneficios" id="wiz_cons_ben">
                                     </div>
                                     <div class="col-12 col-md-6">
                                         <div class="d-flex justify-content-between align-items-center mb-1">
-                                            <span class="small fw-semibold text-secondary">Riesgos y Complicaciones</span>
+                                            <label for="wiz_cons_ries" class="small fw-semibold text-secondary mb-0">Riesgos y Complicaciones</label>
                                             <div class="d-flex gap-1">
-                                                <button type="button" class="btn btn-sm btn-dictado-voz rounded-pill px-2 py-0" onclick="toggleDictadoVoz('textarea[name=procedimiento_riesgos]', this)" title="Dictar riesgos por voz"><i class="bi bi-mic-fill"></i></button>
-                                                <button type="button" class="btn btn-sm btn-limpiar-campo rounded-pill px-2 py-0" onclick="limpiarCampoTexto('textarea[name=procedimiento_riesgos]')" title="Limpiar riesgos"><i class="bi bi-eraser-fill"></i></button>
+                                                <button type="button" class="btn btn-sm btn-dictado-voz rounded-pill px-2 py-0" onclick="toggleDictadoVoz('#wiz_cons_ries', this)" title="Dictar riesgos por voz"><i class="bi bi-mic-fill"></i></button>
+                                                <button type="button" class="btn btn-sm btn-limpiar-campo rounded-pill px-2 py-0" onclick="limpiarCampoTexto('#wiz_cons_ries')" title="Limpiar riesgos"><i class="bi bi-eraser-fill"></i></button>
                                             </div>
                                         </div>
-                                        <div class="form-floating">
-                                            <textarea class="form-control wizard-input" name="procedimiento_riesgos" id="wiz_cons_ries" placeholder=" " style="height:75px;"></textarea>
-                                            <label for="wiz_cons_ries">Riesgos y Complicaciones</label>
-                                        </div>
+                                        <textarea class="form-control wizard-input" name="procedimiento_riesgos" id="wiz_cons_ries" rows="3"></textarea>
                                     </div>
                                     <div class="col-12 col-md-6">
                                         <div class="d-flex justify-content-between align-items-center mb-1">
-                                            <span class="small fw-semibold text-secondary">Alternativas Terapéuticas</span>
+                                            <label for="wiz_cons_alt" class="small fw-semibold text-secondary mb-0">Alternativas Terapéuticas</label>
                                             <div class="d-flex gap-1">
-                                                <button type="button" class="btn btn-sm btn-dictado-voz rounded-pill px-2 py-0" onclick="toggleDictadoVoz('textarea[name=procedimiento_alternativas]', this)" title="Dictar alternativas por voz"><i class="bi bi-mic-fill"></i></button>
-                                                <button type="button" class="btn btn-sm btn-limpiar-campo rounded-pill px-2 py-0" onclick="limpiarCampoTexto('textarea[name=procedimiento_alternativas]')" title="Limpiar alternativas"><i class="bi bi-eraser-fill"></i></button>
+                                                <button type="button" class="btn btn-sm btn-dictado-voz rounded-pill px-2 py-0" onclick="toggleDictadoVoz('#wiz_cons_alt', this)" title="Dictar alternativas por voz"><i class="bi bi-mic-fill"></i></button>
+                                                <button type="button" class="btn btn-sm btn-limpiar-campo rounded-pill px-2 py-0" onclick="limpiarCampoTexto('#wiz_cons_alt')" title="Limpiar alternativas"><i class="bi bi-eraser-fill"></i></button>
                                             </div>
                                         </div>
-                                        <div class="form-floating">
-                                            <textarea class="form-control wizard-input" name="procedimiento_alternativas" id="wiz_cons_alt" placeholder=" " style="height:75px;"></textarea>
-                                            <label for="wiz_cons_alt">Alternativas Terapéuticas</label>
-                                        </div>
+                                        <textarea class="form-control wizard-input" name="procedimiento_alternativas" id="wiz_cons_alt" rows="3"></textarea>
                                     </div>
 
                                     <!-- Pads de Firma Digital Compactos -->

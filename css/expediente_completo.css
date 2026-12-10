@@ -1187,3 +1187,96 @@ main.container-fluid {
     border-radius: 0.75rem;
     box-shadow: 0 6px 20px rgba(15, 23, 42, 0.12);
 }
+
+/* ==========================================================================
+   MODAL HOMOLOGADO DE CONSENTIMIENTO INFORMADO (#tab11 <-> WIZARD CONSULTA)
+   ========================================================================== */
+#modalNuevoConsentimientoExp .cons-modal-label {
+    font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: #475569;
+    margin: 0;
+}
+
+#modalNuevoConsentimientoExp .cons-modal-input {
+    background: #f8fafc !important;
+    border: 1.5px solid #cbd5e1 !important;
+    border-radius: 9px !important;
+    padding: 0.48rem 0.72rem !important;
+    width: 100%;
+    font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+    font-size: 0.82rem;
+    font-weight: 500;
+    color: #1e293b;
+    transition: all 0.2s ease;
+}
+
+#modalNuevoConsentimientoExp .cons-modal-input:focus {
+    outline: none;
+    border-color: var(--md-teal-clinical, #19B7A5) !important;
+    box-shadow: 0 0 0 3px rgba(25, 183, 165, 0.16) !important;
+    background: #ffffff !important;
+}
+
+#modalNuevoConsentimientoExp .cons-ambito-card {
+    border: 1.5px solid #cbd5e1;
+    border-radius: 9px;
+    background: #ffffff;
+    padding: 0.42rem 0.75rem;
+    transition: border-color 0.18s ease, background 0.18s ease;
+}
+
+#modalNuevoConsentimientoExp .cons-ambito-card:has(input:checked) {
+    border-color: #0A2A66;
+    background: #eff6ff;
+}
+
+#modalNuevoConsentimientoExp .btn-dictado-voz {
+    transition: all 0.2s ease-in-out;
+    border: 1px solid rgba(25, 183, 165, 0.45);
+    color: var(--md-teal-clinical, #19B7A5);
+    background: #ffffff;
+    font-size: 0.74rem;
+}
+
+#modalNuevoConsentimientoExp .btn-dictado-voz:hover {
+    background-color: var(--md-teal-clinical, #19B7A5);
+    border-color: var(--md-teal-clinical, #19B7A5);
+    color: #ffffff;
+}
+
+#modalNuevoConsentimientoExp .btn-limpiar-campo {
+    border: 1px solid #cbd5e1;
+    color: #64748b;
+    background: #ffffff;
+    font-size: 0.74rem;
+}
+
+#modalNuevoConsentimientoExp .btn-limpiar-campo:hover {
+    background-color: #fee2e2;
+    border-color: #fca5a5;
+    color: #dc2626;
+}
+
+#modalNuevoConsentimientoExp .btn-navy-cons {
+    background: #0A2A66;
+    border: 1px solid #0A2A66;
+    color: #ffffff;
+}
+
+#modalNuevoConsentimientoExp .btn-navy-cons:hover {
+    background: #0D357A;
+    border-color: #0D357A;
+    color: #ffffff;
+}
+
+@keyframes pulseDictadoExp {
+    0%   { transform: scale(1); box-shadow: 0 0 0 0 rgba(220, 53, 69, 0.65); }
+    70%  { transform: scale(1.04); box-shadow: 0 0 0 8px rgba(220, 53, 69, 0); }
+    100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(220, 53, 69, 0); }
+}
+
+.pulsing-mic {
+    animation: pulseDictadoExp 1.5s infinite;
+}

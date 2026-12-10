@@ -801,7 +801,9 @@ print <<HTML;
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght\@400;600;700;900&family=Plus+Jakarta+Sans:wght\@400;500;600;700;800&family=JetBrains+Mono:wght\@400;600&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons\@1.11.3/font/bootstrap-icons.css">
     <link rel="stylesheet" href="../css/documentos_clinicos_print.css?v=$^T">
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js" defer></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js" defer></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" defer></script>
+    <script src="../js/doc_wysiwyg_pdf.js?v=$^T" defer></script>
 </head>
 <body class="doc-viewer-body">
     <header class="doc-mt-shell no-print">
@@ -1011,30 +1013,25 @@ print <<'JS';
                 const folioSafe = (meta.folio || 'RECIBO').replace(/[^A-Za-z0-9_\-]/g, '_');
                 const filename = 'Recibo_Consultorio_Folio_' + folioSafe + '.pdf';
 
-                if (!card || typeof window.html2pdf === 'undefined') {
-                    return { blob: null, base64: '', filename: filename };
+                if (!card || !window.OSpulsoWysiwygPdf) {
+                    return { blob: null, base64: '', filename: filename, pages: 1 };
                 }
 
-                // Calcular dimensiones exactas del recibo en pantalla (mm) para 0 recortes y 1:1 WYSIWYG
-                const rect = card.getBoundingClientRect();
-                const pdfWidthMm = 110;
-                const pdfHeightMm = Math.max(145, Math.ceil((rect.height / Math.max(rect.width, 1)) * pdfWidthMm) + 12);
-
-                const opt = {
-                    margin: [5, 5, 5, 5],
+                // Ajuste perfecto garantizado a 1 sola hoja Carta vertical (WhatsApp y Correo)
+                return await window.OSpulsoWysiwygPdf.buildLetterPdf(card, {
                     filename: filename,
-                    image: { type: 'jpeg', quality: 0.98 },
-                    html2canvas: { scale: 2, useCORS: true, backgroundColor: '#ffffff', logging: false },
-                    jsPDF: { unit: 'mm', format: [pdfWidthMm, pdfHeightMm], orientation: 'portrait' }
-                };
-
-                const worker = window.html2pdf().set(opt).from(card);
-                const blob = await worker.outputPdf('blob');
-                const dataUri = await worker.outputPdf('datauristring');
-                return { blob: blob, base64: dataUri, filename: filename };
+                    mode: 'single-page-letter',
+                    marginMm: 10,
+                    maxWidthMm: 152,
+                    scale: 2
+                });
             }
 
             function descargarBlobPdf(blob, filename) {
+                if (window.OSpulsoWysiwygPdf) {
+                    window.OSpulsoWysiwygPdf.downloadBlob(blob, filename);
+                    return;
+                }
                 if (!blob) return;
                 const url = URL.createObjectURL(blob);
                 const a = document.createElement('a');

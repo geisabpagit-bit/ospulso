@@ -8,9 +8,13 @@ use CGI;
 use JSON::PP ();
 use Digest::SHA qw(sha256_hex);
 use Encode qw(encode_utf8 decode_utf8);
+use MIME::Base64 qw(decode_base64);
+use File::Path qw(make_path);
 use FindBin;
 use File::Spec;
 use lib "$FindBin::Bin/..";
+
+$CGI::POST_MAX = 12 * 1024 * 1024;
 
 require File::Spec->catfile($FindBin::Bin, '..', 'auth', 'check_session.pl');
 require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'permisos_utils.pl');
@@ -133,6 +137,30 @@ if ($accion eq 'send_email') {
     my $vence_mail   = fix_utf8($q->param('fecha_vence') // '');
     my $qr_url_mail  = fix_utf8($q->param('qr_url') // '');
     my $items_j_mail = fix_utf8($q->param('items_json') // '[]');
+    my $pdf_b64_raw  = $q->param('pdf_base64') // '';
+    my $pdf_fname_in = fix_utf8($q->param('pdf_filename') // "Receta_$folio_mail.pdf");
+    $pdf_fname_in =~ s/[^A-Za-z0-9_\-\.]/_/g;
+    $pdf_fname_in .= '.pdf' unless $pdf_fname_in =~ /\.pdf$/i;
+
+    my $pdf_path  = '';
+    my $pdf_saved = 0;
+    if ($pdf_b64_raw ne '') {
+        $pdf_b64_raw =~ s/^data:application\/pdf[^,]*,//i;
+        $pdf_b64_raw =~ s/\s+//g;
+        my $pdf_bytes = eval { decode_base64($pdf_b64_raw) } || '';
+        if (length($pdf_bytes) > 100 && length($pdf_bytes) <= 8 * 1024 * 1024 && substr($pdf_bytes, 0, 5) eq '%PDF-') {
+            my $pdir_id = $id_pac_mail ne '' ? $id_pac_mail : 'general';
+            my $dest_dir = File::Spec->catdir($FindBin::Bin, '..', 'dat', 'adjuntos_crm', $pdir_id);
+            make_path($dest_dir) unless -d $dest_dir;
+            my $cand = File::Spec->catfile($dest_dir, $pdf_fname_in);
+            if (open(my $fhp, '>:raw', $cand)) {
+                print $fhp $pdf_bytes;
+                close($fhp);
+                $pdf_path  = $cand;
+                $pdf_saved = 1;
+            }
+        }
+    }
 
     $para =~ s/^\s+|\s+$//g;
     $id_pac_mail =~ s/[^\w\-]//g;
@@ -262,10 +290,21 @@ if ($accion eq 'send_email') {
             From    => $from_addr,
             To      => $para,
             Subject => encode_utf8($asunto),
-            Type    => 'text/html; charset=UTF-8',
-            Data    => encode_utf8($cuerpo_html),
+            Type    => 'multipart/mixed',
         );
-        $msg->attr('content-transfer-encoding' => 'quoted-printable');
+        $msg->attach(
+            Type     => 'text/html; charset=UTF-8',
+            Data     => encode_utf8($cuerpo_html),
+            Encoding => 'quoted-printable',
+        );
+        if ($pdf_saved && $pdf_path ne '' && -f $pdf_path) {
+            $msg->attach(
+                Type        => 'application/pdf',
+                Path        => $pdf_path,
+                Filename    => $pdf_fname_in,
+                Disposition => 'attachment',
+            );
+        }
         $msg->send;
         1;
     };
@@ -549,6 +588,9 @@ if (!@$items) {
     <link href="https://cdn.jsdelivr.net/npm/bootstrap\@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons\@1.11.3/font/bootstrap-icons.css" rel="stylesheet">
     <link rel="stylesheet" href="../css/receta_medica_digital.css?v=$^T">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js" defer></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" defer></script>
+    <script src="../js/doc_wysiwyg_pdf.js?v=$^T" defer></script>
 </head>
 <body>
     <header class="receta-mt-shell no-print">
@@ -812,6 +854,9 @@ print <<HTML;
     <link href="https://cdn.jsdelivr.net/npm/bootstrap\@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons\@1.11.3/font/bootstrap-icons.css" rel="stylesheet">
     <link rel="stylesheet" href="../css/receta_medica_digital.css?v=$^T">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js" defer></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" defer></script>
+    <script src="../js/doc_wysiwyg_pdf.js?v=$^T" defer></script>
 </head>
 <body>
 
@@ -846,6 +891,10 @@ print <<HTML;
                 <button type="button" class="receta-btn-t1 receta-btn-t1-wa" onclick="enviarWhatsAppReceta()" title="Compartir por WhatsApp">
                     <i class="bi bi-whatsapp"></i>
                     <span class="d-none d-sm-inline">WhatsApp</span>
+                </button>
+                <button type="button" id="btnDescargarPdfReceta" class="receta-btn-t1 receta-btn-t1-email" onclick="descargarPdfReceta()" title="Descargar PDF Carta WYSIWYG">
+                    <i class="bi bi-file-earmark-pdf-fill"></i>
+                    <span class="d-none d-md-inline">PDF</span>
                 </button>
                 <button type="button" class="receta-btn-t1 receta-btn-t1-print" onclick="ejecutarImpresionReceta()" title="Imprimir o guardar PDF en hoja Carta">
                     <i class="bi bi-printer-fill"></i>
@@ -1057,7 +1106,7 @@ print <<HTML;
                     </div>
 
                     <div class="receta-qr-col">
-                        <img src="$qr_img_src" alt="QR Validación Oficial" class="receta-qr-img">
+                        <img src="$qr_img_src" crossorigin="anonymous" alt="QR Validación Oficial" class="receta-qr-img">
                         <div style="font-size:0.54rem;color:#64748B;font-weight:700;margin-top:2px;">VALIDAR EN OSPULSO.COM</div>
                     </div>
                 </div>
@@ -1292,6 +1341,48 @@ print <<'JS';
         }
     }
 
+    async function generarPdfWysiwygReceta() {
+        const sheet = document.getElementById('receta-imprimible-sheet');
+        const meta = getRecetaMeta();
+        const folSafe = (meta.folio || 'RECETA').replace(/[^A-Za-z0-9_\-]/g, '_');
+        const filename = 'Receta_Medica_' + folSafe + '.pdf';
+        if (!sheet || !window.OSpulsoWysiwygPdf) {
+            return { blob: null, base64: '', filename: filename };
+        }
+        return await window.OSpulsoWysiwygPdf.buildLetterPdf(sheet, {
+            filename: filename,
+            mode: 'smart-letter',
+            marginMm: 8,
+            orphanThreshold: 0.15,
+            scale: 2
+        });
+    }
+
+    async function descargarPdfReceta() {
+        const btn = document.getElementById('btnDescargarPdfReceta');
+        const prev = btn ? btn.innerHTML : '';
+        if (btn) {
+            btn.disabled = true;
+            btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span>';
+        }
+        try {
+            const pdfRes = await generarPdfWysiwygReceta();
+            if (pdfRes.blob && window.OSpulsoWysiwygPdf) {
+                window.OSpulsoWysiwygPdf.downloadBlob(pdfRes.blob, pdfRes.filename);
+            } else {
+                ejecutarImpresionReceta();
+            }
+        } catch (err) {
+            console.error('[OSpulso::RecetaPDF] Error:', err);
+            ejecutarImpresionReceta();
+        } finally {
+            if (btn) {
+                btn.disabled = false;
+                btn.innerHTML = prev;
+            }
+        }
+    }
+
     async function despacharCorreoReceta() {
         const meta = getRecetaMeta();
         const paraEl = document.getElementById('inpEmailPara');
@@ -1314,13 +1405,14 @@ print <<'JS';
         const prevBtnHtml = btn ? btn.innerHTML : '';
         if (btn) {
             btn.disabled = true;
-            btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Enviando...';
+            btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Generando PDF y enviando...';
         }
         if (alertEl) alertEl.className = 'alert d-none small mb-3';
         if (fallbackBtn) fallbackBtn.classList.add('d-none');
 
         try {
-            const fd = new URLSearchParams();
+            const pdfRes = await generarPdfWysiwygReceta();
+            const fd = new FormData();
             fd.append('accion', 'send_email');
             fd.append('para', para);
             fd.append('asunto', asuntoEl ? asuntoEl.value.trim() : '');
@@ -1334,11 +1426,12 @@ print <<'JS';
             fd.append('fecha_vence', meta.fechaVence || '');
             fd.append('qr_url', meta.qrUrl || '');
             fd.append('items_json', getRecetaItemsJson());
+            if (pdfRes.base64) fd.append('pdf_base64', pdfRes.base64);
+            if (pdfRes.filename) fd.append('pdf_filename', pdfRes.filename);
 
             const res = await fetch('imprimir_receta_api.pl', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' },
-                body: fd.toString(),
+                body: fd,
                 credentials: 'same-origin'
             });
 
@@ -1346,9 +1439,12 @@ print <<'JS';
             if (json.ok) {
                 if (alertEl) {
                     alertEl.className = 'alert alert-success small mb-3';
-                    alertEl.innerHTML = '<i class="bi bi-check-circle-fill me-1"></i>' + (json.msg || 'Receta enviada correctamente.');
+                    alertEl.innerHTML = '<i class="bi bi-check-circle-fill me-1"></i>' + (json.msg || 'Receta enviada correctamente con PDF adjunto.');
                 }
             } else {
+                if (pdfRes.blob && window.OSpulsoWysiwygPdf && (json.fallback_mailto || json.smtp_unavailable)) {
+                    window.OSpulsoWysiwygPdf.downloadBlob(pdfRes.blob, pdfRes.filename);
+                }
                 if (alertEl) {
                     alertEl.className = 'alert alert-warning small mb-3';
                     alertEl.innerHTML = '<i class="bi bi-exclamation-triangle-fill me-1"></i>' + (json.msg || 'No se pudo enviar el correo.');

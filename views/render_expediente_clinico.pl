@@ -2592,6 +2592,7 @@ print <<HTML;
 <script src="../js/estado_cuenta_spa.js?v=$^T"></script>
 <script src="../js/odontograma.js?v=$^T"></script>
 <script src="../js/odontograma_spa.js?v=$^T"></script>
+<script src="../js/dictado_voz.js?v=$^T"></script>
 HTML
 
 print <<'JS';
@@ -3397,56 +3398,88 @@ print <<HTML;
                     <div class="row g-2.5">
                         <!-- Semáforo de Ámbito de Destino -->
                         <div class="col-12 mb-1">
-                            <label class="form-label small fw-bold text-dark mb-1">Destino de Uso (Semáforo Operativo) <span class="text-danger">*</span></label>
+                            <label class="cons-modal-label d-block mb-1">Destino de Uso (Semáforo Operativo) <span class="text-danger">*</span></label>
                             <div class="d-flex gap-2">
-                                <div class="form-check form-check-inline border rounded-3 px-3 py-1.5 bg-white shadow-xs m-0 flex-fill d-flex align-items-center gap-2">
+                                <div class="form-check form-check-inline cons-ambito-card shadow-xs m-0 flex-fill d-flex align-items-center gap-2">
                                     <input class="form-check-input mt-0" type="radio" name="ambito_uso" id="modal_exp_ambito_consulta" value="USO_CONSULTA" checked onchange="ajustarTipoSegunAmbito('USO_CONSULTA')">
-                                    <label class="form-check-label small fw-bold text-primary mb-0" for="modal_exp_ambito_consulta">
+                                    <label class="form-check-label small fw-semibold text-primary mb-0" for="modal_exp_ambito_consulta">
                                         <i class="bi bi-hospital me-1"></i> Uso en Consulta
                                     </label>
                                 </div>
-                                <div class="form-check form-check-inline border rounded-3 px-3 py-1.5 bg-white shadow-xs m-0 flex-fill d-flex align-items-center gap-2">
+                                <div class="form-check form-check-inline cons-ambito-card shadow-xs m-0 flex-fill d-flex align-items-center gap-2">
                                     <input class="form-check-input mt-0" type="radio" name="ambito_uso" id="modal_exp_ambito_quirofano" value="USO_QUIROFANO" onchange="ajustarTipoSegunAmbito('USO_QUIROFANO')">
-                                    <label class="form-check-label small fw-bold mb-0" for="modal_exp_ambito_quirofano" style="color: #6366f1;">
+                                    <label class="form-check-label small fw-semibold mb-0" for="modal_exp_ambito_quirofano" style="color: #6366f1;">
                                         <i class="bi bi-heart-pulse me-1"></i> Uso en Quirófano
                                     </label>
                                 </div>
                             </div>
                         </div>
 
-                        <div class="col-12 col-md-6">
-                            <label class="form-label small fw-bold text-dark mb-1">Tipo de Documento <span class="text-danger">*</span></label>
-                            <select class="form-select form-select-sm" name="tipo_consentimiento" id="modal_exp_tipo" required>
+                        <div class="col-12 col-md-5">
+                            <div class="d-flex justify-content-between align-items-center mb-1">
+                                <label for="modal_exp_tipo" class="cons-modal-label">Tipo de Documento <span class="text-danger">*</span></label>
+                            </div>
+                            <select class="form-select cons-modal-input" name="tipo_consentimiento" id="modal_exp_tipo" required>
                                 <option value="CONSULTA_PROCEDIMIENTO">Procedimiento Menor / Consultorio</option>
                                 <option value="CIRUGIA_MAYOR">Cirugía Mayor / Quirófano</option>
                                 <option value="ANESTESIA">Procedimiento Anestésico / Sedación</option>
                                 <option value="HEMODERIVADOS">Transfusión de Hemoderivados</option>
                             </select>
                         </div>
-                        <div class="col-12 col-md-6">
-                            <label class="form-label small fw-bold text-dark mb-1">Procedimiento / Tratamiento <span class="text-danger">*</span></label>
-                            <input type="text" class="form-control form-control-sm" name="procedimiento_descripcion" id="modal_exp_proc" placeholder="Ej: Apendicectomía Laparoscópica / Biopsia" required>
+                        <div class="col-12 col-md-7">
+                            <div class="d-flex justify-content-between align-items-center mb-1">
+                                <label for="modal_exp_proc" class="cons-modal-label">Procedimiento / Tratamiento <span class="text-danger">*</span></label>
+                                <div class="d-flex gap-1">
+                                    <button type="button" class="btn btn-sm btn-dictado-voz rounded-pill px-2 py-0" onclick="toggleDictadoVoz('#modal_exp_proc', this)" title="Dictar procedimiento por voz"><i class="bi bi-mic-fill"></i></button>
+                                    <button type="button" class="btn btn-sm btn-limpiar-campo rounded-pill px-2 py-0" onclick="limpiarCampoTexto('#modal_exp_proc')" title="Limpiar procedimiento"><i class="bi bi-eraser-fill"></i></button>
+                                </div>
+                            </div>
+                            <input type="text" class="form-control cons-modal-input" name="procedimiento_descripcion" id="modal_exp_proc" required>
                         </div>
                         <div class="col-12 col-md-6">
-                            <label class="form-label small fw-bold text-dark mb-1">Objetivo del Procedimiento</label>
-                            <input type="text" class="form-control form-control-sm" name="procedimiento_objetivo" id="modal_exp_obj" placeholder="Ej: Extirpación de lesión y diagnóstico">
+                            <div class="d-flex justify-content-between align-items-center mb-1">
+                                <label for="modal_exp_obj" class="cons-modal-label">Objetivo del Procedimiento</label>
+                                <div class="d-flex gap-1">
+                                    <button type="button" class="btn btn-sm btn-dictado-voz rounded-pill px-2 py-0" onclick="toggleDictadoVoz('#modal_exp_obj', this)" title="Dictar objetivo por voz"><i class="bi bi-mic-fill"></i></button>
+                                    <button type="button" class="btn btn-sm btn-limpiar-campo rounded-pill px-2 py-0" onclick="limpiarCampoTexto('#modal_exp_obj')" title="Limpiar objetivo"><i class="bi bi-eraser-fill"></i></button>
+                                </div>
+                            </div>
+                            <input type="text" class="form-control cons-modal-input" name="procedimiento_objetivo" id="modal_exp_obj">
                         </div>
                         <div class="col-12 col-md-6">
-                            <label class="form-label small fw-bold text-dark mb-1">Beneficios Esperados</label>
-                            <input type="text" class="form-control form-control-sm" name="procedimiento_beneficios" id="modal_exp_ben" placeholder="Ej: Resolución de dolor y curación">
+                            <div class="d-flex justify-content-between align-items-center mb-1">
+                                <label for="modal_exp_ben" class="cons-modal-label">Beneficios Esperados</label>
+                                <div class="d-flex gap-1">
+                                    <button type="button" class="btn btn-sm btn-dictado-voz rounded-pill px-2 py-0" onclick="toggleDictadoVoz('#modal_exp_ben', this)" title="Dictar beneficios por voz"><i class="bi bi-mic-fill"></i></button>
+                                    <button type="button" class="btn btn-sm btn-limpiar-campo rounded-pill px-2 py-0" onclick="limpiarCampoTexto('#modal_exp_ben')" title="Limpiar beneficios"><i class="bi bi-eraser-fill"></i></button>
+                                </div>
+                            </div>
+                            <input type="text" class="form-control cons-modal-input" name="procedimiento_beneficios" id="modal_exp_ben">
                         </div>
                         <div class="col-12 col-md-6">
-                            <label class="form-label small fw-bold text-dark mb-1">Riesgos y Complicaciones</label>
-                            <textarea class="form-control form-control-sm" name="procedimiento_riesgos" id="modal_exp_ries" rows="2" placeholder="Ej: Sangrado leve, infección de herida"></textarea>
+                            <div class="d-flex justify-content-between align-items-center mb-1">
+                                <label for="modal_exp_ries" class="cons-modal-label">Riesgos y Complicaciones</label>
+                                <div class="d-flex gap-1">
+                                    <button type="button" class="btn btn-sm btn-dictado-voz rounded-pill px-2 py-0" onclick="toggleDictadoVoz('#modal_exp_ries', this)" title="Dictar riesgos por voz"><i class="bi bi-mic-fill"></i></button>
+                                    <button type="button" class="btn btn-sm btn-limpiar-campo rounded-pill px-2 py-0" onclick="limpiarCampoTexto('#modal_exp_ries')" title="Limpiar riesgos"><i class="bi bi-eraser-fill"></i></button>
+                                </div>
+                            </div>
+                            <textarea class="form-control cons-modal-input" name="procedimiento_riesgos" id="modal_exp_ries" rows="3"></textarea>
                         </div>
                         <div class="col-12 col-md-6">
-                            <label class="form-label small fw-bold text-dark mb-1">Alternativas de Manejo</label>
-                            <textarea class="form-control form-control-sm" name="procedimiento_alternativas" id="modal_exp_alt" rows="2" placeholder="Ej: Tratamiento farmacológico conservador"></textarea>
+                            <div class="d-flex justify-content-between align-items-center mb-1">
+                                <label for="modal_exp_alt" class="cons-modal-label">Alternativas Terapéuticas</label>
+                                <div class="d-flex gap-1">
+                                    <button type="button" class="btn btn-sm btn-dictado-voz rounded-pill px-2 py-0" onclick="toggleDictadoVoz('#modal_exp_alt', this)" title="Dictar alternativas por voz"><i class="bi bi-mic-fill"></i></button>
+                                    <button type="button" class="btn btn-sm btn-limpiar-campo rounded-pill px-2 py-0" onclick="limpiarCampoTexto('#modal_exp_alt')" title="Limpiar alternativas"><i class="bi bi-eraser-fill"></i></button>
+                                </div>
+                            </div>
+                            <textarea class="form-control cons-modal-input" name="procedimiento_alternativas" id="modal_exp_alt" rows="3"></textarea>
                         </div>
 
-                        <!-- Pads de Firma Digital Compactos -->
+                        <!-- Pads de Firma Digital Compactos (Homologados) -->
                         <div class="col-12 col-md-6 text-center mt-2">
-                            <label class="form-label small fw-bold text-dark d-block mb-1">Firma Digital del Paciente</label>
+                            <label class="form-label small fw-semibold text-dark d-block mb-1">Firma Digital del Paciente</label>
                             <div class="border rounded-3 p-1.5 bg-white shadow-xs">
                                 <canvas id="canvas-modal-paciente" width="260" height="85" style="border:1px dashed #94a3b8; background:#ffffff; cursor:crosshair; touch-action:none; border-radius: 6px;"></canvas>
                                 <div class="mt-1">
@@ -3456,7 +3489,7 @@ print <<HTML;
                         </div>
 
                         <div class="col-12 col-md-6 text-center mt-2">
-                            <label class="form-label small fw-bold text-dark d-block mb-1">Firma Digital del Médico</label>
+                            <label class="form-label small fw-semibold text-dark d-block mb-1">Firma Digital del Médico</label>
                             <div class="border rounded-3 p-1.5 bg-white shadow-xs">
                                 <canvas id="canvas-modal-medico" width="260" height="85" style="border:1px dashed #94a3b8; background:#ffffff; cursor:crosshair; touch-action:none; border-radius: 6px;"></canvas>
                                 <div class="mt-1">
@@ -3468,7 +3501,7 @@ print <<HTML;
 
                     <div class="d-flex justify-content-end gap-2 mt-3 pt-2.5 border-top">
                         <button type="button" class="btn btn-sm btn-light rounded-pill px-3 fw-semibold border" data-bs-dismiss="modal">Cancelar</button>
-                        <button type="submit" class="btn btn-sm btn-primary rounded-pill px-4 fw-bold shadow-sm">
+                        <button type="submit" class="btn btn-sm btn-navy-cons rounded-pill px-4 fw-semibold shadow-sm">
                             <i class="bi bi-shield-check me-1"></i> Sellar y Guardar Documento
                         </button>
                     </div>
@@ -4360,6 +4393,8 @@ HTML
             if (radConsulta) radConsulta.checked = true;
             ajustarTipoSegunAmbito('USO_CONSULTA');
         }
+        hasDrawModPac = false;
+        hasDrawModMed = false;
         limpiarCanvasModal('paciente');
         limpiarCanvasModal('medico');
 
