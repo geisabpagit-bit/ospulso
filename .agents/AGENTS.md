@@ -1,7 +1,8 @@
 # Reglas Universales de OSpulso / SDM 2.0
 
 ## 1. Cierre Operativo Obligatorio (Git y Verificación)
-- Al terminar modificaciones en el repositorio, ejecutar automáticamente `git add .`, `git commit` y `git push`.
+- Al terminar modificaciones en el repositorio, agregar **explícitamente** los archivos de código, estilos, scripts, skills y `docs/` modificados (prohibido usar `git add .` a ciegas si existen archivos `.dat` o adjuntos locales en el working tree), ejecutar `git commit` y `git push`.
+- **Restricción Estricta de Sincronización `.dat`:** Prohibido hacer `git add`, `git commit` o sincronizar hacia GitHub/producción archivos `.dat` operativos o de prueba local (`dat/*.dat`, `dat/contadores_*.dat`, `dat/adjuntos_crm/`, `dat/archivos_pacientes.dat`, etc.), salvo que el usuario lo instruya explícitamente para un catálogo maestro específico.
 - Al concluir modificaciones y sincronización Git, incluir siempre al final de la respuesta un **Plan de Verificación** detallado con los resultados comprobados.
 
 ## 2. Gobernanza y Sincronización de Documentación (Single Source of Truth)

@@ -36,4 +36,7 @@ dat/consentimientos/*.json
 dat/archivos_pacientes/*
 !dat/archivos_pacientes/.htaccess
 !dat/archivos_pacientes/.gitkeep
+dat/archivos_pacientes.dat
+dat/adjuntos_crm/
+dat/contadores_recibos_privados_*.dat
 
