@@ -1095,6 +1095,7 @@ print <<'JS';
                 }
             }
 
+            window.generarPdfWysiwygRecibo = generarPdfWysiwygRecibo;
             window.abrirModalCorreoRecibo = abrirModalCorreoRecibo;
             window.cerrarModalCorreoRecibo = cerrarModalCorreoRecibo;
             window.confirmarEnvioCorreoRecibo = confirmarEnvioCorreoRecibo;

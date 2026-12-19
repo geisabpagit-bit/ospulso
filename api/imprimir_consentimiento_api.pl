@@ -848,6 +848,7 @@ print <<'JS';
                 }
             }
 
+            window.generarPdfConsentimiento = generarPdfConsentimiento;
             window.descargarPdfConsentimiento = descargarPdfConsentimiento;
             window.abrirModalCorreoDoc = abrirModalCorreoDoc;
             window.cerrarModalCorreoDoc = cerrarModalCorreoDoc;

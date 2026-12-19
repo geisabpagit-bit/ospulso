@@ -169,6 +169,7 @@ sub enviar_correo_documento {
     my $text_body    = defined $args{text_body} ? $args{text_body} : '';
     my $pdf_base64   = $args{pdf_base64} // '';
     my $pdf_filename = $args{pdf_filename} // 'Documento_OSpulso.pdf';
+    my $extra_pdfs   = (ref($args{attachments}) eq 'ARRAY') ? $args{attachments} : [];
     my $id_paciente  = $args{id_paciente} // '0';
     my $resumen_log  = _clean_header_val($args{resumen_log} // $asunto);
 
@@ -179,7 +180,21 @@ sub enviar_correo_documento {
         };
     }
 
-    my $pdf_info = guardar_pdf_base64($pdf_base64, $pdf_filename, $id_paciente);
+    my @saved_pdfs;
+    if (@$extra_pdfs) {
+        for my $att (@$extra_pdfs) {
+            next unless ref($att) eq 'HASH';
+            my $pi = guardar_pdf_base64($att->{pdf_base64} // '', $att->{pdf_filename} // 'Documento.pdf', $id_paciente);
+            push @saved_pdfs, $pi if $pi->{saved} && $pi->{path} ne '' && -f $pi->{path};
+        }
+    } elsif ($pdf_base64 ne '') {
+        my $pi = guardar_pdf_base64($pdf_base64, $pdf_filename, $id_paciente);
+        push @saved_pdfs, $pi if $pi->{saved} && $pi->{path} ne '' && -f $pi->{path};
+    }
+
+    my $pdf_count = scalar @saved_pdfs;
+    my $first_fname = $pdf_count ? $saved_pdfs[0]{filename} : _clean_header_val($pdf_filename);
+    my $all_fnames_str = $pdf_count ? join(', ', map { $_->{filename} } @saved_pdfs) : '';
     my $mailto_url = construir_mailto($para, $asunto, $text_body);
 
     my $has_mime_lite = eval "use MIME::Lite; 1;";
@@ -189,10 +204,11 @@ sub enviar_correo_documento {
             local_fallback   => 1,
             smtp_unavailable => 1,
             recipient        => $para,
-            pdf_saved        => $pdf_info->{saved} ? 1 : 0,
-            pdf_filename     => $pdf_info->{filename},
+            pdf_saved        => $pdf_count ? 1 : 0,
+            pdf_count        => $pdf_count,
+            pdf_filename     => $first_fname,
             mailto_url       => $mailto_url,
-            msg              => 'El módulo MIME::Lite no está instalado en este servidor local (XAMPP). Se descargó el PDF exacto del documento para enviarlo desde tu cliente de correo.',
+            msg              => 'El módulo MIME::Lite no está instalado en este servidor local (XAMPP). Se descargaron los PDF exactos para enviarlos desde tu cliente de correo.',
         };
     }
 
@@ -211,7 +227,7 @@ sub enviar_correo_documento {
 
     eval {
         my $msg;
-        if ($pdf_info->{saved} && $pdf_info->{path} ne '' && -f $pdf_info->{path}) {
+        if (@saved_pdfs) {
             $msg = MIME::Lite->new(
                 %hdrs,
                 Type => 'multipart/mixed',
@@ -221,12 +237,14 @@ sub enviar_correo_documento {
                 Data     => $html_octets,
                 Encoding => 'quoted-printable',
             );
-            $msg->attach(
-                Type        => 'application/pdf',
-                Path        => $pdf_info->{path},
-                Filename    => $pdf_info->{filename},
-                Disposition => 'attachment',
-            );
+            for my $sp (@saved_pdfs) {
+                $msg->attach(
+                    Type        => 'application/pdf',
+                    Path        => $sp->{path},
+                    Filename    => $sp->{filename},
+                    Disposition => 'attachment',
+                );
+            }
         } else {
             $msg = MIME::Lite->new(
                 %hdrs,
@@ -255,7 +273,7 @@ sub enviar_correo_documento {
         my $s_asunto = $asunto; $s_asunto =~ s/\|/ /g;
         my $s_body = "Destinatario: $para | $resumen_log";
         $s_body =~ s/\|/ - /g;
-        my $adj_lbl = $pdf_info->{saved} ? $pdf_info->{filename} : '';
+        my $adj_lbl = $all_fnames_str;
         if (open(my $fhl, '>>:encoding(UTF-8)', $hist_file)) {
             print $fhl "$id_cor|" . ($id_paciente || '0') . "|$f_env|$s_asunto|$s_body|$adj_lbl\n";
             close($fhl);
@@ -264,9 +282,11 @@ sub enviar_correo_documento {
             ok           => 1,
             sent         => 1,
             recipient    => $para,
-            pdf_attached => $pdf_info->{saved} ? 1 : 0,
-            pdf_filename => $pdf_info->{filename},
-            msg          => "Documento enviado correctamente a $para" . ($pdf_info->{saved} ? " con PDF adjunto ($pdf_info->{filename})." : '.'),
+            pdf_attached => $pdf_count ? 1 : 0,
+            pdf_count    => $pdf_count,
+            pdf_filename => $first_fname,
+            pdf_files    => [ map { $_->{filename} } @saved_pdfs ],
+            msg          => "Enviado correctamente a $para" . ($pdf_count ? " con $pdf_count archivo(s) PDF adjunto(s) ($all_fnames_str)." : '.'),
         };
     }
 
@@ -275,10 +295,11 @@ sub enviar_correo_documento {
         local_fallback   => 1,
         smtp_unavailable => 1,
         recipient        => $para,
-        pdf_saved        => $pdf_info->{saved} ? 1 : 0,
-        pdf_filename     => $pdf_info->{filename},
+        pdf_saved        => $pdf_count ? 1 : 0,
+        pdf_count        => $pdf_count,
+        pdf_filename     => $first_fname,
         mailto_url       => $mailto_url,
-        msg              => "No se pudo despachar por SMTP ($send_err). Se descargó el PDF exacto para enviarlo desde tu cliente de correo.",
+        msg              => "No se pudo despachar por SMTP ($send_err). Se descargaron los PDF exactos para enviarlos desde tu cliente de correo.",
     };
 }
 

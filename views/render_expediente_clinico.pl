@@ -9,6 +9,7 @@ use CGI::Session;
 use CGI::Carp qw(fatalsToBrowser);
 use JSON qw(decode_json encode_json);
 use JSON::PP ();
+use Encode qw(encode_utf8);
 use FindBin;
 use lib "$FindBin::Bin/..";
 use File::Spec;
@@ -210,96 +211,110 @@ sub render_expediente_completo {
         ? qq{<button type="button" class="exp-btn-tier-secondary" onclick="abrirModalAbono()"><i class="bi bi-cash-coin"></i><span>Registrar Pago</span></button><button type="button" class="exp-btn-tier-primary" onclick="abrirModalCarrito()"><i class="bi bi-cart-plus-fill"></i><span>Nuevo Cargo</span></button>}
         : '';
 
-    # --- MÉTRICAS Y KPIS PARA DASHBOARD CLÍNICO 1.4 ---
+    # --- MÉTRICAS Y KPIS PARA RESUMEN CLÍNICO EJECUTIVO (SINCRONIZADO CON CONSULTA_DETALLES.PL) ---
     my $ultima_cons = (@$consultas_ref) ? $consultas_ref->[0] : undef;
-    
-    # Buscar la consulta más reciente que contenga signos vitales registrados
+
+    my $has_val = sub {
+        my ($v) = @_;
+        return 0 unless defined $v;
+        $v =~ s/^\s+|\s+$//g;
+        return ($v ne '' && $v ne '--' && $v ne '0' && $v !~ /^N\/A$/i) ? 1 : 0;
+    };
+
+    # Buscar la consulta más reciente que contenga signos vitales / somatometría registrados
     my $cons_con_signos = undef;
     foreach my $c (@$consultas_ref) {
         my $cd = $c->{data} || {};
-        if (($cd->{ta} && $cd->{ta} ne '--') || 
-            ($cd->{fc} && $cd->{fc} ne '--') || 
-            ($cd->{fr} && $cd->{fr} ne '--') || 
-            ($cd->{temp} && $cd->{temp} ne '--') || 
-            ($cd->{peso} && $cd->{peso} ne '0') || 
-            ($cd->{talla} && $cd->{talla} ne '0') ||
-            ($cd->{spo2} && $cd->{spo2} ne '--') ||
-            ($cd->{soap} && $cd->{soap}->{objective})) {
+        my $obj = (ref($cd->{soap}) eq 'HASH' && ref($cd->{soap}->{objective}) eq 'HASH') ? $cd->{soap}->{objective} : {};
+        if ($has_val->($cd->{ta} // $obj->{ta})
+            || $has_val->($cd->{fc} // $obj->{fc})
+            || $has_val->($cd->{fr} // $obj->{fr})
+            || $has_val->($cd->{temp} // $obj->{temp})
+            || $has_val->($cd->{spo2} // $obj->{spo2})
+            || $has_val->($cd->{glucosa} // $obj->{glucosa})
+            || $has_val->($cd->{peso} // $obj->{peso})
+            || $has_val->($cd->{talla} // $obj->{talla})) {
             $cons_con_signos = $c;
             last;
         }
     }
     my $cons_signos_ref = $cons_con_signos || $ultima_cons;
     my $ult_data = $cons_signos_ref ? ($cons_signos_ref->{data} || {}) : {};
+    my $ult_obj  = (ref($ult_data->{soap}) eq 'HASH' && ref($ult_data->{soap}->{objective}) eq 'HASH') ? $ult_data->{soap}->{objective} : {};
+    my $ult_ass  = (ref($ult_data->{soap}) eq 'HASH' && ref($ult_data->{soap}->{assessment}) eq 'HASH') ? $ult_data->{soap}->{assessment} : {};
     my $fecha_signos = $cons_signos_ref ? ($cons_signos_ref->{fecha} || $cons_signos_ref->{fecha_orden} || '') : '';
-    my $badge_fecha_signos = $fecha_signos 
-        ? qq{<span class="badge bg-teal-subtle text-teal border rounded-pill px-3 py-1 fw-bold"><i class="bi bi-clock-history me-1"></i>Última Consulta: $fecha_signos</span>} 
-        : qq{<span class="badge bg-secondary-subtle text-muted rounded-pill px-3 py-1">Sin consultas previas</span>};
-    
-    my $ta_val = $ult_data->{ta} || $ult_data->{TA} || $ult_data->{presion} 
-        || ($ult_data->{soap} && $ult_data->{soap}->{objective} && ($ult_data->{soap}->{objective}->{ta} || $ult_data->{soap}->{objective}->{TA})) 
-        || '--';
+    my $badge_fecha_signos = $fecha_signos
+        ? qq{<span class="exp-resumen-date-pill"><i class="bi bi-clock-history"></i><span>&Uacute;ltima Consulta: $fecha_signos</span></span>}
+        : qq{<span class="exp-resumen-date-pill is-empty"><i class="bi bi-clock"></i><span>Sin consultas previas</span></span>};
 
-    my $fc_val = $ult_data->{fc} || $ult_data->{FC} || $ult_data->{frecuencia_cardiaca} 
-        || ($ult_data->{soap} && $ult_data->{soap}->{objective} && ($ult_data->{soap}->{objective}->{fc} || $ult_data->{soap}->{objective}->{FC})) 
-        || '--';
+    my $ta_val = $ult_data->{ta} || $ult_data->{TA} || $ult_data->{presion} || $ult_obj->{ta} || $ult_obj->{TA} || '--';
+    my $fc_val = $ult_data->{fc} || $ult_data->{FC} || $ult_data->{frecuencia_cardiaca} || $ult_obj->{fc} || $ult_obj->{FC} || '--';
+    my $fr_val = $ult_data->{fr} || $ult_data->{FR} || $ult_data->{frecuencia_respiratoria} || $ult_obj->{fr} || $ult_obj->{FR} || '--';
+    my $temp_raw = $ult_data->{temp} || $ult_data->{TEMP} || $ult_data->{temperatura} || $ult_obj->{temp} || $ult_obj->{TEMP} || '';
+    my $temp_val = ($temp_raw ne '' && $temp_raw ne '--') ? ($temp_raw =~ /°|C/i ? $temp_raw : "$temp_raw°C") : '--';
+    my $spo2_raw = $ult_data->{spo2} || $ult_data->{SPO2} || $ult_data->{oximetria} || $ult_data->{saturacion} || $ult_obj->{spo2} || $ult_obj->{SPO2} || '';
+    my $spo2_val = ($spo2_raw ne '' && $spo2_raw ne '--') ? ($spo2_raw =~ /%/ ? $spo2_raw : "$spo2_raw%") : '--';
+    my $glucosa_val = $ult_data->{glucosa} || $ult_data->{GLUCOSA} || $ult_data->{glicemia} || $ult_obj->{glucosa} || $ult_obj->{GLUCOSA} || '--';
 
-    my $fr_val = $ult_data->{fr} || $ult_data->{FR} || $ult_data->{frecuencia_respiratoria} 
-        || ($ult_data->{soap} && $ult_data->{soap}->{objective} && ($ult_data->{soap}->{objective}->{fr} || $ult_data->{soap}->{objective}->{FR})) 
-        || '--';
+    my $peso_raw = $ult_data->{peso} || $ult_data->{PESO} || $ult_obj->{peso} || $ult_obj->{PESO} || $d->{peso} || '';
+    my $talla_raw = $ult_data->{talla} || $ult_data->{TALLA} || $ult_data->{estatura} || $ult_obj->{talla} || $ult_obj->{TALLA} || $d->{talla} || '';
 
-    my $temp_val = $ult_data->{temp} || $ult_data->{TEMP} || $ult_data->{temperatura} 
-        || ($ult_data->{soap} && $ult_data->{soap}->{objective} && ($ult_data->{soap}->{objective}->{temp} || $ult_data->{soap}->{objective}->{TEMP})) 
-        || '--';
-
-    my $spo2_val = $ult_data->{spo2} || $ult_data->{SPO2} || $ult_data->{oximetria} || $ult_data->{saturacion} 
-        || ($ult_data->{soap} && $ult_data->{soap}->{objective} && ($ult_data->{soap}->{objective}->{spo2} || $ult_data->{soap}->{objective}->{SPO2})) 
-        || '--';
-
-    my $peso_raw = $ult_data->{peso} || $ult_data->{PESO} 
-        || ($ult_data->{soap} && $ult_data->{soap}->{objective} && ($ult_data->{soap}->{objective}->{peso} || $ult_data->{soap}->{objective}->{PESO})) 
-        || $d->{peso} || 0;
-
-    my $talla_raw = $ult_data->{talla} || $ult_data->{TALLA} || $ult_data->{estatura} 
-        || ($ult_data->{soap} && $ult_data->{soap}->{objective} && ($ult_data->{soap}->{objective}->{talla} || $ult_data->{soap}->{objective}->{TALLA})) 
-        || $d->{talla} || 0;
-
-    my $peso_val = parseFloatVal($peso_raw);
+    my $peso_val  = parseFloatVal($peso_raw);
     my $talla_val = parseFloatVal($talla_raw);
-    my $diag_activo = $ult_data->{diagnostico_principal} || $ult_data->{diagnostico} 
-        || ($ult_data->{soap} && $ult_data->{soap}->{assessment} && $ult_data->{soap}->{assessment}->{diagnostico_principal}) 
+    my $peso_disp  = $peso_val > 0 ? sprintf("%.1f kg", $peso_val) : '--';
+    my $talla_disp = $talla_val > 0 ? ($talla_val > 3 ? sprintf("%.0f cm", $talla_val) : sprintf("%.2f m", $talla_val)) : '--';
+
+    # Datos clínicos únicos de la última consulta (cero repetición con encabezado)
+    my $u_data_real = $ultima_cons ? ($ultima_cons->{data} || {}) : {};
+    my $id_cons_ult = $ultima_cons ? ($ultima_cons->{id_consulta} || '') : '';
+    my $motivo_ult  = $u_data_real->{motivo} || 'Sin motivo registrado';
+    my $medico_ult_nom = $ultima_cons ? obtener_nombre_medico($ultima_cons->{id_medico}) : 'Sin asignar';
+    my $diag_activo = $u_data_real->{diagnostico_principal} || $u_data_real->{diagnostico}
+        || $ult_data->{diagnostico_principal} || $ult_ass->{diagnostico_principal}
         || 'Sin diagnóstico registrado';
-    my $cie10_activo = $ult_data->{clave_diagnostico_cie10} 
-        || ($ult_data->{soap} && $ult_data->{soap}->{assessment} && $ult_data->{soap}->{assessment}->{clave_diagnostico_cie10}) 
+    my $cie10_activo = $u_data_real->{clave_diagnostico_cie10}
+        || $ult_data->{clave_diagnostico_cie10} || $ult_ass->{clave_diagnostico_cie10}
         || '';
-    
-    # Cálculo de IMC y Clasificación Nutricional
+    my $plan_ult = $u_data_real->{plan_tratamiento} || $u_data_real->{indicaciones_higienico} || 'Sin plan terapéutico registrado';
+    my $eva_ult  = defined $u_data_real->{escala_dolor} && $u_data_real->{escala_dolor} ne '' ? "$u_data_real->{escala_dolor} / 10" : '';
+    my $meds_ult_ref = ($ultima_cons && ref($ultima_cons->{medicamentos_resumen}) eq 'ARRAY') ? $ultima_cons->{medicamentos_resumen} : [];
+
+    # Cálculo de IMC y Clasificación Nutricional (homologado con consulta_detalles.pl)
     my $imc_val = '--';
     my $imc_status = 'Sin registro';
-    my $imc_perc = 0;
-    my $imc_badge = 'bg-secondary';
+    my $imc_cls = 'is-muted';
     if ($peso_val > 0 && $talla_val > 0) {
         my $t_m = $talla_val > 3 ? $talla_val / 100 : $talla_val;
         my $calc = $peso_val / ($t_m * $t_m);
         $imc_val = sprintf("%.1f", $calc);
-        if ($calc < 18.5) { 
-            $imc_status = 'Bajo Peso'; $imc_badge = 'bg-warning text-dark'; $imc_perc = 25; 
-        } elsif ($calc < 25.0) { 
-            $imc_status = 'Normal'; $imc_badge = 'bg-success'; $imc_perc = 50; 
-        } elsif ($calc < 30.0) { 
-            $imc_status = 'Sobrepeso'; $imc_badge = 'bg-warning text-dark'; $imc_perc = 75; 
-        } else { 
-            $imc_status = 'Obesidad'; $imc_badge = 'bg-danger'; $imc_perc = 95; 
+        if ($calc < 18.5) {
+            $imc_status = 'Bajo Peso'; $imc_cls = 'is-imc-warn';
+        } elsif ($calc < 25.0) {
+            $imc_status = 'Peso Normal'; $imc_cls = 'is-imc-ok';
+        } elsif ($calc < 30.0) {
+            $imc_status = 'Sobrepeso'; $imc_cls = 'is-imc-warn';
+        } else {
+            $imc_status = 'Obesidad'; $imc_cls = 'is-imc-high';
         }
     }
-    
-    # Asistencia a Citas (%)
-    my $citas_atendidas = scalar(grep { $_->{estado} =~ /Atendida|Realizada/i } @$citas_ref);
+
+    # Asistencia a Citas (%) y Próxima Cita
+    my $citas_atendidas = scalar(grep { ($_->{estado} // '') =~ /Atendida|Realizada|Finalizada/i } @$citas_ref);
     my $pct_asistencia = $count_c > 0 ? sprintf("%.0f", ($citas_atendidas / $count_c) * 100) : 100;
-    
-    # Alergias
-    my $alergias_txt = $d->{alergias} || 'Negadas';
-    my $tiene_alergias = ($alergias_txt ne '' && $alergias_txt !~ /Negada|Ninguna|Sin/i);
+    my $prox_cita_str = 'Sin citas futuras programadas';
+    for my $ct (@$citas_ref) {
+        if (($ct->{estado} // '') =~ /Pendiente|Confirmada|Programada|En Espera|En Consulta/i) {
+            $prox_cita_str = ($ct->{fecha} // '') . (($ct->{hora} // '') ne '' ? " · $ct->{hora}" : '') . " ($ct->{estado})";
+            last;
+        }
+    }
+
+    # Alergias (prioriza registro de última consulta si existe)
+    my $alergias_raw_res = ($u_data_real->{es_nkda} && $u_data_real->{es_nkda} eq '1')
+        ? 'Negadas (NKDA)'
+        : ($u_data_real->{alergias} || $d->{alergias} || 'Negadas');
+    my $alergias_txt = $alergias_raw_res;
+    my $tiene_alergias = ($alergias_txt ne '' && $alergias_txt !~ /Negad|Ningun|Sin|NKDA|No aplica/i);
 
     print <<HTML;
 <link rel="stylesheet" href="../css/expediente_completo.css?v=$^T">
@@ -1391,16 +1406,28 @@ HTML
                 $meds_count = scalar @{$cons->{data}->{medicamentos}};
             }
             my $tiene_receta = $cons->{tiene_receta} // (($cons->{data}->{requiere_receta} && $cons->{data}->{requiere_receta} eq '1' && $meds_count > 0) ? 1 : 0);
-            my $receta_html = $tiene_receta ? "<div class='mt-3 pt-3 border-top'><span class='exp-pill-badge exp-pill-teal'><i class='bi bi-prescription2'></i>$meds_count F&aacute;rmaco(s) recetado(s)</span></div>" : "";
+            my $receta_html = ($meds_count > 0)
+                ? "<div class='mt-3 pt-3 border-top'><span class='exp-pill-badge exp-pill-teal'><i class='bi bi-prescription2'></i>$meds_count F&aacute;rmaco(s) recetado(s)</span></div>"
+                : "";
             my $ret_rec_hub = "..%2Fviews%2Frender_expediente_clinico.pl%3Fid%3D$paciente->{id_paciente}%23tab10";
-            my $btn_receta = $tiene_receta ? qq{<a href="../api/imprimir_receta_api.pl?id_consulta=$cons->{id_consulta}&return_url=$ret_rec_hub" class="exp-action-pill is-toggle" title="Receta Médica Digital COFEPRIS"><i class="bi bi-prescription2"></i><span>Receta</span></a>} : "";
-
+            my $url_nota_c   = "consulta_detalles.pl?id_consulta=$cons->{id_consulta}&return_url=$ret_rec_hub";
+            my $url_receta_c = $tiene_receta ? "../api/imprimir_receta_api.pl?id_consulta=$cons->{id_consulta}&return_url=$ret_rec_hub" : "";
             my $tiene_consentimiento = $cons->{tiene_consentimiento} // (($cons->{data}->{requiere_consentimiento} && $cons->{data}->{requiere_consentimiento} eq '1') ? 1 : 0);
-            my $btn_consentimiento = $tiene_consentimiento ? qq{<a href="../api/imprimir_consentimiento_api.pl?id_consulta=$cons->{id_consulta}&return_url=$ret_rec_hub" class="exp-action-pill is-view" title="Ver Consentimiento Informado"><i class="bi bi-file-earmark-text"></i><span>Consentimiento</span></a>} : "";
+            my $url_cons_c   = $tiene_consentimiento ? "../api/imprimir_consentimiento_api.pl?id_consulta=$cons->{id_consulta}&return_url=$ret_rec_hub" : "";
+
+            my $btn_receta = $tiene_receta ? qq{<a href="$url_receta_c" class="exp-action-pill is-toggle" title="Receta Médica Digital COFEPRIS"><i class="bi bi-prescription2"></i><span>Receta</span></a>} : "";
+            my $btn_consentimiento = $tiene_consentimiento ? qq{<a href="$url_cons_c" class="exp-action-pill is-view" title="Ver Consentimiento Informado"><i class="bi bi-file-earmark-text"></i><span>Consentimiento</span></a>} : "";
 
             my $nombre_medico = obtener_nombre_medico($cons->{id_medico});
 
             my $recibo_param_str = $cons->{folio_recibo} ? "id_consulta=$cons->{folio_recibo}&folio=$cons->{folio_recibo}&return_url=$ret_rec_hub" : "id_consulta=$cons->{id_consulta}&return_url=$ret_rec_hub";
+            my $url_recibo_c = "../api/$recibo_script?$recibo_param_str";
+            my $es_recibo_cons_pdf = ($recibo_script eq 'imprimir_recibo_caja_consultorio.pl') ? '1' : '0';
+
+            my $mot_attr = $motivo;        $mot_attr =~ s/"/&quot;/g;
+            my $med_attr = $nombre_medico; $med_attr =~ s/"/&quot;/g;
+            my $dx_attr  = $diag_trunc;    $dx_attr  =~ s/"/&quot;/g;
+            my $pac_mail_attr = $paciente->{email} // ''; $pac_mail_attr =~ s/"/&quot;/g;
 
             print <<HTML;
                 <div class="timeline-item exp-consulta-item" data-con-cita="$data_con_cita" data-con-receta="$tiene_receta">
@@ -1416,10 +1443,26 @@ HTML
                                 <div class="fw-black" style="font-size: 1.1rem; color: var(--md-teal-clinical);">$cons->{fecha}</div>
                                 <div class="small text-muted fw-bold">M&eacute;dico: $nombre_medico</div>
                                 <div class="exp-action-group justify-content-start justify-content-md-end mt-2">
-                                    <a href="consulta_detalles.pl?id_consulta=$cons->{id_consulta}&return_url=$ret_rec_hub" class="exp-action-pill is-view" title="Ver Nota Médica SOAP"><i class="bi bi-file-earmark-medical-fill"></i><span>Nota M&eacute;dica</span></a>
+                                    <a href="$url_nota_c" class="exp-action-pill is-view" title="Ver Nota Médica SOAP"><i class="bi bi-file-earmark-medical-fill"></i><span>Nota M&eacute;dica</span></a>
                                     $btn_receta
                                     $btn_consentimiento
-                                    <a href="../api/$recibo_script?$recibo_param_str" class="exp-action-pill is-edit" title="Ver Recibo de Pago"><i class="bi bi-receipt"></i><span>Recibo</span></a>
+                                    <a href="$url_recibo_c" class="exp-action-pill is-edit" title="Ver Recibo de Pago"><i class="bi bi-receipt"></i><span>Recibo</span></a>
+                                    <button type="button" class="exp-action-pill is-send"
+                                            onclick="abrirModalEnviarConsulta(this)"
+                                            data-id-consulta="$cons->{id_consulta}"
+                                            data-id-paciente="$paciente->{id_paciente}"
+                                            data-fecha="$cons->{fecha}"
+                                            data-motivo="$mot_attr"
+                                            data-medico="$med_attr"
+                                            data-dx="$dx_attr"
+                                            data-pac-email="$pac_mail_attr"
+                                            data-url-nota="$url_nota_c"
+                                            data-url-receta="$url_receta_c"
+                                            data-url-consentimiento="$url_cons_c"
+                                            data-url-recibo="@{[$es_recibo_cons_pdf eq '1' ? $url_recibo_c : '']}"
+                                            title="Enviar resumen y PDFs adjuntos de esta consulta en un solo correo">
+                                        <i class="bi bi-send-fill"></i><span>Enviar Consulta</span>
+                                    </button>
                                 </div>
                             </div>
                         </div>
@@ -2030,14 +2073,14 @@ JS
             </div>
         </section>
 
-        <!-- 2: DASHBOARD CLÍNICO (SUB-MÓDULO 1.4 REFACTORIZADO / RESUMEN) -->
+        <!-- 2: DASHBOARD CLÍNICO (RESUMEN CLÍNICO EJECUTIVO REFACTORIZADO) -->
         <section class="sdm-tab-sec exp-mt-sec" id="tab2">
             <div class="exp-mt-shell">
                 <div class="exp-mt-tier2">
                     <div class="exp-mt-subtitle-wrap">
                         <span class="exp-mt-subtitle-icon"><i class="bi bi-grid-1x2"></i></span>
                         <h3 class="exp-mt-subtitle">Resumen Cl&iacute;nico Ejecutivo</h3>
-                        <span class="exp-mt-norm-badge">@{[ $fecha_signos ? "Última consulta: $fecha_signos" : "Sin consultas previas" ]}</span>
+                        <span class="exp-mt-norm-badge">NOM-004-SSA3-2012</span>
                     </div>
                     <div class="exp-mt-tier2-actions">
                         <button type="button" class="exp-btn-tier-secondary" onclick="swTab('tab3')">
@@ -2049,18 +2092,21 @@ JS
                     </div>
                 </div>
                 <div class="exp-mt-tier3">
-                    <div class="exp-mt-pills" role="group" aria-label="Accesos rápidos de resumen">
+                    <div class="exp-mt-pills" role="group" aria-label="Indicadores globales del expediente">
                         <button type="button" class="exp-mt-filter-pill active" onclick="swTab('tab10')">
+                            <i class="bi bi-journal-check"></i>
                             <span>Atenciones</span>
                             <span class="exp-mt-pill-count">$count_consultas</span>
                         </button>
                         <button type="button" class="exp-mt-filter-pill" onclick="swTab('tab10')">
+                            <i class="bi bi-calendar-check"></i>
                             <span>Adherencia</span>
                             <span class="exp-mt-pill-count">${pct_asistencia}%</span>
                         </button>
                         <button type="button" class="exp-mt-filter-pill" onclick="swTab('tab3')">
+                            <i class="bi bi-droplet-fill"></i>
                             <span>Sangre</span>
-                            <span class="exp-mt-pill-count">$d->{tipo_sangre}</span>
+                            <span class="exp-mt-pill-count">@{[ $d->{tipo_sangre} || 'N/R' ]}</span>
                         </button>
                     </div>
                     <div class="d-flex align-items-center gap-2 flex-wrap">
@@ -2072,153 +2118,165 @@ JS
                 </div>
             </div>
 
-            <!-- NIVEL 1: SIGNOS VITALES DE ÚLTIMA CONSULTA -->
-            <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
-                <h6 class="fw-black m-0 uppercase" style="color: var(--md-blue-deep); letter-spacing: 0.5px;"><i class="bi bi-activity me-1" style="color: var(--md-teal-clinical);"></i> Signos Vitales de &Uacute;ltima Consulta</h6>
-                <div>$badge_fecha_signos</div>
-            </div>
-            <div class="row g-2 g-md-3 mb-4">
-                <div class="col-4 col-md-2">
-                    <div class="card-medentia-aura p-2 p-md-3 text-center border-0 shadow-sm h-100 d-flex flex-column justify-content-center" style="border-radius: 1rem; background: white;">
-                        <span class="d-block small fw-bold text-muted text-uppercase mb-1" style="font-size: 0.7rem;"><i class="bi bi-heart-pulse text-danger me-1"></i> T.A.</span>
-                        <div class="fw-black fs-6 fs-md-5" style="color: var(--md-blue-deep);">$ta_val</div>
-                        <span class="small text-muted" style="font-size: 0.65rem;">mmHg</span>
-                    </div>
-                </div>
-                <div class="col-4 col-md-2">
-                    <div class="card-medentia-aura p-2 p-md-3 text-center border-0 shadow-sm h-100 d-flex flex-column justify-content-center" style="border-radius: 1rem; background: white;">
-                        <span class="d-block small fw-bold text-muted text-uppercase mb-1" style="font-size: 0.7rem;"><i class="bi bi-activity text-primary me-1"></i> F.C.</span>
-                        <div class="fw-black fs-6 fs-md-5" style="color: var(--md-blue-deep);">$fc_val</div>
-                        <span class="small text-muted" style="font-size: 0.65rem;">bpm</span>
-                    </div>
-                </div>
-                <div class="col-4 col-md-2">
-                    <div class="card-medentia-aura p-2 p-md-3 text-center border-0 shadow-sm h-100 d-flex flex-column justify-content-center" style="border-radius: 1rem; background: white;">
-                        <span class="d-block small fw-bold text-muted text-uppercase mb-1" style="font-size: 0.7rem;"><i class="bi bi-wind text-info me-1"></i> F.R.</span>
-                        <div class="fw-black fs-6 fs-md-5" style="color: var(--md-blue-deep);">$fr_val</div>
-                        <span class="small text-muted" style="font-size: 0.65rem;">rpm</span>
-                    </div>
-                </div>
-                <div class="col-4 col-md-2">
-                    <div class="card-medentia-aura p-2 p-md-3 text-center border-0 shadow-sm h-100 d-flex flex-column justify-content-center" style="border-radius: 1rem; background: white;">
-                        <span class="d-block small fw-bold text-muted text-uppercase mb-1" style="font-size: 0.7rem;"><i class="bi bi-thermometer-half text-warning me-1"></i> Temp</span>
-                        <div class="fw-black fs-6 fs-md-5" style="color: var(--md-blue-deep);">$temp_val</div>
-                        <span class="small text-muted" style="font-size: 0.65rem;">&deg;C</span>
-                    </div>
-                </div>
-                <div class="col-4 col-md-2">
-                    <div class="card-medentia-aura p-2 p-md-3 text-center border-0 shadow-sm h-100 d-flex flex-column justify-content-center" style="border-radius: 1rem; background: white;">
-                        <span class="d-block small fw-bold text-muted text-uppercase mb-1" style="font-size: 0.7rem;"><i class="bi bi-speedometer2 text-success me-1"></i> SpO2</span>
-                        <div class="fw-black fs-6 fs-md-5" style="color: var(--md-blue-deep);">$spo2_val</div>
-                        <span class="small text-muted" style="font-size: 0.65rem;">%</span>
-                    </div>
-                </div>
-                <div class="col-4 col-md-2">
-                    <div class="card-medentia-aura p-2 p-md-3 text-center border-0 shadow-sm h-100 d-flex flex-column justify-content-center" style="border-radius: 1rem; background: white;">
-                        <span class="d-block small fw-bold text-muted text-uppercase mb-1" style="font-size: 0.7rem;"><i class="bi bi-droplet-fill text-danger me-1"></i> Sangre</span>
-                        <div class="fw-black fs-6 fs-md-5" style="color: var(--md-blue-deep);">$d->{tipo_sangre}</div>
-                        <span class="small text-muted" style="font-size: 0.65rem;">Grupo / Rh</span>
-                    </div>
-                </div>
-            </div>
-
-            <!-- NIVEL 2: KPIS DE TRAZABILIDAD CLÍNICA & ADHERENCIA -->
-            <div class="row g-3 mb-4">
-                <!-- KPI: Consultas Atendidas -->
-                <div class="col-md-4">
-                    <div class="card-medentia-aura p-4 border-0 shadow-sm h-100" style="border-radius: 1.25rem; background: white;">
-                        <div class="d-flex align-items-center justify-content-between mb-3">
-                            <span class="small fw-bold text-muted text-uppercase">Atenciones Cl&iacute;nicas</span>
-                            <div class="p-2 rounded-circle bg-primary-subtle text-primary"><i class="bi bi-journal-check fs-4"></i></div>
-                        </div>
-                        <div class="display-6 fw-black" style="color: var(--md-blue-deep);">$count_consultas</div>
-                        <p class="small text-muted fw-semibold mb-0 mt-1">Consultas m&eacute;dicas realizadas en expediente</p>
+            <!-- NIVEL 1: SIGNOS VITALES Y SOMATOMETRÍA (9 KPIS SINCRONIZADOS CON CONSULTA_DETALLES.PL) -->
+            <div class="exp-resumen-card mb-3">
+                <div class="exp-resumen-card-head">
+                    <h4 class="exp-resumen-title">
+                        <span class="exp-resumen-title-icon"><i class="bi bi-heart-pulse-fill"></i></span>
+                        <span>Signos Vitales y Somatometr&iacute;a</span>
+                    </h4>
+                    <div class="d-flex align-items-center gap-2 flex-wrap">
+                        $badge_fecha_signos
+                        @{[ $id_cons_ult ne '' ? qq{<a href="consulta_detalles.pl?id_consulta=$id_cons_ult&return_url=..%2Fviews%2Frender_expediente_clinico.pl%3Fid%3D$d->{id_paciente}%23tab2" class="exp-action-pill is-view"><i class="bi bi-file-earmark-medical-fill"></i><span>Nota M&eacute;dica</span></a>} : '' ]}
                     </div>
                 </div>
 
-                <!-- KPI: Adherencia a Citas -->
-                <div class="col-md-4">
-                    <div class="card-medentia-aura p-4 border-0 shadow-sm h-100" style="border-radius: 1.25rem; background: white;">
-                        <div class="d-flex align-items-center justify-content-between mb-3">
-                            <span class="small fw-bold text-muted text-uppercase">Adherencia a Citas</span>
-                            <div class="p-2 rounded-circle bg-success-subtle text-success"><i class="bi bi-calendar-check fs-4"></i></div>
-                        </div>
-                        <div class="display-6 fw-black text-success">${pct_asistencia}%</div>
-                        <p class="small text-muted fw-semibold mb-0 mt-1">$citas_atendidas atendidas de $count_c citas programadas</p>
+                <div class="exp-vitals-grid-9">
+                    <div class="exp-vital-kpi">
+                        <span class="exp-vital-kpi-icon is-rose"><i class="bi bi-heart-pulse-fill"></i></span>
+                        <div class="exp-vital-kpi-val @{[$ta_val eq '--' ? 'is-muted' : '']}">$ta_val</div>
+                        <div class="exp-vital-kpi-lbl">T. Arterial (mmHg)</div>
                     </div>
-                </div>
-
-                <!-- KPI: Ficha Social & Contacto -->
-                <div class="col-md-4">
-                    <div class="card-medentia-aura p-4 border-0 shadow-sm h-100" style="border-radius: 1.25rem; background: white;">
-                        <div class="d-flex align-items-center justify-content-between mb-2">
-                            <span class="small fw-bold text-muted text-uppercase">Ficha Social y Contacto</span>
-                            <div class="p-2 rounded-circle bg-info-subtle text-info"><i class="bi bi-person-badge fs-4"></i></div>
-                        </div>
-                        <div class="small fw-bold mb-1" style="color: var(--md-blue-deep);">Ocupaci&oacute;n: <span class="fw-normal text-muted">$d->{ocupacion}</span></div>
-                        <div class="small fw-bold mb-1" style="color: var(--md-blue-deep);">Estado Civil: <span class="fw-normal text-muted">$d->{e_civil}</span></div>
-                        <div class="small fw-bold mb-0" style="color: var(--md-blue-deep);">Tel&eacute;fono: <span class="fw-normal text-muted">$d->{tel}</span></div>
+                    <div class="exp-vital-kpi">
+                        <span class="exp-vital-kpi-icon is-blue"><i class="bi bi-activity"></i></span>
+                        <div class="exp-vital-kpi-val @{[$fc_val eq '--' ? 'is-muted' : '']}">$fc_val</div>
+                        <div class="exp-vital-kpi-lbl">F. Card&iacute;aca (lpm)</div>
+                    </div>
+                    <div class="exp-vital-kpi">
+                        <span class="exp-vital-kpi-icon is-cyan"><i class="bi bi-wind"></i></span>
+                        <div class="exp-vital-kpi-val @{[$fr_val eq '--' ? 'is-muted' : '']}">$fr_val</div>
+                        <div class="exp-vital-kpi-lbl">F. Resp (rpm)</div>
+                    </div>
+                    <div class="exp-vital-kpi">
+                        <span class="exp-vital-kpi-icon is-amber"><i class="bi bi-thermometer-half"></i></span>
+                        <div class="exp-vital-kpi-val @{[$temp_val eq '--' ? 'is-muted' : '']}">$temp_val</div>
+                        <div class="exp-vital-kpi-lbl">Temperatura</div>
+                    </div>
+                    <div class="exp-vital-kpi">
+                        <span class="exp-vital-kpi-icon is-emerald"><i class="bi bi-lungs-fill"></i></span>
+                        <div class="exp-vital-kpi-val @{[$spo2_val eq '--' ? 'is-muted' : '']}">$spo2_val</div>
+                        <div class="exp-vital-kpi-lbl">SpO2</div>
+                    </div>
+                    <div class="exp-vital-kpi">
+                        <span class="exp-vital-kpi-icon is-violet"><i class="bi bi-droplet-fill"></i></span>
+                        <div class="exp-vital-kpi-val @{[$glucosa_val eq '--' ? 'is-muted' : '']}">$glucosa_val</div>
+                        <div class="exp-vital-kpi-lbl">Glucosa (mg/dL)</div>
+                    </div>
+                    <div class="exp-vital-kpi">
+                        <span class="exp-vital-kpi-icon is-indigo"><i class="bi bi-speedometer2"></i></span>
+                        <div class="exp-vital-kpi-val @{[$peso_disp eq '--' ? 'is-muted' : '']}">$peso_disp</div>
+                        <div class="exp-vital-kpi-lbl">Peso</div>
+                    </div>
+                    <div class="exp-vital-kpi">
+                        <span class="exp-vital-kpi-icon is-slate"><i class="bi bi-rulers"></i></span>
+                        <div class="exp-vital-kpi-val @{[$talla_disp eq '--' ? 'is-muted' : '']}">$talla_disp</div>
+                        <div class="exp-vital-kpi-lbl">Estatura</div>
+                    </div>
+                    <div class="exp-vital-kpi">
+                        <span class="exp-vital-kpi-icon is-teal"><i class="bi bi-person-standing"></i></span>
+                        <div class="exp-vital-kpi-val $imc_cls">$imc_val</div>
+                        <div class="exp-vital-kpi-lbl">IMC (@{[$imc_val eq '--' ? 'Sin dato' : $imc_status]})</div>
                     </div>
                 </div>
             </div>
 
-            <!-- NIVEL 3: ALERTAS CLÍNICAS & EVALUACIÓN IMC / NUTRICIONAL -->
-            <div class="row g-3 mb-4">
-                <div class="col-lg-7">
-                    <!-- Alertas Médicas & Alergias -->
-                    <div class="card-medentia-aura p-4 h-100 border-0 shadow-sm" style="border-radius: 1.25rem; background: #ffffff;">
-                        <div class="d-flex justify-content-between align-items-center mb-3">
-                            <span class="small fw-bold text-uppercase" style="letter-spacing: 0.5px; color: #e11d48;"><i class="bi bi-shield-exclamation me-1"></i> Alertas M&eacute;dicas y Alergias</span>
-                            <span class="badge @{[ $tiene_alergias ? 'bg-danger text-white' : 'bg-success-subtle text-success border border-success-subtle' ]} rounded-pill px-3 py-1 fw-bold">
-                                @{[ $tiene_alergias ? 'REACCIÓN ADVERSA REGISTRADA' : 'SIN ALERGIAS CONOCIDAS' ]}
-                            </span>
+            <!-- NIVEL 2: BALANCE VISUAL 6/6 SIN REDUNDANCIAS CON EL ENCABEZADO -->
+            <div class="row g-3 align-items-stretch mb-4">
+                <!-- Columna Izquierda: Contexto Clínico de la Última Consulta -->
+                <div class="col-lg-6 d-flex">
+                    <div class="exp-resumen-card w-100 d-flex flex-column">
+                        <div class="exp-resumen-card-head">
+                            <h4 class="exp-resumen-title">
+                                <span class="exp-resumen-title-icon is-navy"><i class="bi bi-clipboard2-pulse-fill"></i></span>
+                                <span>Contexto Cl&iacute;nico de &Uacute;ltima Consulta</span>
+                            </h4>
+                            @{[ $cie10_activo ne '' ? qq{<span class="exp-pill-badge exp-pill-navy"><i class="bi bi-tag-fill"></i>CIE-10: $cie10_activo</span>} : '' ]}
                         </div>
-                        
+
                         @{[ $tiene_alergias ? qq{
-                            <div class="d-flex align-items-center gap-3 p-3 bg-danger-subtle rounded-4 border border-danger-subtle mb-2">
-                                <i class="bi bi-exclamation-octagon-fill text-danger fs-2"></i>
-                                <div>
-                                    <h6 class="m-0 fw-black text-danger">Alergias Reportadas: $alergias_txt</h6>
-                                    <p class="m-0 small text-danger-emphasis">Precaución al prescribir fármacos o aplicar materiales en tratamiento.</p>
-                                </div>
+                        <div class="d-flex align-items-center gap-2 p-2.5 mb-2.5 rounded-3" style="background:#fff1f2;border:1px solid #fecdd3;color:#9f1239;font-size:0.8rem;">
+                            <i class="bi bi-exclamation-octagon-fill fs-5 flex-shrink-0"></i>
+                            <div><strong>Alerta de Alergia:</strong> $alergias_txt &middot; Verificar antes de prescribir.</div>
+                        </div>
+                        } : '' ]}
+
+                        <div class="exp-resumen-kv-list flex-grow-1">
+                            <div class="exp-resumen-kv-row">
+                                <span class="exp-resumen-kv-label"><i class="bi bi-chat-square-text text-primary"></i>Motivo</span>
+                                <span class="exp-resumen-kv-val">$motivo_ult</span>
                             </div>
-                        } : qq{
-                            <div class="d-flex align-items-center gap-3 p-3 bg-light rounded-4 border mb-2">
-                                <i class="bi bi-check-circle-fill text-success fs-3"></i>
-                                <div>
-                                    <h6 class="m-0 fw-bold" style="color: var(--md-blue-deep);">Sin Alergias Medicamentosas Registradas</h6>
-                                    <p class="m-0 small text-muted">El paciente no refiere reacciones adversas ni sensibilidad a fármacos al momento.</p>
-                                </div>
+                            <div class="exp-resumen-kv-row">
+                                <span class="exp-resumen-kv-label"><i class="bi bi-person-badge text-info"></i>M&eacute;dico Tratante</span>
+                                <span class="exp-resumen-kv-val">$medico_ult_nom</span>
                             </div>
-                        } ]}
-                        
-                        <div class="mt-3 pt-3 border-top d-flex justify-content-between align-items-center">
-                            <span class="small text-muted fw-bold">Diagn&oacute;stico Activo:</span>
-                            <span class="fw-bold" style="color: var(--md-blue-deep);">$diag_activo @{[ $cie10_activo ? "<span class='badge bg-primary-subtle text-primary border rounded-pill ms-1'>$cie10_activo</span>" : "" ]}</span>
+                            <div class="exp-resumen-kv-row">
+                                <span class="exp-resumen-kv-label"><i class="bi bi-virus text-danger"></i>Diagn&oacute;stico Principal</span>
+                                <span class="exp-resumen-kv-val">$diag_activo</span>
+                            </div>
+                            @{[ $eva_ult ne '' ? qq{
+                            <div class="exp-resumen-kv-row">
+                                <span class="exp-resumen-kv-label"><i class="bi bi-thermometer-sun text-warning"></i>Escala EVA (Dolor)</span>
+                                <span class="exp-resumen-kv-val">$eva_ult</span>
+                            </div>
+                            } : '' ]}
+                            <div class="exp-resumen-kv-row">
+                                <span class="exp-resumen-kv-label"><i class="bi bi-journal-medical text-success"></i>Plan / Indicaciones</span>
+                                <span class="exp-resumen-kv-val">$plan_ult</span>
+                            </div>
                         </div>
                     </div>
                 </div>
 
-                <div class="col-lg-5">
-                    <!-- Resumen Salud e IMC Card Blanco -->
-                    <div class="card-medentia-aura p-4 h-100 border-0 shadow-sm" style="border-radius: 1.25rem; background: #ffffff !important;">
-                        <div class="d-flex justify-content-between align-items-center mb-3">
-                            <span class="small fw-bold text-uppercase" style="letter-spacing: 0.5px; color: var(--md-blue-deep);"><i class="bi bi-person-bounding-box me-1" style="color: var(--md-teal-clinical);"></i> Estado Nutricional e IMC</span>
-                            <span class="badge $imc_badge rounded-pill px-3 py-1 fw-bold">$imc_status</span>
+                <!-- Columna Derecha: Medicación Reciente, Agenda y Contacto -->
+                <div class="col-lg-6 d-flex">
+                    <div class="exp-resumen-card w-100 d-flex flex-column">
+                        <div class="exp-resumen-card-head">
+                            <h4 class="exp-resumen-title">
+                                <span class="exp-resumen-title-icon is-indigo"><i class="bi bi-capsule-pill"></i></span>
+                                <span>Tratamiento Reciente, Agenda y Contacto</span>
+                            </h4>
+                            <span class="exp-pill-badge exp-pill-slate"><i class="bi bi-calendar2-week"></i>$citas_atendidas / $count_c citas</span>
                         </div>
-                        <div class="row align-items-center my-2">
-                            <div class="col-6">
-                                <div class="display-5 fw-black" style="color: var(--md-blue-deep); line-height: 1;">$imc_val</div>
-                                <div class="small text-muted fw-semibold mt-1">kg/m&sup2; (IMC)</div>
+
+                        <div class="exp-resumen-kv-list">
+                            <div class="exp-resumen-kv-row flex-column align-items-stretch gap-1">
+                                <span class="exp-resumen-kv-label"><i class="bi bi-prescription2 text-success"></i>F&aacute;rmacos de &Uacute;ltima Consulta</span>
+                                @{[ @$meds_ult_ref ? '<div class="exp-resumen-meds-list">' . join('', map { qq{<span class="exp-pill-badge exp-pill-teal"><i class="bi bi-capsule"></i>$_</span>} } @$meds_ult_ref) . '</div>' : '<span class="small text-muted">Sin medicaci&oacute;n prescrita en la &uacute;ltima atenci&oacute;n.</span>' ]}
                             </div>
-                            <div class="col-6 text-end">
-                                <div class="small text-muted fw-bold">Peso: <strong class="fs-6" style="color: var(--md-blue-deep);">$peso_val kg</strong></div>
-                                <div class="small text-muted fw-bold mt-2">Talla: <strong class="fs-6" style="color: var(--md-blue-deep);">$talla_val cm</strong></div>
+                            <div class="exp-resumen-kv-row">
+                                <span class="exp-resumen-kv-label"><i class="bi bi-calendar-event text-primary"></i>Pr&oacute;xima Cita</span>
+                                <span class="exp-resumen-kv-val">$prox_cita_str</span>
                             </div>
                         </div>
-                        <div class="mt-3">
-                            <div class="progress" style="height: 8px; background: #e2e8f0; border-radius: 10px;">
-                                <div class="progress-bar bg-info" role="progressbar" style="width: ${imc_perc}%; border-radius: 10px;"></div>
+
+                        <div class="exp-resumen-contact-grid mt-auto pt-2">
+                            <div class="exp-resumen-contact-tile">
+                                <i class="bi bi-telephone-fill"></i>
+                                <div class="exp-resumen-contact-meta">
+                                    <div class="exp-resumen-contact-lbl">Tel&eacute;fono</div>
+                                    <div class="exp-resumen-contact-val" title="$d->{tel}">@{[ $d->{tel} || 'Sin registro' ]}</div>
+                                </div>
+                            </div>
+                            <div class="exp-resumen-contact-tile">
+                                <i class="bi bi-envelope-fill"></i>
+                                <div class="exp-resumen-contact-meta">
+                                    <div class="exp-resumen-contact-lbl">Correo</div>
+                                    <div class="exp-resumen-contact-val" title="$d->{email}">@{[ $d->{email} || 'Sin registro' ]}</div>
+                                </div>
+                            </div>
+                            <div class="exp-resumen-contact-tile">
+                                <i class="bi bi-briefcase-fill"></i>
+                                <div class="exp-resumen-contact-meta">
+                                    <div class="exp-resumen-contact-lbl">Ocupaci&oacute;n</div>
+                                    <div class="exp-resumen-contact-val" title="$d->{ocupacion}">@{[ $d->{ocupacion} || 'Sin registro' ]}</div>
+                                </div>
+                            </div>
+                            <div class="exp-resumen-contact-tile">
+                                <i class="bi bi-people-fill"></i>
+                                <div class="exp-resumen-contact-meta">
+                                    <div class="exp-resumen-contact-lbl">Estado Civil</div>
+                                    <div class="exp-resumen-contact-val" title="$d->{e_civil}">@{[ $d->{e_civil} || 'Sin registro' ]}</div>
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -3511,6 +3569,85 @@ print <<HTML;
     </div>
 </div>
 
+<!-- MODAL: ENVIAR CONSULTA COMPLETA (PAQUETE MULTI-PDF EN 1 SOLO CORREO) -->
+<div class="modal fade modal-diamond" id="modalEnviarPaqueteConsulta" tabindex="-1" aria-hidden="true" style="z-index: 105510 !important;">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
+            <div class="modal-header text-white py-2.5 px-3.5" style="background: #0A2A66; border-bottom: 2px solid #00C0B5;">
+                <div class="d-flex align-items-center gap-2">
+                    <i class="bi bi-send-check-fill fs-5" style="color:#5EEAD4;"></i>
+                    <div>
+                        <h6 class="modal-title fw-semibold text-white mb-0">Enviar Consulta Completa (PDFs Adjuntos)</h6>
+                        <small class="text-white-50" id="pkgConsultaSubtitulo" style="font-size:0.72rem;">Resumen ejecutivo + documentos oficiales</small>
+                    </div>
+                </div>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <div class="modal-body p-3 p-md-4 bg-white">
+                <div id="pkgConsultaAlert" class="alert d-none small mb-3"></div>
+                <div class="mb-3">
+                    <label for="inpPkgEmailDest" class="form-label small fw-semibold text-secondary mb-1">Correo del Destinatario (Paciente) <span class="text-danger">*</span></label>
+                    <input type="email" id="inpPkgEmailDest" class="form-control form-control-sm" placeholder="paciente\@correo.com" required>
+                </div>
+                <div class="mb-3">
+                    <label for="inpPkgAsunto" class="form-label small fw-semibold text-secondary mb-1">Asunto del Correo</label>
+                    <input type="text" id="inpPkgAsunto" class="form-control form-control-sm">
+                </div>
+                <div class="mb-3">
+                    <label for="inpPkgMensaje" class="form-label small fw-semibold text-secondary mb-1">Mensaje Adicional (Opcional)</label>
+                    <textarea id="inpPkgMensaje" class="form-control form-control-sm" rows="2"></textarea>
+                </div>
+                <div class="mb-2">
+                    <div class="small fw-semibold text-secondary mb-2">Documentos PDF a Adjuntar en un Solo Correo:</div>
+                    <div class="d-flex flex-column gap-2" id="pkgDocsChecklist">
+                        <label class="exp-pkg-doc-row" id="pkgRowNota">
+                            <span class="d-flex align-items-center gap-2 small fw-semibold text-dark">
+                                <input class="form-check-input mt-0" type="checkbox" id="chkPkgNota" checked>
+                                <i class="bi bi-file-earmark-medical-fill text-primary"></i> Nota M&eacute;dica SOAP (PDF Carta)
+                            </span>
+                            <span class="exp-pill-badge exp-pill-navy" id="pkgBadgeNota">Disponible</span>
+                        </label>
+                        <label class="exp-pkg-doc-row" id="pkgRowReceta">
+                            <span class="d-flex align-items-center gap-2 small fw-semibold text-dark">
+                                <input class="form-check-input mt-0" type="checkbox" id="chkPkgReceta" checked>
+                                <i class="bi bi-prescription2 text-success"></i> Receta M&eacute;dica Digital (PDF Carta)
+                            </span>
+                            <span class="exp-pill-badge exp-pill-teal" id="pkgBadgeReceta">Disponible</span>
+                        </label>
+                        <label class="exp-pkg-doc-row" id="pkgRowConsentimiento">
+                            <span class="d-flex align-items-center gap-2 small fw-semibold text-dark">
+                                <input class="form-check-input mt-0" type="checkbox" id="chkPkgConsentimiento" checked>
+                                <i class="bi bi-file-earmark-check-fill text-primary"></i> Consentimiento Informado (PDF Carta)
+                            </span>
+                            <span class="exp-pill-badge exp-pill-navy" id="pkgBadgeConsentimiento">Disponible</span>
+                        </label>
+                        <label class="exp-pkg-doc-row" id="pkgRowRecibo">
+                            <span class="d-flex align-items-center gap-2 small fw-semibold text-dark">
+                                <input class="form-check-input mt-0" type="checkbox" id="chkPkgRecibo" checked>
+                                <i class="bi bi-receipt text-warning"></i> Recibo de Pago (PDF Carta 1 p&aacute;g)
+                            </span>
+                            <span class="exp-pill-badge exp-pill-amber" id="pkgBadgeRecibo">Disponible</span>
+                        </label>
+                    </div>
+                </div>
+                <div id="pkgProgressWrap" class="d-none mt-3 p-2.5 rounded-3 bg-light border small text-primary d-flex align-items-center gap-2">
+                    <span class="spinner-border spinner-border-sm"></span>
+                    <span id="pkgProgressTxt">Preparando documentos PDF...</span>
+                </div>
+            </div>
+            <div class="modal-footer bg-light px-3.5 py-2.5">
+                <button type="button" class="btn btn-sm btn-light border rounded-pill px-3 fw-semibold" data-bs-dismiss="modal">Cancelar</button>
+                <a id="btnPkgFallbackMailto" href="#" class="btn btn-sm btn-outline-primary rounded-pill px-3 fw-semibold d-none">
+                    <i class="bi bi-box-arrow-up-right me-1"></i>Abrir Correo Local
+                </a>
+                <button type="button" id="btnConfirmarEnviarPaquete" class="btn btn-sm rounded-pill px-4 fw-semibold text-white" style="background:#0A2A66;" onclick="enviarPaqueteConsultaConfirmado()">
+                    <i class="bi bi-send-fill me-1"></i>Enviar Consulta
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
 <!-- MODAL: SUBIR MÚLTIPLES ARCHIVOS AL EXPEDIENTE (EXCLUSIVO ROL MÉDICO · MÁX 10 MB C/U) -->
 <div class="modal fade modal-diamond" id="modalSubirArchivosExp" tabindex="-1" aria-hidden="true" style="z-index: 105520 !important;">
     <div class="modal-dialog modal-dialog-centered modal-lg">
@@ -4658,6 +4795,236 @@ HTML
             tbody.innerHTML = '<tr><td colspan="8" class="text-center py-4 text-danger small">Falla al comunicar con el servidor para cargar el historial quirúrgico.</td></tr>';
         }
     }
+
+    // =========================================================================
+    // ENVIAR CONSULTA COMPLETA (PAQUETE MULTI-PDF WYSIWYG EN 1 SOLO CORREO)
+    // =========================================================================
+    let pkgConsultaCtx = null;
+
+    function configurarFilaPkg(rowId, chkId, badgeId, url) {
+        const row = document.getElementById(rowId);
+        const chk = document.getElementById(chkId);
+        const badge = document.getElementById(badgeId);
+        const disponible = !!(url && url.trim() !== '');
+        if (row) row.classList.toggle('is-disabled', !disponible);
+        if (chk) {
+            chk.disabled = !disponible;
+            chk.checked = disponible;
+        }
+        if (badge) {
+            badge.textContent = disponible ? 'Disponible' : 'No emitido';
+        }
+    }
+
+    function abrirModalEnviarConsulta(btnEl) {
+        if (!btnEl) return;
+        const ds = btnEl.dataset || {};
+        pkgConsultaCtx = {
+            idConsulta: ds.idConsulta || '',
+            idPaciente: ds.idPaciente || '',
+            fecha: ds.fecha || '',
+            motivo: ds.motivo || 'Consulta Médica',
+            medico: ds.medico || '',
+            dx: ds.dx || '',
+            pacEmail: ds.pacEmail || '',
+            urlNota: ds.urlNota || '',
+            urlReceta: ds.urlReceta || '',
+            urlConsentimiento: ds.urlConsentimiento || '',
+            urlRecibo: ds.urlRecibo || ''
+        };
+
+        const sub = document.getElementById('pkgConsultaSubtitulo');
+        if (sub) sub.textContent = 'Folio ' + pkgConsultaCtx.idConsulta + ' · ' + pkgConsultaCtx.fecha;
+
+        const inpEmail = document.getElementById('inpPkgEmailDest');
+        if (inpEmail) inpEmail.value = pkgConsultaCtx.pacEmail;
+
+        const inpAsunto = document.getElementById('inpPkgAsunto');
+        if (inpAsunto) inpAsunto.value = 'Resumen y Documentos de tu Consulta (' + pkgConsultaCtx.fecha + ')';
+
+        const inpMsg = document.getElementById('inpPkgMensaje');
+        if (inpMsg) inpMsg.value = '';
+
+        const alertEl = document.getElementById('pkgConsultaAlert');
+        if (alertEl) { alertEl.className = 'alert d-none small mb-3'; alertEl.textContent = ''; }
+
+        const fbBtn = document.getElementById('btnPkgFallbackMailto');
+        if (fbBtn) fbBtn.classList.add('d-none');
+
+        const prog = document.getElementById('pkgProgressWrap');
+        if (prog) prog.classList.add('d-none');
+
+        configurarFilaPkg('pkgRowNota', 'chkPkgNota', 'pkgBadgeNota', pkgConsultaCtx.urlNota);
+        configurarFilaPkg('pkgRowReceta', 'chkPkgReceta', 'pkgBadgeReceta', pkgConsultaCtx.urlReceta);
+        configurarFilaPkg('pkgRowConsentimiento', 'chkPkgConsentimiento', 'pkgBadgeConsentimiento', pkgConsultaCtx.urlConsentimiento);
+        configurarFilaPkg('pkgRowRecibo', 'chkPkgRecibo', 'pkgBadgeRecibo', pkgConsultaCtx.urlRecibo);
+
+        const modalEl = document.getElementById('modalEnviarPaqueteConsulta');
+        if (modalEl && modalEl.parentElement !== document.body) {
+            document.body.appendChild(modalEl);
+        }
+        if (modalEl && window.bootstrap) {
+            bootstrap.Modal.getOrCreateInstance(modalEl).show();
+        }
+    }
+
+    function capturarPdfDesdeIframe(url, fnName) {
+        return new Promise((resolve) => {
+            const iframe = document.createElement('iframe');
+            iframe.style.cssText = 'position:fixed;left:-12000px;top:0;width:1100px;height:1400px;border:0;opacity:0;pointer-events:none;';
+            let finished = false;
+            const cleanup = (val) => {
+                if (finished) return;
+                finished = true;
+                setTimeout(() => { try { iframe.remove(); } catch (_e) {} }, 150);
+                resolve(val);
+            };
+            const hardTimeout = setTimeout(() => cleanup(null), 16000);
+
+            iframe.onload = () => {
+                const startWait = Date.now();
+                const poll = async () => {
+                    if (finished) return;
+                    try {
+                        const win = iframe.contentWindow;
+                        if (win && typeof win[fnName] === 'function' && win.OSpulsoWysiwygPdf && win.html2canvas && (win.jspdf || win.jsPDF)) {
+                            const res = await win[fnName]();
+                            clearTimeout(hardTimeout);
+                            cleanup(res && res.base64 ? res : null);
+                            return;
+                        }
+                    } catch (err) {
+                        console.warn('[OSpulso::EnviarConsulta] Error generando PDF en iframe:', fnName, err);
+                        clearTimeout(hardTimeout);
+                        cleanup(null);
+                        return;
+                    }
+                    if (Date.now() - startWait > 9000) {
+                        clearTimeout(hardTimeout);
+                        cleanup(null);
+                    } else {
+                        setTimeout(poll, 220);
+                    }
+                };
+                setTimeout(poll, 250);
+            };
+            iframe.onerror = () => { clearTimeout(hardTimeout); cleanup(null); };
+            iframe.src = url;
+            document.body.appendChild(iframe);
+        });
+    }
+
+    async function enviarPaqueteConsultaConfirmado() {
+        if (!pkgConsultaCtx) return;
+        const inpEmail = document.getElementById('inpPkgEmailDest');
+        const inpAsunto = document.getElementById('inpPkgAsunto');
+        const inpMsg = document.getElementById('inpPkgMensaje');
+        const alertEl = document.getElementById('pkgConsultaAlert');
+        const progWrap = document.getElementById('pkgProgressWrap');
+        const progTxt = document.getElementById('pkgProgressTxt');
+        const btn = document.getElementById('btnConfirmarEnviarPaquete');
+        const fbBtn = document.getElementById('btnPkgFallbackMailto');
+
+        const para = inpEmail ? inpEmail.value.trim() : '';
+        if (!para || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(para)) {
+            if (alertEl) {
+                alertEl.className = 'alert alert-warning small mb-3';
+                alertEl.textContent = 'Ingrese un correo electrónico válido para el destinatario.';
+            }
+            if (inpEmail) inpEmail.focus();
+            return;
+        }
+
+        const targets = [];
+        const addIfChecked = (chkId, url, fnName, label) => {
+            const chk = document.getElementById(chkId);
+            if (chk && !chk.disabled && chk.checked && url) {
+                targets.push({ url, fnName, label });
+            }
+        };
+        addIfChecked('chkPkgNota', pkgConsultaCtx.urlNota, 'generarPdfWysiwygNota', 'Nota Médica SOAP');
+        addIfChecked('chkPkgReceta', pkgConsultaCtx.urlReceta, 'generarPdfWysiwygReceta', 'Receta Médica Digital');
+        addIfChecked('chkPkgConsentimiento', pkgConsultaCtx.urlConsentimiento, 'generarPdfConsentimiento', 'Consentimiento Informado');
+        addIfChecked('chkPkgRecibo', pkgConsultaCtx.urlRecibo, 'generarPdfWysiwygRecibo', 'Recibo de Pago');
+
+        const origBtnHtml = btn ? btn.innerHTML : '';
+        if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Procesando...'; }
+        if (alertEl) alertEl.className = 'alert d-none small mb-3';
+        if (fbBtn) fbBtn.classList.add('d-none');
+        if (progWrap) progWrap.classList.remove('d-none');
+
+        const adjuntos = [];
+        const blobsDescarga = [];
+        try {
+            for (let i = 0; i < targets.length; i++) {
+                const t = targets[i];
+                if (progTxt) progTxt.textContent = 'Generando PDF ' + (i + 1) + ' de ' + targets.length + ': ' + t.label + '...';
+                const pdfRes = await capturarPdfDesdeIframe(t.url, t.fnName);
+                if (pdfRes && pdfRes.base64) {
+                    adjuntos.push({
+                        label: t.label,
+                        filename: pdfRes.filename,
+                        pdf_base64: pdfRes.base64
+                    });
+                    if (pdfRes.blob) blobsDescarga.push({ blob: pdfRes.blob, filename: pdfRes.filename });
+                }
+            }
+
+            if (progTxt) progTxt.textContent = 'Enviando correo con ' + adjuntos.length + ' PDF(s) adjunto(s) a ' + para + '...';
+
+            const fd = new FormData();
+            fd.append('id_consulta', pkgConsultaCtx.idConsulta);
+            fd.append('id_paciente', pkgConsultaCtx.idPaciente);
+            fd.append('para', para);
+            fd.append('asunto', inpAsunto ? inpAsunto.value.trim() : '');
+            fd.append('mensaje', inpMsg ? inpMsg.value.trim() : '');
+            fd.append('adjuntos_json', JSON.stringify(adjuntos));
+
+            const res = await fetch('../api/enviar_consulta_paquete_api.pl', {
+                method: 'POST',
+                body: fd,
+                credentials: 'same-origin'
+            });
+            const data = await res.json();
+
+            if (data && data.ok) {
+                if (alertEl) {
+                    alertEl.className = 'alert alert-success small mb-3';
+                    alertEl.innerHTML = '<i class="bi bi-check-circle-fill me-1"></i>' + (data.msg || ('Consulta enviada correctamente a ' + para));
+                }
+            } else {
+                if (data && (data.local_fallback || data.smtp_unavailable)) {
+                    blobsDescarga.forEach((b) => {
+                        const u = URL.createObjectURL(b.blob);
+                        const a = document.createElement('a');
+                        a.href = u; a.download = b.filename;
+                        document.body.appendChild(a); a.click(); document.body.removeChild(a);
+                        setTimeout(() => URL.revokeObjectURL(u), 3000);
+                    });
+                    if (fbBtn && data.mailto_url) {
+                        fbBtn.href = data.mailto_url;
+                        fbBtn.classList.remove('d-none');
+                    }
+                }
+                if (alertEl) {
+                    alertEl.className = 'alert alert-warning small mb-3';
+                    alertEl.innerHTML = '<i class="bi bi-exclamation-triangle-fill me-1"></i>' + ((data && data.msg) ? data.msg : 'No fue posible despachar el correo.');
+                }
+            }
+        } catch (err) {
+            console.error('[OSpulso::EnviarConsulta] Error:', err);
+            if (alertEl) {
+                alertEl.className = 'alert alert-danger small mb-3';
+                alertEl.textContent = 'Error de conexión al enviar el paquete de consulta.';
+            }
+        } finally {
+            if (progWrap) progWrap.classList.add('d-none');
+            if (btn) { btn.disabled = false; btn.innerHTML = origBtnHtml; }
+        }
+    }
+
+    window.abrirModalEnviarConsulta = abrirModalEnviarConsulta;
+    window.enviarPaqueteConsultaConfirmado = enviarPaqueteConsultaConfirmado;
 </script>
 JS
     utils::sub_sidebar::render_sidebar_footer();
@@ -4823,9 +5190,21 @@ sub cargar_historial_consultas {
         close $fhr;
     }
 
-    # Mapeo de recetas en recetas.dat
+    # Helper UTF-8 seguro para decodificar JSON (evita fallos silenciosos con tildes/ñ)
+    my $dec_json_safe = sub {
+        my ($raw) = @_;
+        return undef unless defined $raw && $raw =~ /\S/;
+        my $clean = $raw;
+        $clean =~ s/\\n/\n/g;
+        my $res = eval { JSON::PP->new->utf8(0)->decode($clean) };
+        $res = eval { JSON::PP->new->utf8(1)->decode(encode_utf8($clean)) } unless $res;
+        return $res;
+    };
+
+    # Mapeo de recetas en recetas.dat (incluye conteo y nombres reales de fármacos)
     my $recetas_path = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'recetas.dat');
     my %recetas_map;
+    my %recetas_items_map;
     if (-e $recetas_path && open(my $fhref, "<:encoding(UTF-8)", $recetas_path)) {
         <$fhref>;
         while(my $lr = <$fhref>) {
@@ -4833,7 +5212,12 @@ sub cargar_historial_consultas {
             next if $lr =~ /^\s*$/;
             my @fr = split /\|/, $lr, -1;
             my $c_id = $fr[1] // '';
-            $recetas_map{$c_id} = 1 if $c_id ne '';
+            next if $c_id eq '';
+            $recetas_map{$c_id} = 1;
+            my $arr = $dec_json_safe->($fr[7] // '');
+            if (ref($arr) eq 'ARRAY' && @$arr) {
+                $recetas_items_map{$c_id} = $arr;
+            }
         }
         close $fhref;
     }
@@ -4853,14 +5237,11 @@ sub cargar_historial_consultas {
         close $fhcs;
     }
 
-    while(<$fh>){ 
-        chomp; 
-        my @c = split /\|/, $_, -1; 
-        if($c[1] eq $id){ 
-            my $json_str = $c[5];
-            $json_str =~ s/\\n/\n/g if defined $json_str;
-            my $data = {};
-            eval { $data = decode_json($json_str); };
+    while(<$fh>){
+        chomp;
+        my @c = split /\|/, $_, -1;
+        if($c[1] eq $id){
+            my $data = $dec_json_safe->($c[5] // '{}') || {};
             
             my ($f_orden, $h_orden);
             if ($c[2] && exists $citas_map{$c[2]} && $citas_map{$c[2]}->{fecha}) {
@@ -4882,12 +5263,31 @@ sub cargar_historial_consultas {
             }
 
             my $id_cons = $c[0];
-            my $meds_count = 0;
-            if ($data->{medicamentos} && ref($data->{medicamentos}) eq 'ARRAY') {
-                $meds_count = scalar @{$data->{medicamentos}};
+            my $meds_arr = [];
+            if (ref($data->{medicamentos}) eq 'ARRAY' && @{$data->{medicamentos}}) {
+                $meds_arr = $data->{medicamentos};
+            } elsif ($data->{receta_json}) {
+                my $rj = ref($data->{receta_json}) eq 'ARRAY' ? $data->{receta_json} : $dec_json_safe->($data->{receta_json});
+                $meds_arr = $rj if ref($rj) eq 'ARRAY' && @$rj;
+            } elsif ($data->{medicamentos_json}) {
+                my $mj = $dec_json_safe->($data->{medicamentos_json});
+                $meds_arr = $mj if ref($mj) eq 'ARRAY' && @$mj;
             }
-            my $tiene_receta = (exists $recetas_map{$id_cons} || ($data->{requiere_receta} && $data->{requiere_receta} eq '1' && $meds_count > 0)) ? 1 : 0;
-            my $tiene_consentimiento = (exists $consent_map{$id_cons} || ($data->{requiere_consentimiento} && $data->{requiere_consentimiento} eq '1')) ? 1 : 0;
+            if (!@$meds_arr && exists $recetas_items_map{$id_cons}) {
+                $meds_arr = $recetas_items_map{$id_cons};
+            }
+            my @meds_resumen;
+            for my $m (@$meds_arr) {
+                next unless ref($m) eq 'HASH';
+                my $g = $m->{generico} || $m->{farmaco} || $m->{nombre} || '';
+                my $c_d = $m->{concentracion} || $m->{dosis} || '';
+                $g =~ s/^\s+|\s+$//g;
+                next if $g eq '';
+                push @meds_resumen, ($c_d ne '' && $g !~ /\Q$c_d\E/i) ? "$g $c_d" : $g;
+            }
+            my $meds_count = scalar @meds_resumen;
+            my $tiene_receta = (exists $recetas_map{$id_cons} || ($data->{requiere_receta} && $data->{requiere_receta} eq '1' && $meds_count > 0) || $meds_count > 0) ? 1 : 0;
+            my $tiene_consentimiento = (exists $consent_map{$id_cons} || ($data->{requiere_consentimiento} && $data->{requiere_consentimiento} eq '1') || ($data->{id_consentimiento_vinculado} // '') ne '') ? 1 : 0;
             
             push @h, { 
                 id_consulta          => $c[0], 
@@ -4901,6 +5301,7 @@ sub cargar_historial_consultas {
                 tiene_receta         => $tiene_receta,
                 tiene_consentimiento => $tiene_consentimiento,
                 meds_count           => $meds_count,
+                medicamentos_resumen => \@meds_resumen,
                 data                 => $data
             }; 
         } 
