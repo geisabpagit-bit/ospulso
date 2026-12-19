@@ -15,15 +15,24 @@ use lib "$FindBin::Bin/..";
 require File::Spec->catfile($FindBin::Bin, '..', 'auth', 'check_session.pl');
 require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'permisos_utils.pl');
 require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'org_branding_utils.pl');
+require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'mail_utils.pl');
 use utils::db_manager qw(leer_tabla);
 
+$CGI::POST_MAX = 12 * 1024 * 1024;
+
 my $q = CGI->new;
+my $accion = $q->param('accion') || '';
 my $session_data = check_session($q);
 
 binmode(STDOUT, ':encoding(UTF-8)');
 binmode(STDIN,  ':encoding(UTF-8)');
 
 unless ($session_data && $session_data->{session_ok}) {
+    if ($accion eq 'send_email') {
+        print $q->header(-type => 'application/json', -charset => 'UTF-8', -status => '401 Unauthorized');
+        print JSON::PP->new->utf8(0)->encode({ ok => 0, msg => 'Sesión expirada. Recargue e inicie sesión nuevamente.' });
+        exit;
+    }
     print $q->header(-status => '302 Found', -location => '../index.html');
     exit;
 }
@@ -38,6 +47,11 @@ my $puede_leer = ($sess_role eq 'Paciente')
     : utils::permisos_utils::tiene_permiso_modulo($sess_emp, $sess_role, 'pacientes', 'R', $sess_uid);
 
 unless ($puede_leer) {
+    if ($accion eq 'send_email') {
+        print $q->header(-type => 'application/json', -charset => 'UTF-8', -status => '403 Forbidden');
+        print JSON::PP->new->utf8(0)->encode({ ok => 0, msg => 'Acceso denegado por política RBAC.' });
+        exit;
+    }
     print $q->header(-type => 'text/html', -charset => 'UTF-8', -status => '403 Forbidden');
     print "<h3>Acceso denegado por política RBAC.</h3>";
     exit;
@@ -201,6 +215,11 @@ my $ret_label   = ($return_url =~ /#tab10\b/i) ? 'Volver al Hub de Consultas'
 my $org = utils::org_branding_utils::cargar_branding_org($sess_emp, $sess_suc, '../');
 
 if (!$doc) {
+    if ($accion eq 'send_email') {
+        print $q->header(-type => 'application/json', -charset => 'UTF-8', -status => '404 Not Found');
+        print JSON::PP->new->utf8(0)->encode({ ok => 0, msg => 'No se encontró el consentimiento informado solicitado.' });
+        exit;
+    }
     my $org_e = esc($org->{nombre_negocio});
     my $ret_e = esc($return_url);
     my $lbl_e = esc($ret_label);
@@ -251,6 +270,8 @@ HTML
 my $id_paciente = $doc->{id_paciente} || '';
 my $pac_nom = 'Sin registro';
 my $pac_curp = '';
+my $pac_correo = '';
+my $pac_tel = '';
 my $pac_tenant = '';
 my $pac_file = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'pacientes.dat');
 my $pacientes = -f $pac_file ? (eval { leer_tabla($pac_file, '\|') } || []) : [];
@@ -258,7 +279,11 @@ for my $p (@$pacientes) {
     if (($p->[0] // '') eq $id_paciente) {
         $pac_nom    = $p->[2] // 'Sin registro';
         $pac_curp   = $p->[4] // '';
+        $pac_correo = $p->[5] // '';
+        $pac_tel    = $p->[12] // '';
         $pac_tenant = $p->[13] // '';
+        $pac_correo =~ s/^\s+|\s+$//g;
+        $pac_tel    =~ s/^\s+|\s+$//g;
         last;
     }
 }
@@ -315,6 +340,108 @@ my $alt_e      = esc($doc->{alternativas} || 'Sin registro');
 my $ret_e      = esc($return_url);
 my $lbl_e      = esc($ret_label);
 my $hash_e     = esc($hash_real);
+my $pac_mail_e = esc($pac_correo);
+my $pac_tel_e  = esc($pac_tel);
+my $qr_u_e     = esc($qr_public_url);
+my $id_cons_e  = esc($doc->{id_consulta} || $id_consulta);
+my $ultimo_dest = utils::mail_utils::buscar_ultimo_destinatario($id_paciente, $folio_doc, 'Consentimiento');
+my $ultimo_dest_e = esc($ultimo_dest);
+
+# ACCIÓN POST: ENVÍO WYSIWYG POR CORREO CON PDF ADJUNTO (MIME::Lite vía utils/mail_utils.pl)
+if ($accion eq 'send_email') {
+    my $para   = $q->param('para') || $pac_correo || '';
+    my $asunto = $q->param('asunto') || "Consentimiento Informado - Folio $folio_doc | $org->{nombre_negocio}";
+    my $pdf_b64 = $q->param('pdf_base64') || '';
+    my $pdf_fn  = $q->param('pdf_filename') || "Consentimiento_$folio_doc.pdf";
+
+    my $cuerpo_html = qq{<!DOCTYPE html>
+<html lang="es-MX">
+<head><meta charset="UTF-8"><title>Consentimiento Informado - $folio_e</title></head>
+<body style="margin:0;padding:24px 12px;background:#EEF2F7;font-family:'Segoe UI',Arial,Helvetica,sans-serif;color:#0F172A;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+    <tr><td align="center">
+      <table role="presentation" width="600" cellspacing="0" cellpadding="0" border="0" style="max-width:600px;width:100%;background:#FFFFFF;border-radius:16px;border:1px solid #E2E8F0;overflow:hidden;">
+        <tr>
+          <td style="background:#0A2A66;padding:20px 24px;color:#FFFFFF;">
+            <div style="font-size:18px;font-weight:800;">$org_nom_e</div>
+            <div style="font-size:12px;color:#CBD5E1;margin-top:3px;">Consentimiento Informado NOM-004-SSA3-2012 &bull; Folio: <strong>$folio_e</strong></div>
+          </td>
+        </tr>
+        <tr>
+          <td style="padding:20px 24px;font-size:13px;line-height:1.55;">
+            <table width="100%" cellspacing="0" cellpadding="0" border="0" style="background:#F8FAFC;border:1px solid #E2E8F0;border-radius:10px;padding:12px 14px;margin-bottom:14px;">
+              <tr><td style="padding:3px 0;color:#64748B;">Paciente Otorgante:</td><td style="padding:3px 0;font-weight:700;text-align:right;">$pac_nom_e</td></tr>
+              <tr><td style="padding:3px 0;color:#64748B;">Médico Responsable:</td><td style="padding:3px 0;font-weight:700;text-align:right;">$med_nom_e (Céd. $med_ced_e)</td></tr>
+              <tr><td style="padding:3px 0;color:#64748B;">Ámbito / Fecha:</td><td style="padding:3px 0;font-weight:700;text-align:right;">$ambito_e &bull; $fecha_e</td></tr>
+            </table>
+            <div style="font-weight:800;color:#0A2A66;margin:12px 0 6px 0;">1. Descripción del Procedimiento y Objetivos</div>
+            <div style="background:#F8FAFC;border:1px solid #E2E8F0;border-radius:10px;padding:12px 14px;margin-bottom:12px;">
+              <div><strong>Procedimiento Autorizado:</strong> $proc_e</div>
+              <div style="margin-top:4px;"><strong>Objetivo Clínico:</strong> $obj_e</div>
+              <div style="margin-top:4px;"><strong>Beneficios Esperados:</strong> $ben_e</div>
+            </div>
+            <div style="font-weight:800;color:#0A2A66;margin:12px 0 6px 0;">2. Riesgos, Complicaciones y Alternativas</div>
+            <div style="background:#F8FAFC;border:1px solid #E2E8F0;border-radius:10px;padding:12px 14px;margin-bottom:12px;">
+              <div><strong>Riesgos y Complicaciones:</strong> $ries_e</div>
+              <div style="margin-top:4px;"><strong>Alternativas Terapéuticas:</strong> $alt_e</div>
+            </div>
+            <div style="background:#FFFBEB;border:1px solid #FDE68A;border-left:4px solid #D97706;border-radius:10px;padding:12px 14px;font-size:12px;color:#78350F;margin-bottom:14px;">
+              El paciente o representante legal manifiesta haber sido informado de manera oportuna, clara y comprensible y confirma su derecho a <strong>revocar de forma libre y voluntaria</strong> este consentimiento en cualquier momento antes de la intervención.
+            </div>
+            <table width="100%" cellspacing="0" cellpadding="0" border="0" style="border:1px solid #E2E8F0;border-radius:10px;padding:10px 12px;">
+              <tr>
+                <td style="vertical-align:middle;padding-right:10px;">
+                  <div style="font-size:12px;font-weight:800;color:#0A2A66;">Constancia de Integridad NOM-004</div>
+                  <div style="font-size:11px;color:#64748B;margin:3px 0 8px 0;">Se adjunta copia fiel en PDF Carta con firmas y sello digital SHA-256.</div>
+                  <a href="$qr_u_e" style="display:inline-block;background:#0A2A66;color:#FFFFFF;text-decoration:none;font-size:11px;font-weight:700;padding:6px 14px;border-radius:999px;">Verificar autenticidad en ospulso.com</a>
+                </td>
+                <td width="64" align="right"><img src="$qr_img_src" width="60" height="60" alt="QR" style="display:block;border-radius:6px;border:1px solid #E2E8F0;"></td>
+              </tr>
+            </table>
+          </td>
+        </tr>
+        <tr>
+          <td style="background:#F8FAFC;border-top:1px solid #E2E8F0;padding:12px 20px;text-align:center;font-size:11px;color:#64748B;">
+            Documento médico-legal emitido por <strong style="color:#0F172A;">$org_nom_e</strong> conforme a la NOM-004-SSA3-2012.
+          </td>
+        </tr>
+      </table>
+    </td></tr>
+  </table>
+</body>
+</html>};
+
+    my $cuerpo_txt = "Consentimiento Informado - Folio $folio_doc\n"
+        . "Organización: $org->{nombre_negocio}\n"
+        . "Paciente: $pac_nom\n"
+        . "Médico: $medico->{nombre_con_titulo} (Céd. " . ($medico->{cedula_prof} || 'Registrada') . ")\n"
+        . "Procedimiento: " . ($doc->{procedimiento} || 'Sin registro') . "\n"
+        . "Verificar en ospulso.com:\n$qr_public_url\n";
+
+    my $res_mail = utils::mail_utils::enviar_correo_documento(
+        to           => $para,
+        reply_to     => ($org->{email} || ''),
+        subject      => $asunto,
+        html_body    => $cuerpo_html,
+        text_body    => $cuerpo_txt,
+        pdf_base64   => $pdf_b64,
+        pdf_filename => $pdf_fn,
+        id_paciente  => $id_paciente || '0',
+        resumen_log  => "Consentimiento Folio $folio_doc ($doc->{procedimiento})",
+    );
+
+    print $q->header(-type => 'application/json', -charset => 'UTF-8');
+    print JSON::PP->new->utf8(0)->encode($res_mail);
+    exit;
+}
+
+my $pill_email_html = utils::mail_utils::render_pill_correo_tier2(
+    $ultimo_dest,
+    $pac_correo,
+    'abrirModalCorreoDoc()',
+    'pill-email-doc',
+    'pill-email-texto'
+);
 
 my $fpac_html = $firma_pac_url ne ''
     ? qq{<img src="@{[esc($firma_pac_url)]}" alt="Firma del paciente" class="doc-sig-img">}
@@ -370,9 +497,13 @@ print <<HTML;
                 <span class="doc-meta-pill is-norm"><i class="bi bi-shield-check"></i> NOM-004-SSA3-2012</span>
                 <span class="doc-meta-pill is-info"><i class="bi bi-tag"></i> $ambito_e</span>
                 <span class="doc-meta-pill"><i class="bi bi-calendar3"></i> $fecha_e</span>
+                $pill_email_html
             </div>
             <div class="doc-t2-controls">
-                <span class="doc-meta-pill"><i class="bi bi-person-badge"></i> $med_nom_e</span>
+                <span class="doc-meta-pill d-none d-lg-inline-flex"><i class="bi bi-person-badge"></i> $med_nom_e</span>
+                <button type="button" id="btn-wa-doc" class="doc-btn-t2-wa" onclick="enviarDocWhatsApp()">
+                    <i class="bi bi-whatsapp"></i><span>Enviar por WhatsApp</span>
+                </button>
             </div>
         </div>
     </header>
@@ -457,42 +588,279 @@ print <<HTML;
             </div>
         </article>
     </main>
+
+    <!-- Metadatos seguros para JS aislado -->
+    <div id="doc-meta" style="display:none;"
+         data-id-consentimiento="$folio_e"
+         data-id-consulta="$id_cons_e"
+         data-id-paciente="@{[esc($id_paciente)]}"
+         data-folio="$folio_e"
+         data-paciente-nombre="$pac_nom_e"
+         data-paciente-correo="$pac_mail_e"
+         data-paciente-tel="$pac_tel_e"
+         data-org-nombre="$org_nom_e"
+         data-qr-url="$qr_u_e"></div>
+
+    <!-- Modal WYSIWYG Envío de Correo con PDF Adjunto (Mismo diseño/estilo de Recibo) -->
+    <div id="modalCorreoDoc" class="doc-share-modal-backdrop no-print" role="dialog" aria-modal="true" aria-labelledby="modalCorreoDocTitle">
+        <div class="doc-share-modal">
+            <div class="doc-share-modal-head">
+                <h2 id="modalCorreoDocTitle" class="doc-share-modal-title"><i class="bi bi-envelope-paper-fill" style="color:#5EEAD4;"></i> Enviar Consentimiento por Correo (PDF)</h2>
+                <button type="button" class="doc-share-modal-close" onclick="cerrarModalCorreoDoc()" aria-label="Cerrar"><i class="bi bi-x-lg"></i></button>
+            </div>
+            <div class="doc-share-modal-body">
+                <div class="doc-share-field">
+                    <label for="inpDocEmailDest">Correo del destinatario (Paciente)</label>
+                    <input type="email" id="inpDocEmailDest" value="@{[$ultimo_dest_e ne '' ? $ultimo_dest_e : $pac_mail_e]}" placeholder="paciente\@correo.com" required>
+                </div>
+                <div class="doc-share-field">
+                    <label for="inpDocEmailAsunto">Asunto</label>
+                    <input type="text" id="inpDocEmailAsunto" value="Consentimiento Informado - Folio $folio_e | $org_nom_e">
+                </div>
+                <div class="doc-share-note">
+                    <strong>Regla WYSIWYG activa:</strong> se enviará el consentimiento informado junto con el archivo <strong>Consentimiento_$folio_e.pdf</strong> idéntico al mostrado en pantalla (ajuste inteligente Carta).
+                </div>
+            </div>
+            <div class="doc-share-modal-foot">
+                <button type="button" class="doc-share-btn-cancel" onclick="cerrarModalCorreoDoc()">Cancelar</button>
+                <button type="button" id="btnConfirmarEnvioCorreoDoc" class="doc-share-btn-submit" onclick="confirmarEnvioCorreoDoc()">
+                    <i class="bi bi-send-fill"></i><span>Enviar Consentimiento + PDF</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <div id="docToast" class="doc-toast no-print" role="status" aria-live="polite"></div>
 HTML
 
 print <<'JS';
     <script>
-        async function descargarPdfConsentimiento() {
-            const card = document.getElementById('consentimiento-wysiwyg-card');
-            const btn = document.getElementById('btnDescargarPdfCons');
-            if (!card || !window.OSpulsoWysiwygPdf) {
-                window.print();
-                return;
+        (function() {
+            let toastTimer = null;
+
+            function getDocMeta() {
+                const el = document.getElementById('doc-meta');
+                return el ? el.dataset : {};
             }
-            const folio = (card.getAttribute('data-folio') || 'CONSENTIMIENTO').replace(/[^A-Za-z0-9_\-]/g, '_');
-            const prevHtml = btn ? btn.innerHTML : '';
-            if (btn) {
-                btn.disabled = true;
-                btn.innerHTML = '<i class="bi bi-hourglass-split"></i><span>Generando PDF...</span>';
+
+            function mostrarToastDoc(mensaje, tipo) {
+                const toast = document.getElementById('docToast');
+                if (!toast) return;
+                toast.className = 'doc-toast no-print is-visible' + (tipo ? (' is-' + tipo) : '');
+                const icon = tipo === 'success' ? 'bi-check-circle-fill'
+                           : tipo === 'warn'    ? 'bi-exclamation-triangle-fill'
+                           : tipo === 'error'   ? 'bi-x-octagon-fill'
+                           : 'bi-info-circle-fill';
+                toast.innerHTML = '<i class="bi ' + icon + '" style="font-size:1rem;margin-top:1px;"></i><div>' + mensaje + '</div>';
+                clearTimeout(toastTimer);
+                toastTimer = setTimeout(function() {
+                    toast.classList.remove('is-visible');
+                }, 5500);
             }
-            try {
-                const res = await window.OSpulsoWysiwygPdf.buildLetterPdf(card, {
-                    filename: 'Consentimiento_' + folio + '.pdf',
+
+            async function generarPdfConsentimiento() {
+                const card = document.getElementById('consentimiento-wysiwyg-card');
+                const meta = getDocMeta();
+                const folio = (meta.folio || 'CONSENTIMIENTO').replace(/[^A-Za-z0-9_\-]/g, '_');
+                const filename = 'Consentimiento_' + folio + '.pdf';
+                if (!card || !window.OSpulsoWysiwygPdf) {
+                    return { blob: null, base64: '', filename: filename };
+                }
+                return await window.OSpulsoWysiwygPdf.buildLetterPdf(card, {
+                    filename: filename,
                     mode: 'smart-letter',
                     marginMm: 10,
                     orphanThreshold: 0.15,
                     scale: 2
                 });
-                window.OSpulsoWysiwygPdf.downloadBlob(res.blob, res.filename);
-            } catch (err) {
-                console.error('[OSpulso::ConsentimientoPDF] Error generando PDF Carta:', err);
-                window.print();
-            } finally {
+            }
+
+            async function descargarPdfConsentimiento() {
+                const btn = document.getElementById('btnDescargarPdfCons');
+                const prevHtml = btn ? btn.innerHTML : '';
                 if (btn) {
-                    btn.disabled = false;
-                    btn.innerHTML = prevHtml;
+                    btn.disabled = true;
+                    btn.innerHTML = '<i class="bi bi-hourglass-split"></i><span>Generando PDF...</span>';
+                }
+                try {
+                    const res = await generarPdfConsentimiento();
+                    if (res.blob && window.OSpulsoWysiwygPdf) {
+                        window.OSpulsoWysiwygPdf.downloadBlob(res.blob, res.filename);
+                    } else {
+                        window.print();
+                    }
+                } catch (err) {
+                    console.error('[OSpulso::ConsentimientoPDF] Error generando PDF Carta:', err);
+                    window.print();
+                } finally {
+                    if (btn) {
+                        btn.disabled = false;
+                        btn.innerHTML = prevHtml;
+                    }
                 }
             }
-        }
+
+            function actualizarPillEnviado(destinatario) {
+                const pill = document.getElementById('pill-email-doc');
+                const txt = document.getElementById('pill-email-texto');
+                if (!pill || !txt) return;
+                pill.classList.remove('is-email-ready', 'is-warn');
+                pill.classList.add('is-sent');
+                const icon = pill.querySelector('i');
+                if (icon) icon.className = 'bi bi-envelope-check-fill';
+                txt.textContent = 'Enviado a ' + destinatario;
+            }
+
+            function abrirModalCorreoDoc() {
+                const modal = document.getElementById('modalCorreoDoc');
+                if (modal) modal.classList.add('is-open');
+                const inp = document.getElementById('inpDocEmailDest');
+                if (inp) inp.focus();
+            }
+
+            function cerrarModalCorreoDoc() {
+                const modal = document.getElementById('modalCorreoDoc');
+                if (modal) modal.classList.remove('is-open');
+            }
+
+            async function confirmarEnvioCorreoDoc() {
+                const meta = getDocMeta();
+                const inpDest = document.getElementById('inpDocEmailDest');
+                const inpAsunto = document.getElementById('inpDocEmailAsunto');
+                const btn = document.getElementById('btnConfirmarEnvioCorreoDoc');
+
+                const para = inpDest ? inpDest.value.trim() : '';
+                const asunto = inpAsunto ? inpAsunto.value.trim() : '';
+                if (!para || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(para)) {
+                    mostrarToastDoc('Ingrese un correo electrónico válido para el destinatario.', 'error');
+                    if (inpDest) inpDest.focus();
+                    return;
+                }
+
+                const origHtml = btn ? btn.innerHTML : '';
+                if (btn) {
+                    btn.disabled = true;
+                    btn.innerHTML = '<i class="bi bi-hourglass-split"></i><span>Generando PDF y enviando...</span>';
+                }
+
+                try {
+                    const pdfRes = await generarPdfConsentimiento();
+                    const fd = new FormData();
+                    fd.append('accion', 'send_email');
+                    fd.append('id_consentimiento', meta.idConsentimiento || '');
+                    fd.append('id_consulta', meta.idConsulta || '');
+                    fd.append('id_paciente', meta.idPaciente || '');
+                    fd.append('para', para);
+                    fd.append('asunto', asunto);
+                    if (pdfRes.base64) fd.append('pdf_base64', pdfRes.base64);
+                    if (pdfRes.filename) fd.append('pdf_filename', pdfRes.filename);
+
+                    const res = await fetch('imprimir_consentimiento_api.pl', {
+                        method: 'POST',
+                        body: fd,
+                        credentials: 'same-origin'
+                    });
+                    const data = await res.json();
+
+                    if (data && data.ok) {
+                        cerrarModalCorreoDoc();
+                        actualizarPillEnviado(data.recipient || para);
+                        mostrarToastDoc(data.msg || ('Consentimiento enviado a ' + para + ' con PDF adjunto.'), 'success');
+                    } else if (data && data.local_fallback) {
+                        cerrarModalCorreoDoc();
+                        if (pdfRes.blob && window.OSpulsoWysiwygPdf) {
+                            window.OSpulsoWysiwygPdf.downloadBlob(pdfRes.blob, pdfRes.filename);
+                        }
+                        mostrarToastDoc(
+                            (data.msg || 'SMTP local no disponible.') +
+                            (data.mailto_url ? ' <a href="' + data.mailto_url + '" style="color:#CCFBF1;font-weight:800;text-decoration:underline;">Abrir cliente de correo</a>' : ''),
+                            'warn'
+                        );
+                    } else {
+                        mostrarToastDoc((data && data.msg) ? data.msg : 'No fue posible enviar el consentimiento por correo.', 'error');
+                    }
+                } catch (err) {
+                    console.error('[OSpulso::ConsentimientoMail] Error enviando correo:', err);
+                    mostrarToastDoc('Error de conexión al enviar el correo con PDF adjunto.', 'error');
+                } finally {
+                    if (btn) {
+                        btn.disabled = false;
+                        btn.innerHTML = origHtml;
+                    }
+                }
+            }
+
+            async function enviarDocWhatsApp() {
+                const meta = getDocMeta();
+                const btn = document.getElementById('btn-wa-doc');
+                const origHtml = btn ? btn.innerHTML : '';
+                if (btn) {
+                    btn.disabled = true;
+                    btn.innerHTML = '<i class="bi bi-hourglass-split"></i><span>Preparando PDF...</span>';
+                }
+                try {
+                    const pdfRes = await generarPdfConsentimiento();
+                    const texto = 'Hola ' + (meta.pacienteNombre || 'Paciente')
+                        + ', te compartimos tu Consentimiento Informado (Folio ' + (meta.folio || '')
+                        + ') emitido por ' + (meta.orgNombre || 'Consultorio')
+                        + '. Verificación oficial: ' + (meta.qrUrl || window.location.href);
+
+                    if (pdfRes.blob && typeof File !== 'undefined' && navigator.share && navigator.canShare) {
+                        const pdfFile = new File([pdfRes.blob], pdfRes.filename, { type: 'application/pdf' });
+                        if (navigator.canShare({ files: [pdfFile] })) {
+                            await navigator.share({
+                                title: 'Consentimiento Folio ' + (meta.folio || ''),
+                                text: texto,
+                                files: [pdfFile]
+                            });
+                            mostrarToastDoc('Consentimiento PDF compartido correctamente.', 'success');
+                            return;
+                        }
+                    }
+
+                    let tel = (meta.pacienteTel || '').replace(/[^0-9]/g, '');
+                    if (tel.length === 10) tel = '52' + tel;
+                    if (!tel) {
+                        const capturado = window.prompt('El paciente no tiene teléfono registrado. Ingrese el número de WhatsApp (10 dígitos o con código de país):', '52');
+                        if (!capturado) return;
+                        tel = capturado.replace(/[^0-9]/g, '');
+                        if (tel.length === 10) tel = '52' + tel;
+                    }
+                    if (pdfRes.blob && window.OSpulsoWysiwygPdf) {
+                        window.OSpulsoWysiwygPdf.downloadBlob(pdfRes.blob, pdfRes.filename);
+                    }
+                    window.open('https://wa.me/' + tel + '?text=' + encodeURIComponent(texto), '_blank', 'noopener');
+                    mostrarToastDoc(
+                        pdfRes.blob
+                            ? ('PDF exacto descargado (' + pdfRes.filename + '). Arrástralo en el chat de WhatsApp que se abrió.')
+                            : 'Chat de WhatsApp abierto con el enlace oficial del consentimiento.',
+                        'success'
+                    );
+                } catch (err) {
+                    if (err && err.name === 'AbortError') return;
+                    console.error('[OSpulso::ConsentimientoWA] Error:', err);
+                    mostrarToastDoc('No se pudo preparar el envío por WhatsApp.', 'error');
+                } finally {
+                    if (btn) {
+                        btn.disabled = false;
+                        btn.innerHTML = origHtml;
+                    }
+                }
+            }
+
+            window.descargarPdfConsentimiento = descargarPdfConsentimiento;
+            window.abrirModalCorreoDoc = abrirModalCorreoDoc;
+            window.cerrarModalCorreoDoc = cerrarModalCorreoDoc;
+            window.confirmarEnvioCorreoDoc = confirmarEnvioCorreoDoc;
+            window.enviarDocWhatsApp = enviarDocWhatsApp;
+
+            const modalBackdrop = document.getElementById('modalCorreoDoc');
+            if (modalBackdrop) {
+                modalBackdrop.addEventListener('click', function(e) {
+                    if (e.target === modalBackdrop) cerrarModalCorreoDoc();
+                });
+            }
+        })();
     </script>
 JS
 

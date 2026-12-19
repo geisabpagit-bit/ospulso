@@ -15,15 +15,24 @@ use lib "$FindBin::Bin/..";
 require File::Spec->catfile($FindBin::Bin, '..', 'auth', 'check_session.pl');
 require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'permisos_utils.pl');
 require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'org_branding_utils.pl');
+require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'mail_utils.pl');
 use utils::db_manager qw(leer_tabla);
 
+$CGI::POST_MAX = 12 * 1024 * 1024;
+
 my $q = CGI->new;
+my $accion = $q->param('accion') || '';
 my $session_data = eval { check_session($q) } || {};
 
 binmode(STDOUT, ':encoding(UTF-8)');
 binmode(STDIN,  ':encoding(UTF-8)');
 
 unless ($session_data && $session_data->{session_ok}) {
+    if ($accion eq 'send_email') {
+        print $q->header(-type => 'application/json', -charset => 'UTF-8', -status => '401 Unauthorized');
+        print JSON::PP->new->utf8(0)->encode({ ok => 0, msg => 'Sesión expirada. Recargue e inicie sesión nuevamente.' });
+        exit;
+    }
     print $q->header(-status => '302 Found', -location => '../index.html');
     exit;
 }
@@ -38,6 +47,11 @@ my $puede_leer = ($sess_role eq 'Paciente')
     : utils::permisos_utils::tiene_permiso_modulo($sess_emp, $sess_role, 'pacientes', 'R', $sess_uid);
 
 unless ($puede_leer) {
+    if ($accion eq 'send_email') {
+        print $q->header(-type => 'application/json', -charset => 'UTF-8', -status => '403 Forbidden');
+        print JSON::PP->new->utf8(0)->encode({ ok => 0, msg => 'Acceso denegado por política RBAC.' });
+        exit;
+    }
     print $q->header(-type => 'text/html', -charset => 'UTF-8', -status => '403 Forbidden');
     print "<h3>Acceso denegado por política RBAC.</h3>";
     exit;
@@ -147,6 +161,11 @@ elsif ($ret_saneado =~ /mis_consultas/i) { $ret_label = 'Volver a Mis Consultas'
 
 # Si no existe la consulta solicitada: pantalla limpia (CERO datos ficticios)
 if (!keys %$consulta) {
+    if ($accion eq 'send_email') {
+        print $q->header(-type => 'application/json', -charset => 'UTF-8', -status => '404 Not Found');
+        print JSON::PP->new->utf8(0)->encode({ ok => 0, msg => 'No se encontró la nota médica solicitada.' });
+        exit;
+    }
     my $org_fb = utils::org_branding_utils::cargar_branding_org($sess_emp, $sess_suc, '../');
     fix_hash_utf8($org_fb);
     my $org_n_e = esc($org_fb->{nombre_negocio});
@@ -203,6 +222,7 @@ my $paciente = {
     id        => $consulta->{id_paciente} || '',
     nombre    => 'Sin registro',
     curp      => '',
+    email     => '',
     fecha_nac => '',
     edad      => '',
     sexo      => '',
@@ -218,12 +238,15 @@ foreach my $p (@$res_pacientes) {
         $paciente->{id}        = $p->[0];
         $paciente->{nombre}    = $p->[2] // 'Sin registro';
         $paciente->{curp}      = $p->[4] // '';
+        $paciente->{email}     = $p->[5] // '';
         $paciente->{fecha_nac} = $p->[6] // '';
         $paciente->{sexo}      = $p->[7] // '';
         $paciente->{ts}        = $p->[11] // '';
         $paciente->{telefono}  = $p->[12] // '';
         $paciente->{tenant}    = $p->[13] // '';
         $paciente->{alergias}  = $p->[15] // '';
+        $paciente->{email}    =~ s/^\s+|\s+$//g;
+        $paciente->{telefono} =~ s/^\s+|\s+$//g;
         last;
     }
 }
@@ -457,6 +480,115 @@ if (@$medicamentos) {
     $rx_sheet_rows = qq{<tr><td colspan="7" class="text-center text-muted py-2">Sin prescripción farmacológica registrada.</td></tr>};
 }
 
+my $pac_mail_e   = esc($paciente->{email});
+my $ultimo_dest  = utils::mail_utils::buscar_ultimo_destinatario($paciente->{id}, $consulta->{id_consulta}, 'Nota');
+my $ultimo_dest_e = esc($ultimo_dest);
+
+# ACCIÓN POST: ENVÍO WYSIWYG DE NOTA MÉDICA POR CORREO CON PDF ADJUNTO (MIME::Lite vía utils/mail_utils.pl)
+if ($accion eq 'send_email') {
+    my $para    = $q->param('para') || $paciente->{email} || '';
+    my $asunto  = $q->param('asunto') || "Nota Médica SOAP - Folio $consulta->{id_consulta} | $org->{nombre_negocio}";
+    my $pdf_b64 = $q->param('pdf_base64') || '';
+    my $pdf_fn  = $q->param('pdf_filename') || "Nota_Medica_$consulta->{id_consulta}.pdf";
+
+    my $dx_mail_e   = esc($d->{diagnostico_principal} || 'Sin diagnóstico registrado');
+    my $mot_mail_e  = esc($d->{motivo} || 'Sin registro');
+    my $plan_mail_e = esc($d->{plan_tratamiento} || 'Sin registro');
+    my $ind_mail_e  = esc($indicaciones_txt || 'Sin indicaciones adicionales');
+    my $meds_mail_html = '';
+    if (@$medicamentos) {
+        my $mi = 1;
+        for my $med (@$medicamentos) {
+            my $g = esc($med->{generico} || $med->{farmaco} || 'Fármaco');
+            my $c = esc($med->{concentracion} || $med->{dosis} || '');
+            my $p = esc($med->{posologia} || $med->{frecuencia} || '');
+            $meds_mail_html .= qq{<tr><td style="padding:6px 8px;border-bottom:1px solid #e2e8f0;font-weight:700;color:#0A2A66;">$mi. $g $c</td><td style="padding:6px 8px;border-bottom:1px solid #e2e8f0;color:#0F172A;">$p</td></tr>};
+            $mi++;
+        }
+    }
+
+    my $cuerpo_html = qq{<!DOCTYPE html>
+<html lang="es-MX">
+<head><meta charset="UTF-8"><title>Nota Médica SOAP - $folio_e</title></head>
+<body style="margin:0;padding:24px 12px;background:#EEF2F7;font-family:'Segoe UI',Arial,Helvetica,sans-serif;color:#0F172A;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+    <tr><td align="center">
+      <table role="presentation" width="600" cellspacing="0" cellpadding="0" border="0" style="max-width:600px;width:100%;background:#FFFFFF;border-radius:16px;border:1px solid #E2E8F0;overflow:hidden;">
+        <tr>
+          <td style="background:#0A2A66;padding:20px 24px;color:#FFFFFF;">
+            <div style="font-size:18px;font-weight:800;">$org_nom_e</div>
+            <div style="font-size:12px;color:#CBD5E1;margin-top:3px;">Nota Médica Oficial SOAP (NOM-004-SSA3-2012) &bull; Folio: <strong>$folio_e</strong></div>
+          </td>
+        </tr>
+        <tr>
+          <td style="padding:20px 24px;font-size:13px;line-height:1.55;">
+            <table width="100%" cellspacing="0" cellpadding="0" border="0" style="background:#F8FAFC;border:1px solid #E2E8F0;border-radius:10px;padding:12px 14px;margin-bottom:14px;">
+              <tr><td style="padding:3px 0;color:#64748B;">Paciente:</td><td style="padding:3px 0;font-weight:700;text-align:right;">$pac_nom_e (EXP-$pac_id_e)</td></tr>
+              <tr><td style="padding:3px 0;color:#64748B;">Médico Tratante:</td><td style="padding:3px 0;font-weight:700;text-align:right;">$med_nom_e &bull; Céd. $med_ced_e</td></tr>
+              <tr><td style="padding:3px 0;color:#64748B;">Fecha de Atención:</td><td style="padding:3px 0;font-weight:700;text-align:right;">$fecha_e</td></tr>
+            </table>
+            <div style="background:#F8FAFC;border:1px solid #E2E8F0;border-radius:10px;padding:12px 14px;margin-bottom:12px;">
+              <div><strong>Motivo de Consulta:</strong> $mot_mail_e</div>
+              <div style="margin-top:6px;"><strong>Diagnóstico Principal:</strong> $dx_mail_e</div>
+              <div style="margin-top:6px;"><strong>Plan Terapéutico:</strong> $plan_mail_e</div>
+              <div style="margin-top:6px;"><strong>Indicaciones:</strong> $ind_mail_e</div>
+            </div>
+            @{[$meds_mail_html ne '' ? qq{<table width="100%" cellspacing="0" cellpadding="0" border="0" style="border-collapse:collapse;border:1px solid #E2E8F0;margin-bottom:14px;"><thead><tr style="background:#F1F5F9;font-size:11px;text-transform:uppercase;color:#475569;"><th style="padding:7px 8px;text-align:left;">Medicamento</th><th style="padding:7px 8px;text-align:left;">Posología</th></tr></thead><tbody>$meds_mail_html</tbody></table>} : '']}
+            <table width="100%" cellspacing="0" cellpadding="0" border="0" style="border:1px solid #E2E8F0;border-radius:10px;padding:10px 12px;">
+              <tr>
+                <td style="vertical-align:middle;padding-right:10px;">
+                  <div style="font-size:12px;font-weight:800;color:#0A2A66;">Constancia Digital NOM-024 / NOM-151</div>
+                  <div style="font-size:11px;color:#64748B;margin:3px 0 8px 0;">Se adjunta su Nota Médica completa en formato PDF Hoja Carta idéntica a la vista oficial.</div>
+                  <a href="$qr_u_e" style="display:inline-block;background:#0A2A66;color:#FFFFFF;text-decoration:none;font-size:11px;font-weight:700;padding:6px 14px;border-radius:999px;">Verificar autenticidad en ospulso.com</a>
+                </td>
+                <td width="64" align="right"><img src="$qr_img_src" width="60" height="60" alt="QR" style="display:block;border-radius:6px;border:1px solid #E2E8F0;"></td>
+              </tr>
+            </table>
+          </td>
+        </tr>
+        <tr>
+          <td style="background:#F8FAFC;border-top:1px solid #E2E8F0;padding:12px 20px;text-align:center;font-size:11px;color:#64748B;">
+            Nota clínica emitida por <strong style="color:#0F172A;">$org_nom_e</strong> conforme a la NOM-004-SSA3-2012.
+          </td>
+        </tr>
+      </table>
+    </td></tr>
+  </table>
+</body>
+</html>};
+
+    my $cuerpo_txt = "Nota Médica SOAP - Folio $consulta->{id_consulta}\n"
+        . "Organización: $org->{nombre_negocio}\n"
+        . "Paciente: $paciente->{nombre}\n"
+        . "Médico: $medico->{nombre_con_titulo} (Céd. " . ($medico->{cedula_prof} || 'Registrada') . ")\n"
+        . "Fecha: $consulta->{fecha}\n"
+        . "Verificar en ospulso.com:\n$qr_public_url\n";
+
+    my $res_mail = utils::mail_utils::enviar_correo_documento(
+        to           => $para,
+        reply_to     => ($org->{email} || ''),
+        subject      => $asunto,
+        html_body    => $cuerpo_html,
+        text_body    => $cuerpo_txt,
+        pdf_base64   => $pdf_b64,
+        pdf_filename => $pdf_fn,
+        id_paciente  => ($paciente->{id} || '0'),
+        resumen_log  => "Nota Médica Folio $consulta->{id_consulta}",
+    );
+
+    print $q->header(-type => 'application/json', -charset => 'UTF-8');
+    print JSON::PP->new->utf8(0)->encode($res_mail);
+    exit;
+}
+
+my $pill_email_nota_html = utils::mail_utils::render_pill_correo_tier2(
+    $ultimo_dest,
+    $paciente->{email},
+    'abrirModalCorreoNota()',
+    'pill-email-nota',
+    'pill-email-nota-texto'
+);
+
 print $q->header(-type => 'text/html', -charset => 'UTF-8');
 print <<HTML;
 <!DOCTYPE html>
@@ -474,6 +606,9 @@ print <<HTML;
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons\@1.11.3/font/bootstrap-icons.css" rel="stylesheet">
     <link rel="stylesheet" href="../css/nota_clinica_soap_multipage.css?v=$^T">
     <link rel="stylesheet" href="../css/documentos_clinicos_print.css?v=$^T">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js" defer></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" defer></script>
+    <script src="../js/doc_wysiwyg_pdf.js?v=$^T" defer></script>
 </head>
 <body class="doc-viewer-body">
 
@@ -493,11 +628,11 @@ print <<HTML;
             </div>
 
             <div class="doc-t1-actions">
-                <button type="button" class="doc-btn-t1 doc-btn-t1-wa" onclick="compartirWhatsApp()">
-                    <i class="bi bi-whatsapp"></i><span class="d-none d-sm-inline">WhatsApp</span>
+                <button type="button" id="btnDescargarPdfNota" class="doc-btn-t1 doc-btn-t1-secondary" onclick="descargarPdfNota()">
+                    <i class="bi bi-file-earmark-pdf-fill"></i><span>Descargar PDF</span>
                 </button>
                 <button type="button" class="doc-btn-t1 doc-btn-t1-primary" onclick="ejecutarImpresion()">
-                    <i class="bi bi-printer-fill"></i><span>Imprimir (2 Págs)</span>
+                    <i class="bi bi-printer-fill"></i><span>Imprimir / PDF</span>
                 </button>
             </div>
         </div>
@@ -506,7 +641,7 @@ print <<HTML;
             <div class="doc-t2-pills">
                 <span class="doc-meta-pill is-norm"><i class="bi bi-shield-check"></i> NOM-004: $compliance_score%</span>
                 <span class="doc-meta-pill"><i class="bi bi-calendar3"></i> $fecha_e</span>
-                <span class="doc-meta-pill is-info d-none d-md-inline-flex"><i class="bi bi-person-badge"></i> $med_nom_e</span>
+                $pill_email_nota_html
             </div>
 
             <div class="doc-t2-controls">
@@ -518,6 +653,9 @@ print <<HTML;
                         <i class="bi bi-file-earmark-medical-fill"></i> Vista Previa Carta (2 Págs)
                     </button>
                 </div>
+                <button type="button" id="btn-wa-nota" class="doc-btn-t2-wa" onclick="compartirWhatsApp()">
+                    <i class="bi bi-whatsapp"></i><span>Enviar por WhatsApp</span>
+                </button>
             </div>
         </div>
     </header>
@@ -908,7 +1046,7 @@ print <<HTML;
                                 </div>
                             </div>
                             <div class="text-center">
-                                <img src="$qr_img_src" alt="QR Validación Oficial" class="doc-qr-img">
+                                <img src="$qr_img_src" crossorigin="anonymous" alt="QR Validación Oficial" class="doc-qr-img">
                                 <div style="font-size:0.55rem;color:#64748B;font-weight:700;margin-top:2px;">OSPULSO.COM</div>
                             </div>
                         </div>
@@ -942,10 +1080,43 @@ print <<HTML;
     <div id="consulta-detalles-dom"
          class="d-none"
          data-id-consulta="$folio_e"
+         data-id-paciente="$pac_id_e"
          data-paciente-nombre="$pac_nom_e"
+         data-paciente-correo="$pac_mail_e"
          data-paciente-tel="$pac_tel_e"
          data-org-nombre="$org_nom_e"
          data-qr-url="$qr_u_e"></div>
+
+    <!-- Modal WYSIWYG Envío de Correo con PDF Adjunto (Mismo diseño/estilo de Recibo) -->
+    <div id="modalCorreoNota" class="doc-share-modal-backdrop no-print" role="dialog" aria-modal="true" aria-labelledby="modalCorreoNotaTitle">
+        <div class="doc-share-modal">
+            <div class="doc-share-modal-head">
+                <h2 id="modalCorreoNotaTitle" class="doc-share-modal-title"><i class="bi bi-envelope-paper-fill" style="color:#5EEAD4;"></i> Enviar Nota Médica por Correo (PDF)</h2>
+                <button type="button" class="doc-share-modal-close" onclick="cerrarModalCorreoNota()" aria-label="Cerrar"><i class="bi bi-x-lg"></i></button>
+            </div>
+            <div class="doc-share-modal-body">
+                <div class="doc-share-field">
+                    <label for="inpNotaEmailDest">Correo del destinatario (Paciente)</label>
+                    <input type="email" id="inpNotaEmailDest" value="@{[$ultimo_dest_e ne '' ? $ultimo_dest_e : $pac_mail_e]}" placeholder="paciente\@correo.com" required>
+                </div>
+                <div class="doc-share-field">
+                    <label for="inpNotaEmailAsunto">Asunto</label>
+                    <input type="text" id="inpNotaEmailAsunto" value="Nota Médica SOAP - Folio $folio_e | $org_nom_e">
+                </div>
+                <div class="doc-share-note">
+                    <strong>Regla WYSIWYG activa:</strong> se enviará la Nota Médica en formato visual legible junto con el archivo <strong>Nota_Medica_$folio_e.pdf</strong> (hojas Carta oficiales).
+                </div>
+            </div>
+            <div class="doc-share-modal-foot">
+                <button type="button" class="doc-share-btn-cancel" onclick="cerrarModalCorreoNota()">Cancelar</button>
+                <button type="button" id="btnConfirmarEnvioCorreoNota" class="doc-share-btn-submit" onclick="confirmarEnvioCorreoNota()">
+                    <i class="bi bi-send-fill"></i><span>Enviar Nota + PDF</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <div id="notaToast" class="doc-toast no-print" role="status" aria-live="polite"></div>
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap\@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
 HTML
@@ -1040,15 +1211,238 @@ print <<'JS';
         setTimeout(() => { window.print(); }, 150);
     }
 
-    function compartirWhatsApp() {
-        const meta = getConsultaMeta();
-        const tel = (meta.pacienteTel || '').replace(/\D+/g, '');
-        const enlace = meta.qrUrl || window.location.href;
-        const txt = encodeURIComponent(
-            'Hola ' + (meta.pacienteNombre || '') + ', te compartimos el enlace oficial de verificación de tu Nota Médica (Folio: ' + (meta.idConsulta || '') + ') emitida por ' + (meta.orgNombre || '') + ': ' + enlace
-        );
-        window.open(tel ? ('https://wa.me/52' + tel + '?text=' + txt) : ('https://wa.me/?text=' + txt), '_blank');
+    let notaToastTimer = null;
+    function mostrarToastNota(mensaje, tipo) {
+        const toast = document.getElementById('notaToast');
+        if (!toast) return;
+        toast.className = 'doc-toast no-print is-visible' + (tipo ? (' is-' + tipo) : '');
+        const icon = tipo === 'success' ? 'bi-check-circle-fill'
+                   : tipo === 'warn'    ? 'bi-exclamation-triangle-fill'
+                   : tipo === 'error'   ? 'bi-x-octagon-fill'
+                   : 'bi-info-circle-fill';
+        toast.innerHTML = '<i class="bi ' + icon + '" style="font-size:1rem;margin-top:1px;"></i><div>' + mensaje + '</div>';
+        clearTimeout(notaToastTimer);
+        notaToastTimer = setTimeout(function() { toast.classList.remove('is-visible'); }, 5500);
     }
+
+    function actualizarPillEnviadoNota(destinatario) {
+        const pill = document.getElementById('pill-email-nota');
+        const txt = document.getElementById('pill-email-nota-texto');
+        if (!pill || !txt) return;
+        pill.classList.remove('is-email-ready', 'is-warn');
+        pill.classList.add('is-sent');
+        const icon = pill.querySelector('i');
+        if (icon) icon.className = 'bi bi-envelope-check-fill';
+        txt.textContent = 'Enviado a ' + destinatario;
+    }
+
+    async function generarPdfWysiwygNota() {
+        const meta = getConsultaMeta();
+        const folSafe = (meta.idConsulta || 'NOTA_MEDICA').replace(/[^A-Za-z0-9_\-]/g, '_');
+        const filename = 'Nota_Medica_' + folSafe + '.pdf';
+        if (!window.OSpulsoWysiwygPdf) {
+            return { blob: null, base64: '', filename: filename };
+        }
+        const wysiwyg = document.getElementById('view-wysiwyg-container');
+        const bento = document.getElementById('view-bento-container');
+        const p1 = document.getElementById('doc-clinical-sheet-1');
+        const p2 = document.getElementById('doc-clinical-sheet-2');
+        const wasBento = (currentMasterView !== 'wysiwyg');
+        const prevP1Disp = p1 ? p1.style.display : '';
+        const prevP2Disp = p2 ? p2.style.display : '';
+        try {
+            if (wasBento && wysiwyg) {
+                if (bento) bento.style.display = 'none';
+                wysiwyg.style.display = 'block';
+            }
+            if (p1) p1.style.display = 'flex';
+            if (p2) p2.style.display = 'flex';
+            const sheets = [p1, p2].filter(Boolean);
+            return await window.OSpulsoWysiwygPdf.buildMultiSheetLetterPdf(sheets, {
+                filename: filename,
+                marginMm: 6,
+                scale: 2
+            });
+        } finally {
+            if (p1) p1.style.display = prevP1Disp;
+            if (p2) p2.style.display = prevP2Disp;
+            if (wasBento && wysiwyg) {
+                wysiwyg.style.display = 'none';
+                if (bento) bento.style.display = 'block';
+            }
+        }
+    }
+
+    async function descargarPdfNota() {
+        const btn = document.getElementById('btnDescargarPdfNota');
+        const prev = btn ? btn.innerHTML : '';
+        if (btn) {
+            btn.disabled = true;
+            btn.innerHTML = '<i class="bi bi-hourglass-split"></i><span>Generando PDF...</span>';
+        }
+        try {
+            const pdfRes = await generarPdfWysiwygNota();
+            if (pdfRes.blob && window.OSpulsoWysiwygPdf) {
+                window.OSpulsoWysiwygPdf.downloadBlob(pdfRes.blob, pdfRes.filename);
+            } else {
+                ejecutarImpresion();
+            }
+        } catch (err) {
+            console.error('[OSpulso::NotaPDF] Error:', err);
+            ejecutarImpresion();
+        } finally {
+            if (btn) {
+                btn.disabled = false;
+                btn.innerHTML = prev;
+            }
+        }
+    }
+
+    function abrirModalCorreoNota() {
+        const modal = document.getElementById('modalCorreoNota');
+        if (modal) modal.classList.add('is-open');
+        const inp = document.getElementById('inpNotaEmailDest');
+        if (inp) inp.focus();
+    }
+
+    function cerrarModalCorreoNota() {
+        const modal = document.getElementById('modalCorreoNota');
+        if (modal) modal.classList.remove('is-open');
+    }
+
+    async function confirmarEnvioCorreoNota() {
+        const meta = getConsultaMeta();
+        const inpDest = document.getElementById('inpNotaEmailDest');
+        const inpAsunto = document.getElementById('inpNotaEmailAsunto');
+        const btn = document.getElementById('btnConfirmarEnvioCorreoNota');
+        const para = inpDest ? inpDest.value.trim() : '';
+        const asunto = inpAsunto ? inpAsunto.value.trim() : '';
+
+        if (!para || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(para)) {
+            mostrarToastNota('Ingrese un correo electrónico válido para el destinatario.', 'error');
+            if (inpDest) inpDest.focus();
+            return;
+        }
+
+        const origHtml = btn ? btn.innerHTML : '';
+        if (btn) {
+            btn.disabled = true;
+            btn.innerHTML = '<i class="bi bi-hourglass-split"></i><span>Generando PDF y enviando...</span>';
+        }
+
+        try {
+            const pdfRes = await generarPdfWysiwygNota();
+            const fd = new FormData();
+            fd.append('accion', 'send_email');
+            fd.append('id_consulta', meta.idConsulta || '');
+            fd.append('id_paciente', meta.idPaciente || '');
+            fd.append('para', para);
+            fd.append('asunto', asunto);
+            if (pdfRes.base64) fd.append('pdf_base64', pdfRes.base64);
+            if (pdfRes.filename) fd.append('pdf_filename', pdfRes.filename);
+
+            const res = await fetch('consulta_detalles.pl', {
+                method: 'POST',
+                body: fd,
+                credentials: 'same-origin'
+            });
+            const data = await res.json();
+
+            if (data && data.ok) {
+                cerrarModalCorreoNota();
+                actualizarPillEnviadoNota(data.recipient || para);
+                mostrarToastNota(data.msg || ('Nota Médica enviada a ' + para + ' con PDF adjunto.'), 'success');
+            } else if (data && data.local_fallback) {
+                cerrarModalCorreoNota();
+                if (pdfRes.blob && window.OSpulsoWysiwygPdf) {
+                    window.OSpulsoWysiwygPdf.downloadBlob(pdfRes.blob, pdfRes.filename);
+                }
+                mostrarToastNota(
+                    (data.msg || 'SMTP local no disponible.') +
+                    (data.mailto_url ? ' <a href="' + data.mailto_url + '" style="color:#CCFBF1;font-weight:800;text-decoration:underline;">Abrir cliente de correo</a>' : ''),
+                    'warn'
+                );
+            } else {
+                mostrarToastNota((data && data.msg) ? data.msg : 'No fue posible enviar la Nota Médica por correo.', 'error');
+            }
+        } catch (err) {
+            console.error('[OSpulso::NotaMail] Error:', err);
+            mostrarToastNota('Error de conexión al enviar el correo con PDF adjunto.', 'error');
+        } finally {
+            if (btn) {
+                btn.disabled = false;
+                btn.innerHTML = origHtml;
+            }
+        }
+    }
+
+    async function compartirWhatsApp() {
+        const meta = getConsultaMeta();
+        const btn = document.getElementById('btn-wa-nota');
+        const origHtml = btn ? btn.innerHTML : '';
+        if (btn) {
+            btn.disabled = true;
+            btn.innerHTML = '<i class="bi bi-hourglass-split"></i><span>Preparando PDF...</span>';
+        }
+        try {
+            const pdfRes = await generarPdfWysiwygNota();
+            const enlace = meta.qrUrl || window.location.href;
+            const texto = 'Hola ' + (meta.pacienteNombre || 'Paciente')
+                + ', te compartimos tu Nota Médica Oficial SOAP (Folio: ' + (meta.idConsulta || '')
+                + ') emitida por ' + (meta.orgNombre || 'Consultorio')
+                + '. Verificación oficial: ' + enlace;
+
+            if (pdfRes.blob && typeof File !== 'undefined' && navigator.share && navigator.canShare) {
+                const pdfFile = new File([pdfRes.blob], pdfRes.filename, { type: 'application/pdf' });
+                if (navigator.canShare({ files: [pdfFile] })) {
+                    await navigator.share({
+                        title: 'Nota Médica Folio ' + (meta.idConsulta || ''),
+                        text: texto,
+                        files: [pdfFile]
+                    });
+                    mostrarToastNota('Nota Médica PDF compartida correctamente.', 'success');
+                    return;
+                }
+            }
+
+            let tel = (meta.pacienteTel || '').replace(/[^0-9]/g, '');
+            if (tel.length === 10) tel = '52' + tel;
+            if (!tel) {
+                const capturado = window.prompt('El paciente no tiene teléfono registrado. Ingrese el número de WhatsApp (10 dígitos o con código de país):', '52');
+                if (!capturado) return;
+                tel = capturado.replace(/[^0-9]/g, '');
+                if (tel.length === 10) tel = '52' + tel;
+            }
+            if (pdfRes.blob && window.OSpulsoWysiwygPdf) {
+                window.OSpulsoWysiwygPdf.downloadBlob(pdfRes.blob, pdfRes.filename);
+            }
+            window.open('https://wa.me/' + tel + '?text=' + encodeURIComponent(texto), '_blank', 'noopener');
+            mostrarToastNota(
+                pdfRes.blob
+                    ? ('PDF exacto descargado (' + pdfRes.filename + '). Arrástralo en el chat de WhatsApp que se abrió.')
+                    : 'Chat de WhatsApp abierto con el enlace oficial de la Nota Médica.',
+                'success'
+            );
+        } catch (err) {
+            if (err && err.name === 'AbortError') return;
+            console.error('[OSpulso::NotaWA] Error:', err);
+            mostrarToastNota('No se pudo preparar el envío por WhatsApp.', 'error');
+        } finally {
+            if (btn) {
+                btn.disabled = false;
+                btn.innerHTML = origHtml;
+            }
+        }
+    }
+
+    (function() {
+        const modalBackdrop = document.getElementById('modalCorreoNota');
+        if (modalBackdrop) {
+            modalBackdrop.addEventListener('click', function(e) {
+                if (e.target === modalBackdrop) cerrarModalCorreoNota();
+            });
+        }
+    })();
     </script>
 JS
 

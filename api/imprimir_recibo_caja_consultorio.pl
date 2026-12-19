@@ -13,10 +13,9 @@ use open qw(:std :utf8);
 use lib "$FindBin::Bin/..";
 require File::Spec->catfile($FindBin::Bin, '..', 'auth', 'check_session.pl');
 require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'org_branding_utils.pl');
+require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'mail_utils.pl');
 use Digest::SHA qw(sha256_hex);
 use Encode qw(encode_utf8 decode_utf8);
-use MIME::Base64 qw(decode_base64);
-use File::Path qw(make_path);
 use JSON::PP ();
 
 $CGI::POST_MAX = 12 * 1024 * 1024;
@@ -270,26 +269,7 @@ if ($recibo->{id_paciente} && $recibo->{id_paciente} ne 'PAC-GENERICO') {
 }
 
 # Consultar último envío de este recibo en dat/historial_correos.dat (persistencia de pill Tier-2)
-my $ultimo_destinatario_enviado = '';
-my $hist_mail_file = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'historial_correos.dat');
-if (-e $hist_mail_file && open(my $fhm, '<:encoding(UTF-8)', $hist_mail_file)) {
-    my $folio_pat = quotemeta("Folio #$recibo->{folio}");
-    while (my $lm = <$fhm>) {
-        chomp $lm;
-        next if $lm =~ /^\s*$/;
-        my @mc = split /\|/, $lm, -1;
-        next unless @mc >= 5;
-        if (($recibo->{id_paciente} && ($mc[1] // '') eq $recibo->{id_paciente})
-            && ($mc[3] // '') =~ /Recibo.*$folio_pat/i) {
-            if (($mc[4] // '') =~ /Destinatario:\s*([^\s|<;,]+@[^\s|<;,]+)/i) {
-                $ultimo_destinatario_enviado = $1;
-            } elsif ($paciente_correo ne '') {
-                $ultimo_destinatario_enviado = $paciente_correo;
-            }
-        }
-    }
-    close $fhm;
-}
+my $ultimo_destinatario_enviado = utils::mail_utils::buscar_ultimo_destinatario($recibo->{id_paciente}, "Folio #$recibo->{folio}", 'Recibo');
 
 # 3. Obtener Datos del Médico Tratante (Cédula y Especialidad)
 my $es_servicio_paso = ($recibo->{concepto} && $recibo->{concepto} =~ /servicio/i && (!$recibo->{id_medico} || $recibo->{id_medico} eq 'N/D'));
@@ -535,28 +515,6 @@ if ($accion eq 'send_email') {
 
     my $pdf_b64_raw = $q->param('pdf_base64') || '';
     my $pdf_fname_in = $q->param('pdf_filename') || "Recibo_Consultorio_Folio_$recibo->{folio}.pdf";
-    $pdf_fname_in =~ s/[^A-Za-z0-9_\-\.]/_/g;
-    $pdf_fname_in .= '.pdf' unless $pdf_fname_in =~ /\.pdf$/i;
-
-    my $pdf_path = '';
-    my $pdf_saved = 0;
-    if ($pdf_b64_raw ne '') {
-        $pdf_b64_raw =~ s/^data:application\/pdf[^,]*,//i;
-        $pdf_b64_raw =~ s/\s+//g;
-        my $pdf_bytes = eval { decode_base64($pdf_b64_raw) } || '';
-        if (length($pdf_bytes) > 100 && length($pdf_bytes) <= 8 * 1024 * 1024 && substr($pdf_bytes, 0, 5) eq '%PDF-') {
-            my $pac_dir_id = ($recibo->{id_paciente} && $recibo->{id_paciente} =~ /^[\w\-]+$/) ? $recibo->{id_paciente} : 'general';
-            my $dest_dir = File::Spec->catdir($FindBin::Bin, '..', 'dat', 'adjuntos_crm', $pac_dir_id);
-            make_path($dest_dir) unless -d $dest_dir;
-            my $cand_path = File::Spec->catfile($dest_dir, $pdf_fname_in);
-            if (open(my $fhp_out, '>:raw', $cand_path)) {
-                print $fhp_out $pdf_bytes;
-                close($fhp_out);
-                $pdf_path = $cand_path;
-                $pdf_saved = 1;
-            }
-        }
-    }
 
     my $e_org_nom  = utils::org_branding_utils::escape_html($negocio_nombre);
     my $e_org_raz  = utils::org_branding_utils::escape_html($negocio_razon);
@@ -683,87 +641,20 @@ if ($accion eq 'send_email') {
         . "Estatus: $estatus_recibo\n\n"
         . "Verificar autenticidad en ospulso.com:\n$qr_public_url\n";
 
-    my $enc_url = sub {
-        my ($s) = @_;
-        $s = '' unless defined $s;
-        my $b = encode_utf8($s);
-        $b =~ s/([^A-Za-z0-9\-_.~])/sprintf('%%%02X', ord($1))/ge;
-        return $b;
-    };
-    my $mailto_url = 'mailto:' . $enc_url->($para)
-        . '?subject=' . $enc_url->($asunto)
-        . '&body='    . $enc_url->($cuerpo_txt);
-
-    my $from_addr = ($org_b->{email} && $org_b->{email} =~ /^[^\s\@]+\@[^\s\@]+\.[^\s\@]+$/)
-        ? $org_b->{email}
-        : 'administracion@ospulso.com';
-
-    my $has_mime_lite = eval { require MIME::Lite; 1; };
-    my $send_ok = 0;
-    my $send_err = '';
-
-    if ($has_mime_lite) {
-        eval {
-            my $msg = MIME::Lite->new(
-                From    => $from_addr,
-                To      => $para,
-                Subject => encode_utf8($asunto),
-                Type    => 'multipart/mixed',
-            );
-            $msg->attach(
-                Type     => 'text/html; charset=UTF-8',
-                Data     => encode_utf8($cuerpo_html),
-                Encoding => 'quoted-printable',
-            );
-            if ($pdf_saved && $pdf_path ne '' && -f $pdf_path) {
-                $msg->attach(
-                    Type        => 'application/pdf',
-                    Path        => $pdf_path,
-                    Filename    => $pdf_fname_in,
-                    Disposition => 'attachment',
-                );
-            }
-            $msg->send;
-            $send_ok = 1;
-        };
-        $send_err = $@ ? "$@" : '';
-    } else {
-        $send_err = 'El servidor local (XAMPP) no tiene instalado MIME::Lite / SMTP.';
-    }
-
-    if ($send_ok) {
-        my @lt = localtime();
-        my $f_env = sprintf('%04d-%02d-%02d %02d:%02d:%02d', $lt[5]+1900, $lt[4]+1, $lt[3], $lt[2], $lt[1], $lt[0]);
-        my $id_cor = time();
-        my $s_asunto = $asunto; $s_asunto =~ s/\|/ /g;
-        my $s_body = "Destinatario: $para | Recibo Folio #$recibo->{folio} · Cobrado \$$total_abonos_fmt ($recibo->{metodo_pago})";
-        $s_body =~ s/\|/ - /g;
-        if (open(my $fhl, '>>:encoding(UTF-8)', $hist_mail_file)) {
-            print $fhl "$id_cor|" . ($recibo->{id_paciente} || '0') . "|$f_env|$s_asunto|$s_body|$pdf_fname_in\n";
-            close($fhl);
-        }
-        print $q->header(-type => 'application/json', -charset => 'UTF-8');
-        print JSON::PP->new->utf8(0)->encode({
-            ok           => 1,
-            sent         => 1,
-            recipient    => $para,
-            pdf_attached => $pdf_saved ? 1 : 0,
-            pdf_filename => $pdf_fname_in,
-            msg          => "Recibo enviado correctamente a $para" . ($pdf_saved ? " con PDF adjunto ($pdf_fname_in)." : '.'),
-        });
-        exit;
-    }
+    my $res_mail = utils::mail_utils::enviar_correo_documento(
+        to           => $para,
+        reply_to     => ($org_b->{email} || ''),
+        subject      => $asunto,
+        html_body    => $cuerpo_html,
+        text_body    => $cuerpo_txt,
+        pdf_base64   => $pdf_b64_raw,
+        pdf_filename => $pdf_fname_in,
+        id_paciente  => ($recibo->{id_paciente} || '0'),
+        resumen_log  => "Recibo Folio #$recibo->{folio} · Cobrado \$$total_abonos_fmt ($recibo->{metodo_pago})",
+    );
 
     print $q->header(-type => 'application/json', -charset => 'UTF-8');
-    print JSON::PP->new->utf8(0)->encode({
-        ok             => 0,
-        local_fallback => 1,
-        recipient      => $para,
-        pdf_saved      => $pdf_saved ? 1 : 0,
-        pdf_filename   => $pdf_fname_in,
-        mailto_url     => $mailto_url,
-        msg            => "No se pudo despachar por SMTP ($send_err). Se descargará el PDF exacto del recibo para que puedas adjuntarlo desde tu cliente de correo.",
-    });
+    print JSON::PP->new->utf8(0)->encode($res_mail);
     exit;
 }
 
@@ -777,14 +668,13 @@ my $id_cons_e     = utils::org_branding_utils::escape_html($recibo->{id_consulta
 my $qr_url_e      = utils::org_branding_utils::escape_html($qr_public_url);
 my $ultimo_dest_e = utils::org_branding_utils::escape_html($ultimo_destinatario_enviado);
 
-my $pill_email_html = '';
-if ($ultimo_destinatario_enviado ne '') {
-    $pill_email_html = qq{<button type="button" id="pill-email-recibo" class="doc-meta-pill doc-pill-action is-sent" onclick="abrirModalCorreoRecibo()" title="Enviado por correo con PDF adjunto. Clic para reenviar o cambiar destinatario."><i class="bi bi-envelope-check-fill"></i><span id="pill-email-texto">Enviado a $ultimo_dest_e</span></button>};
-} elsif ($paciente_correo ne '') {
-    $pill_email_html = qq{<button type="button" id="pill-email-recibo" class="doc-meta-pill doc-pill-action is-email-ready" onclick="abrirModalCorreoRecibo()" title="Enviar este recibo con PDF adjunto al correo del paciente"><i class="bi bi-envelope-paper-fill"></i><span id="pill-email-texto">Enviar a $pac_correo_e</span></button>};
-} else {
-    $pill_email_html = qq{<button type="button" id="pill-email-recibo" class="doc-meta-pill doc-pill-action is-warn" onclick="abrirModalCorreoRecibo()" title="Capturar correo del paciente para enviar recibo y PDF adjunto"><i class="bi bi-envelope-plus-fill"></i><span id="pill-email-texto">Enviar por Correo</span></button>};
-}
+my $pill_email_html = utils::mail_utils::render_pill_correo_tier2(
+    $ultimo_destinatario_enviado,
+    $paciente_correo,
+    'abrirModalCorreoRecibo()',
+    'pill-email-recibo',
+    'pill-email-texto'
+);
 
 print $q->header(-type => 'text/html', -charset => 'UTF-8');
 

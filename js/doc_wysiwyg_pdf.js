@@ -208,6 +208,54 @@
         };
     }
 
+    /**
+     * Genera un PDF Carta WYSIWYG a partir de una lista explícita de hojas pre-maquetadas
+     * (ej. Nota Médica SOAP de 2 hojas Carta en views/consulta_detalles.pl).
+     * Cada hoja se ajusta limpiamente a 1 página Carta exacta sin fracturar el diseño.
+     */
+    async function buildMultiSheetLetterPdf(elements, options) {
+        const opts = options || {};
+        const filename = opts.filename || 'Documento_OSpulso.pdf';
+        const marginMm = typeof opts.marginMm === 'number' ? opts.marginMm : 6;
+        const usableW = LETTER_W_MM - (marginMm * 2);
+        const usableH = LETTER_H_MM - (marginMm * 2);
+
+        const JsPDF = getJsPDFCtor();
+        if (!JsPDF) throw new Error('jsPDF no está cargado en esta vista.');
+        const list = Array.from(elements || []).filter(Boolean);
+        if (!list.length) throw new Error('No se encontraron hojas para exportar a PDF.');
+
+        const pdf = new JsPDF({
+            unit: 'mm',
+            format: 'letter',
+            orientation: 'portrait',
+            compress: true
+        });
+
+        for (let idx = 0; idx < list.length; idx++) {
+            if (idx > 0) pdf.addPage('letter', 'portrait');
+            const canvas = await captureElementCanvas(list[idx], opts.scale || 2);
+            const imgW = Math.max(1, canvas.width);
+            const imgH = Math.max(1, canvas.height);
+            const fitScale = Math.min(usableW / imgW, usableH / imgH);
+            const drawW = imgW * fitScale;
+            const drawH = imgH * fitScale;
+            const offsetX = (LETTER_W_MM - drawW) / 2;
+            const offsetY = marginMm;
+            const dataUrl = canvas.toDataURL('image/jpeg', 0.96);
+            pdf.addImage(dataUrl, 'JPEG', offsetX, offsetY, drawW, drawH, undefined, 'FAST');
+        }
+
+        return {
+            blob: pdf.output('blob'),
+            base64: pdf.output('datauristring'),
+            filename: filename,
+            pages: list.length,
+            compacted: false,
+            scaleUsed: 1
+        };
+    }
+
     function downloadBlob(blob, filename) {
         if (!blob) return;
         const url = URL.createObjectURL(blob);
@@ -225,6 +273,7 @@
         LETTER_H_MM: LETTER_H_MM,
         ORPHAN_THRESHOLD: DEFAULT_ORPHAN_THRESHOLD,
         buildLetterPdf: buildLetterPdf,
+        buildMultiSheetLetterPdf: buildMultiSheetLetterPdf,
         downloadBlob: downloadBlob
     };
 })(window);

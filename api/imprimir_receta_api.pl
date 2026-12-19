@@ -8,8 +8,6 @@ use CGI;
 use JSON::PP ();
 use Digest::SHA qw(sha256_hex);
 use Encode qw(encode_utf8 decode_utf8);
-use MIME::Base64 qw(decode_base64);
-use File::Path qw(make_path);
 use FindBin;
 use File::Spec;
 use lib "$FindBin::Bin/..";
@@ -19,6 +17,7 @@ $CGI::POST_MAX = 12 * 1024 * 1024;
 require File::Spec->catfile($FindBin::Bin, '..', 'auth', 'check_session.pl');
 require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'permisos_utils.pl');
 require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'org_branding_utils.pl');
+require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'mail_utils.pl');
 use utils::db_manager qw(leer_tabla);
 
 my $q = CGI->new;
@@ -138,29 +137,7 @@ if ($accion eq 'send_email') {
     my $qr_url_mail  = fix_utf8($q->param('qr_url') // '');
     my $items_j_mail = fix_utf8($q->param('items_json') // '[]');
     my $pdf_b64_raw  = $q->param('pdf_base64') // '';
-    my $pdf_fname_in = fix_utf8($q->param('pdf_filename') // "Receta_$folio_mail.pdf");
-    $pdf_fname_in =~ s/[^A-Za-z0-9_\-\.]/_/g;
-    $pdf_fname_in .= '.pdf' unless $pdf_fname_in =~ /\.pdf$/i;
-
-    my $pdf_path  = '';
-    my $pdf_saved = 0;
-    if ($pdf_b64_raw ne '') {
-        $pdf_b64_raw =~ s/^data:application\/pdf[^,]*,//i;
-        $pdf_b64_raw =~ s/\s+//g;
-        my $pdf_bytes = eval { decode_base64($pdf_b64_raw) } || '';
-        if (length($pdf_bytes) > 100 && length($pdf_bytes) <= 8 * 1024 * 1024 && substr($pdf_bytes, 0, 5) eq '%PDF-') {
-            my $pdir_id = $id_pac_mail ne '' ? $id_pac_mail : 'general';
-            my $dest_dir = File::Spec->catdir($FindBin::Bin, '..', 'dat', 'adjuntos_crm', $pdir_id);
-            make_path($dest_dir) unless -d $dest_dir;
-            my $cand = File::Spec->catfile($dest_dir, $pdf_fname_in);
-            if (open(my $fhp, '>:raw', $cand)) {
-                print $fhp $pdf_bytes;
-                close($fhp);
-                $pdf_path  = $cand;
-                $pdf_saved = 1;
-            }
-        }
-    }
+    my $pdf_fname_in = fix_utf8($q->param('pdf_filename') // "Receta_Medica_$folio_mail.pdf");
 
     $para =~ s/^\s+|\s+$//g;
     $id_pac_mail =~ s/[^\w\-]//g;
@@ -253,7 +230,7 @@ if ($accion eq 'send_email') {
 </html>
     };
 
-    # Preparar fallback mailto por si el entorno local (XAMPP) carece de MIME::Lite o SMTP
+    # Despacho unificado con MIME::Lite vía utils/mail_utils.pl (mismo método de comunicacion_masiva.pl, previene exit 256)
     my $body_plain = "Estimado(a) $pac_nom_mail,\n\n"
         . ($mensaje_usr ne '' ? "$mensaje_usr\n\n" : '')
         . "Folio de Receta: $folio_mail\n"
@@ -263,81 +240,28 @@ if ($accion eq 'send_email') {
         . ($qr_url_mail ne '' ? "\nEnlace de verificación oficial:\n$qr_url_mail\n" : '')
         . "\nAtentamente,\n$org_mail->{nombre_negocio}";
 
-    my $enc_url = sub {
-        my ($s) = @_;
-        my $bytes = encode_utf8($s // '');
-        $bytes =~ s/([^A-Za-z0-9\-_.~])/sprintf("%%%02X", ord($1))/ge;
-        return $bytes;
-    };
-    my $mailto_url = "mailto:" . $enc_url->($para) . "?subject=" . $enc_url->($asunto) . "&body=" . $enc_url->($body_plain);
-
-    my $has_mime_lite = eval { require MIME::Lite; 1; };
-    unless ($has_mime_lite) {
-        _json_response({
-            ok               => JSON::PP::false,
-            smtp_unavailable => JSON::PP::true,
-            mailto_url       => $mailto_url,
-            msg              => 'El módulo MIME::Lite/SMTP no está instalado en este servidor local (XAMPP). Puedes abrir tu cliente de correo con el borrador listo.'
-        });
-    }
-
-    my $from_addr = ($org_mail->{email} && $org_mail->{email} =~ /^[^\s\@]+\@[^\s\@]+\.[^\s\@]+$/)
-        ? $org_mail->{email}
-        : 'administracion@ospulso.com';
-
-    my $send_ok = eval {
-        my $msg = MIME::Lite->new(
-            From    => $from_addr,
-            To      => $para,
-            Subject => encode_utf8($asunto),
-            Type    => 'multipart/mixed',
-        );
-        $msg->attach(
-            Type     => 'text/html; charset=UTF-8',
-            Data     => encode_utf8($cuerpo_html),
-            Encoding => 'quoted-printable',
-        );
-        if ($pdf_saved && $pdf_path ne '' && -f $pdf_path) {
-            $msg->attach(
-                Type        => 'application/pdf',
-                Path        => $pdf_path,
-                Filename    => $pdf_fname_in,
-                Disposition => 'attachment',
-            );
-        }
-        $msg->send;
-        1;
-    };
-
-    if (!$send_ok) {
-        my $err = $@ || 'Error SMTP desconocido';
-        $err =~ s/\r?\n/ /g;
-        _json_response({
-            ok               => JSON::PP::false,
-            smtp_unavailable => JSON::PP::true,
-            mailto_url       => $mailto_url,
-            msg              => "No se pudo despachar por SMTP ($err). Puedes enviarlo desde tu cliente de correo local."
-        });
-    }
-
-    # Registrar bitácora en dat/historial_correos.dat
-    if ($id_pac_mail ne '') {
-        my $hist_file = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'historial_correos.dat');
-        my @lt = localtime();
-        my $fecha_env = sprintf('%04d-%02d-%02d %02d:%02d:%02d', $lt[5]+1900, $lt[4]+1, $lt[3], $lt[2], $lt[1], $lt[0]);
-        my $id_correo = time();
-        my $safe_asunto = $asunto;       $safe_asunto =~ s/\|/ /g; $safe_asunto =~ s/\r?\n/ /g;
-        my $safe_cuerpo = "Receta Folio $folio_mail enviada a $para. " . $mensaje_usr;
-        $safe_cuerpo =~ s/\|/ /g; $safe_cuerpo =~ s/\r?\n/<br>/g;
-        if (open my $fhh, '>>:encoding(UTF-8)', $hist_file) {
-            print $fhh "$id_correo|$id_pac_mail|$fecha_env|$safe_asunto|$safe_cuerpo|Receta_$folio_mail\n";
-            close $fhh;
-        }
-    }
+    my $res_mail = utils::mail_utils::enviar_correo_documento(
+        to           => $para,
+        reply_to     => ($org_mail->{email} || ''),
+        subject      => $asunto,
+        html_body    => $cuerpo_html,
+        text_body    => $body_plain,
+        pdf_base64   => $pdf_b64_raw,
+        pdf_filename => $pdf_fname_in,
+        id_paciente  => ($id_pac_mail ne '' ? $id_pac_mail : '0'),
+        resumen_log  => "Receta Folio $folio_mail" . ($mensaje_usr ne '' ? " · $mensaje_usr" : ''),
+    );
 
     _json_response({
-        ok  => JSON::PP::true,
-        msg => "Receta enviada correctamente a $para y registrada en la bitácora del expediente."
+        ok               => $res_mail->{ok} ? JSON::PP::true : JSON::PP::false,
+        sent             => $res_mail->{sent} ? JSON::PP::true : JSON::PP::false,
+        local_fallback   => $res_mail->{local_fallback} ? JSON::PP::true : JSON::PP::false,
+        smtp_unavailable => $res_mail->{smtp_unavailable} ? JSON::PP::true : JSON::PP::false,
+        recipient        => $res_mail->{recipient} || $para,
+        pdf_attached     => $res_mail->{pdf_attached} ? JSON::PP::true : JSON::PP::false,
+        pdf_filename     => $res_mail->{pdf_filename} || $pdf_fname_in,
+        mailto_url       => $res_mail->{mailto_url} || '',
+        msg              => $res_mail->{msg} || '',
     });
 }
 
@@ -587,6 +511,7 @@ if (!@$items) {
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght\@400;600;700;800&display=swap" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap\@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons\@1.11.3/font/bootstrap-icons.css" rel="stylesheet">
+    <link rel="stylesheet" href="../css/documentos_clinicos_print.css?v=$^T">
     <link rel="stylesheet" href="../css/receta_medica_digital.css?v=$^T">
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js" defer></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" defer></script>
@@ -832,6 +757,15 @@ my $status_pill_html = $is_preview
     ? qq{<span class="receta-meta-pill is-preview"><i class="bi bi-eye-fill"></i> Vista Previa de Borrador</span>}
     : qq{<span class="receta-meta-pill is-norm"><i class="bi bi-check-circle-fill"></i> Receta Vigente &bull; Vence: $vence_e</span>};
 
+my $ultimo_dest_receta = utils::mail_utils::buscar_ultimo_destinatario($paciente->{id}, $folio, 'Receta');
+my $pill_email_receta_html = utils::mail_utils::render_pill_correo_tier2(
+    $ultimo_dest_receta,
+    $paciente->{email},
+    'abrirModalEmailReceta()',
+    'pill-email-receta',
+    'pill-email-receta-texto'
+);
+
 my $items_json_safe = JSON::PP->new->utf8(0)->encode($items);
 $items_json_safe =~ s{</script>}{<\\/script>}gi;
 
@@ -853,6 +787,7 @@ print <<HTML;
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght\@300;400;500;600;700;800&family=JetBrains+Mono:wght\@400;600;700&display=swap" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap\@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons\@1.11.3/font/bootstrap-icons.css" rel="stylesheet">
+    <link rel="stylesheet" href="../css/documentos_clinicos_print.css?v=$^T">
     <link rel="stylesheet" href="../css/receta_medica_digital.css?v=$^T">
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js" defer></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" defer></script>
@@ -884,17 +819,9 @@ print <<HTML;
             </div>
 
             <div class="receta-t1-actions">
-                <button type="button" class="receta-btn-t1 receta-btn-t1-email" onclick="abrirModalEmailReceta()" title="Enviar receta por correo electrónico">
-                    <i class="bi bi-envelope-paper-fill"></i>
-                    <span>Enviar por Correo</span>
-                </button>
-                <button type="button" class="receta-btn-t1 receta-btn-t1-wa" onclick="enviarWhatsAppReceta()" title="Compartir por WhatsApp">
-                    <i class="bi bi-whatsapp"></i>
-                    <span class="d-none d-sm-inline">WhatsApp</span>
-                </button>
                 <button type="button" id="btnDescargarPdfReceta" class="receta-btn-t1 receta-btn-t1-email" onclick="descargarPdfReceta()" title="Descargar PDF Carta WYSIWYG">
                     <i class="bi bi-file-earmark-pdf-fill"></i>
-                    <span class="d-none d-md-inline">PDF</span>
+                    <span>Descargar PDF</span>
                 </button>
                 <button type="button" class="receta-btn-t1 receta-btn-t1-print" onclick="ejecutarImpresionReceta()" title="Imprimir o guardar PDF en hoja Carta">
                     <i class="bi bi-printer-fill"></i>
@@ -903,13 +830,13 @@ print <<HTML;
             </div>
         </div>
 
-        <!-- TIER 2: Píldoras normativas, vigencia, conteo y controles de zoom -->
+        <!-- TIER 2: Píldoras normativas, vigencia, pill Enviar a [destinatario], zoom y WhatsApp -->
         <div class="receta-mt-tier2">
             <div class="receta-t2-pills">
                 <span class="receta-meta-pill is-norm"><i class="bi bi-shield-check"></i> NOM-004 &bull; NOM-072 &bull; COFEPRIS</span>
                 $status_pill_html
                 <span class="receta-meta-pill is-count"><i class="bi bi-capsule-pill"></i> $count_meds fármaco(s)</span>
-                <span class="receta-meta-pill d-none d-lg-inline-flex"><i class="bi bi-person-badge"></i> $med_nom_e</span>
+                $pill_email_receta_html
             </div>
 
             <div class="receta-t2-controls">
@@ -921,7 +848,10 @@ print <<HTML;
                 </div>
                 <button type="button" class="receta-btn-t2-ghost" onclick="copiarEnlaceVerificacion()" title="Copiar enlace oficial de verificación QR">
                     <i class="bi bi-link-45deg"></i>
-                    <span class="d-none d-md-inline">Copiar Enlace QR</span>
+                    <span class="d-none d-xl-inline">Copiar QR</span>
+                </button>
+                <button type="button" id="btn-wa-receta" class="doc-btn-t2-wa" onclick="enviarWhatsAppReceta()">
+                    <i class="bi bi-whatsapp"></i><span>Enviar por WhatsApp</span>
                 </button>
             </div>
         </div>
@@ -1246,6 +1176,8 @@ print <<HTML;
          data-return-url="$ret_e"></div>
     <script type="application/json" id="receta-items-json">$items_json_safe</script>
 
+    <div id="recetaToast" class="doc-toast no-print" role="status" aria-live="polite"></div>
+
     <script src="https://cdn.jsdelivr.net/npm/bootstrap\@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
 HTML
 
@@ -1311,19 +1243,88 @@ print <<'JS';
         }
     }
 
-    function enviarWhatsAppReceta() {
-        const meta = getRecetaMeta();
-        const telClean = (meta.pacienteTel || '').replace(/\D+/g, '');
-        const folio = meta.folio || '';
-        const paciente = meta.pacienteNombre || '';
-        const org = meta.orgNombre || '';
-        const enlace = meta.qrUrl || window.location.href;
+    let recetaToastTimer = null;
+    function mostrarToastReceta(mensaje, tipo) {
+        const toast = document.getElementById('recetaToast');
+        if (!toast) return;
+        toast.className = 'doc-toast no-print is-visible' + (tipo ? (' is-' + tipo) : '');
+        const icon = tipo === 'success' ? 'bi-check-circle-fill'
+                   : tipo === 'warn'    ? 'bi-exclamation-triangle-fill'
+                   : tipo === 'error'   ? 'bi-x-octagon-fill'
+                   : 'bi-info-circle-fill';
+        toast.innerHTML = '<i class="bi ' + icon + '" style="font-size:1rem;margin-top:1px;"></i><div>' + mensaje + '</div>';
+        clearTimeout(recetaToastTimer);
+        recetaToastTimer = setTimeout(function() { toast.classList.remove('is-visible'); }, 5500);
+    }
 
-        const texto = encodeURIComponent(
-            'Hola ' + paciente + ', te compartimos la verificación de tu Receta Médica Digital (Folio: ' + folio + ') emitida por ' + org + ': ' + enlace
-        );
-        const targetUrl = telClean ? ('https://wa.me/52' + telClean + '?text=' + texto) : ('https://wa.me/?text=' + texto);
-        window.open(targetUrl, '_blank');
+    function actualizarPillEnviadoReceta(destinatario) {
+        const pill = document.getElementById('pill-email-receta');
+        const txt = document.getElementById('pill-email-receta-texto');
+        if (!pill || !txt) return;
+        pill.classList.remove('is-email-ready', 'is-warn');
+        pill.classList.add('is-sent');
+        const icon = pill.querySelector('i');
+        if (icon) icon.className = 'bi bi-envelope-check-fill';
+        txt.textContent = 'Enviado a ' + destinatario;
+    }
+
+    async function enviarWhatsAppReceta() {
+        const meta = getRecetaMeta();
+        const btn = document.getElementById('btn-wa-receta');
+        const origHtml = btn ? btn.innerHTML : '';
+        if (btn) {
+            btn.disabled = true;
+            btn.innerHTML = '<i class="bi bi-hourglass-split"></i><span>Preparando PDF...</span>';
+        }
+        try {
+            const pdfRes = await generarPdfWysiwygReceta();
+            const folio = meta.folio || '';
+            const paciente = meta.pacienteNombre || 'Paciente';
+            const org = meta.orgNombre || 'Consultorio';
+            const enlace = meta.qrUrl || window.location.href;
+            const texto = 'Hola ' + paciente + ', te compartimos tu Receta Médica Digital (Folio: ' + folio + ') emitida por ' + org + '. Verificación oficial: ' + enlace;
+
+            if (pdfRes.blob && typeof File !== 'undefined' && navigator.share && navigator.canShare) {
+                const pdfFile = new File([pdfRes.blob], pdfRes.filename, { type: 'application/pdf' });
+                if (navigator.canShare({ files: [pdfFile] })) {
+                    await navigator.share({
+                        title: 'Receta Médica Folio ' + folio,
+                        text: texto,
+                        files: [pdfFile]
+                    });
+                    mostrarToastReceta('Receta PDF compartida correctamente.', 'success');
+                    return;
+                }
+            }
+
+            let tel = (meta.pacienteTel || '').replace(/[^0-9]/g, '');
+            if (tel.length === 10) tel = '52' + tel;
+            if (!tel) {
+                const capturado = window.prompt('El paciente no tiene teléfono registrado. Ingrese el número de WhatsApp (10 dígitos o con código de país):', '52');
+                if (!capturado) return;
+                tel = capturado.replace(/[^0-9]/g, '');
+                if (tel.length === 10) tel = '52' + tel;
+            }
+            if (pdfRes.blob && window.OSpulsoWysiwygPdf) {
+                window.OSpulsoWysiwygPdf.downloadBlob(pdfRes.blob, pdfRes.filename);
+            }
+            window.open('https://wa.me/' + tel + '?text=' + encodeURIComponent(texto), '_blank', 'noopener');
+            mostrarToastReceta(
+                pdfRes.blob
+                    ? ('PDF exacto descargado (' + pdfRes.filename + '). Arrástralo en el chat de WhatsApp que se abrió.')
+                    : 'Chat de WhatsApp abierto con el enlace oficial de la receta.',
+                'success'
+            );
+        } catch (err) {
+            if (err && err.name === 'AbortError') return;
+            console.error('[OSpulso::RecetaWA] Error:', err);
+            mostrarToastReceta('No se pudo preparar el envío por WhatsApp.', 'error');
+        } finally {
+            if (btn) {
+                btn.disabled = false;
+                btn.innerHTML = origHtml;
+            }
+        }
     }
 
     function abrirModalEmailReceta() {
@@ -1437,10 +1438,12 @@ print <<'JS';
 
             const json = await res.json();
             if (json.ok) {
+                actualizarPillEnviadoReceta(json.recipient || para);
                 if (alertEl) {
                     alertEl.className = 'alert alert-success small mb-3';
                     alertEl.innerHTML = '<i class="bi bi-check-circle-fill me-1"></i>' + (json.msg || 'Receta enviada correctamente con PDF adjunto.');
                 }
+                mostrarToastReceta(json.msg || ('Receta enviada a ' + para + ' con PDF adjunto.'), 'success');
             } else {
                 if (pdfRes.blob && window.OSpulsoWysiwygPdf && (json.fallback_mailto || json.smtp_unavailable)) {
                     window.OSpulsoWysiwygPdf.downloadBlob(pdfRes.blob, pdfRes.filename);

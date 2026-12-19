@@ -1393,14 +1393,14 @@ HTML
             my $tiene_receta = $cons->{tiene_receta} // (($cons->{data}->{requiere_receta} && $cons->{data}->{requiere_receta} eq '1' && $meds_count > 0) ? 1 : 0);
             my $receta_html = $tiene_receta ? "<div class='mt-3 pt-3 border-top'><span class='exp-pill-badge exp-pill-teal'><i class='bi bi-prescription2'></i>$meds_count F&aacute;rmaco(s) recetado(s)</span></div>" : "";
             my $ret_rec_hub = "..%2Fviews%2Frender_expediente_clinico.pl%3Fid%3D$paciente->{id_paciente}%23tab10";
-            my $btn_receta = $tiene_receta ? qq{<a href="../api/imprimir_receta_api.pl?id_consulta=$cons->{id_consulta}&return_url=$ret_rec_hub" target="_blank" class="exp-action-pill is-toggle" title="Receta Médica Digital COFEPRIS"><i class="bi bi-prescription2"></i><span>Receta</span></a>} : "";
+            my $btn_receta = $tiene_receta ? qq{<a href="../api/imprimir_receta_api.pl?id_consulta=$cons->{id_consulta}&return_url=$ret_rec_hub" class="exp-action-pill is-toggle" title="Receta Médica Digital COFEPRIS"><i class="bi bi-prescription2"></i><span>Receta</span></a>} : "";
 
             my $tiene_consentimiento = $cons->{tiene_consentimiento} // (($cons->{data}->{requiere_consentimiento} && $cons->{data}->{requiere_consentimiento} eq '1') ? 1 : 0);
-            my $btn_consentimiento = $tiene_consentimiento ? qq{<a href="../api/imprimir_consentimiento_api.pl?id_consulta=$cons->{id_consulta}" target="_blank" class="exp-action-pill is-view"><i class="bi bi-file-earmark-text"></i><span>Consentimiento</span></a>} : "";
+            my $btn_consentimiento = $tiene_consentimiento ? qq{<a href="../api/imprimir_consentimiento_api.pl?id_consulta=$cons->{id_consulta}&return_url=$ret_rec_hub" class="exp-action-pill is-view" title="Ver Consentimiento Informado"><i class="bi bi-file-earmark-text"></i><span>Consentimiento</span></a>} : "";
 
             my $nombre_medico = obtener_nombre_medico($cons->{id_medico});
 
-            my $recibo_param_str = $cons->{folio_recibo} ? "id_consulta=$cons->{folio_recibo}&folio=$cons->{folio_recibo}" : "id_consulta=$cons->{id_consulta}";
+            my $recibo_param_str = $cons->{folio_recibo} ? "id_consulta=$cons->{folio_recibo}&folio=$cons->{folio_recibo}&return_url=$ret_rec_hub" : "id_consulta=$cons->{id_consulta}&return_url=$ret_rec_hub";
 
             print <<HTML;
                 <div class="timeline-item exp-consulta-item" data-con-cita="$data_con_cita" data-con-receta="$tiene_receta">
@@ -1416,10 +1416,10 @@ HTML
                                 <div class="fw-black" style="font-size: 1.1rem; color: var(--md-teal-clinical);">$cons->{fecha}</div>
                                 <div class="small text-muted fw-bold">M&eacute;dico: $nombre_medico</div>
                                 <div class="exp-action-group justify-content-start justify-content-md-end mt-2">
-                                    <a href="consulta_detalles.pl?id_consulta=$cons->{id_consulta}" target="_blank" class="exp-action-pill is-view"><i class="bi bi-eye-fill"></i><span>Detalles</span></a>
+                                    <a href="consulta_detalles.pl?id_consulta=$cons->{id_consulta}&return_url=$ret_rec_hub" class="exp-action-pill is-view" title="Ver Nota Médica SOAP"><i class="bi bi-file-earmark-medical-fill"></i><span>Nota M&eacute;dica</span></a>
                                     $btn_receta
                                     $btn_consentimiento
-                                    <a href="../api/$recibo_script?$recibo_param_str" target="_blank" class="exp-action-pill is-edit"><i class="bi bi-receipt"></i><span>Recibo</span></a>
+                                    <a href="../api/$recibo_script?$recibo_param_str" class="exp-action-pill is-edit" title="Ver Recibo de Pago"><i class="bi bi-receipt"></i><span>Recibo</span></a>
                                 </div>
                             </div>
                         </div>
