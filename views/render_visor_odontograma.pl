@@ -15,6 +15,7 @@ use lib "$FindBin::Bin/..";
 # --- CONFIGURACIÓN DE RUTAS Y SESIÓN ---
 require File::Spec->catfile($FindBin::Bin, '..', 'auth', 'check_session.pl');
 use utils::db_manager qw(leer_tabla);
+use utils::pacientes_repo qw(buscar_paciente_por_id);
 
 my $q = CGI->new;
 my $session_data = eval { check_session() } || {};
@@ -30,11 +31,8 @@ eval {
     my $id_odonto_req = $q->param('id_odonto') || '';
     my $alias_odonto_req = $q->param('alias') || '';
 
-my $PACIENTES_FILE   = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'pacientes.dat');
 my $ODONTOGRAMA_FILE = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'odontogramas.dat');
 my $PACIENTE_JSON_FILE = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'odontogramas', "paciente_${id_target}.json");
-
-my $pacientes_ref = leer_tabla($PACIENTES_FILE, '\|');
 
 my $paciente = {
     id_paciente => $id_target,
@@ -45,15 +43,13 @@ my $paciente = {
     sexo        => '-',
 };
 
-foreach my $p (@$pacientes_ref) {
-    if ($p->[0] eq $id_target) {
-        $paciente->{nombre} = $p->[2] || 'Desconocido';
-        $paciente->{curp}   = $p->[4] || '-';
-        $paciente->{correo} = $p->[5] || '-';
-        $paciente->{f_nac}  = $p->[6] || '-';
-        $paciente->{sexo}   = $p->[7] || '-';
-        last;
-    }
+my $p_found = buscar_paciente_por_id($id_target, $session_data->{id_empresa} // '0');
+if ($p_found) {
+    $paciente->{nombre} = $p_found->[2] || 'Desconocido';
+    $paciente->{curp}   = $p_found->[4] || '-';
+    $paciente->{correo} = $p_found->[5] || '-';
+    $paciente->{f_nac}  = $p_found->[6] || '-';
+    $paciente->{sexo}   = $p_found->[7] || '-';
 }
 
 # Calcular edad estimada

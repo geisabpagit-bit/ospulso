@@ -17,6 +17,7 @@ require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'permisos_utils.pl');
 require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'org_branding_utils.pl');
 require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'mail_utils.pl');
 use utils::db_manager qw(leer_tabla);
+use utils::pacientes_repo qw(buscar_paciente_por_id);
 
 $CGI::POST_MAX = 12 * 1024 * 1024;
 
@@ -266,26 +267,22 @@ HTML
     exit;
 }
 
-# 3. Cargar Paciente y Médico Reales (CERO HARDCODES)
+# 3. Cargar Paciente y Médico Reales (CERO HARDCODES, bóveda multitenant)
 my $id_paciente = $doc->{id_paciente} || '';
 my $pac_nom = 'Sin registro';
 my $pac_curp = '';
 my $pac_correo = '';
 my $pac_tel = '';
 my $pac_tenant = '';
-my $pac_file = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'pacientes.dat');
-my $pacientes = -f $pac_file ? (eval { leer_tabla($pac_file, '\|') } || []) : [];
-for my $p (@$pacientes) {
-    if (($p->[0] // '') eq $id_paciente) {
-        $pac_nom    = $p->[2] // 'Sin registro';
-        $pac_curp   = $p->[4] // '';
-        $pac_correo = $p->[5] // '';
-        $pac_tel    = $p->[12] // '';
-        $pac_tenant = $p->[13] // '';
-        $pac_correo =~ s/^\s+|\s+$//g;
-        $pac_tel    =~ s/^\s+|\s+$//g;
-        last;
-    }
+my $p_doc = buscar_paciente_por_id($id_paciente, $session_data->{id_empresa} // '0');
+if ($p_doc) {
+    $pac_nom    = $p_doc->[2] // 'Sin registro';
+    $pac_curp   = $p_doc->[4] // '';
+    $pac_correo = $p_doc->[5] // '';
+    $pac_tel    = $p_doc->[12] // '';
+    $pac_tenant = $p_doc->[13] // '';
+    $pac_correo =~ s/^\s+|\s+$//g;
+    $pac_tel    =~ s/^\s+|\s+$//g;
 }
 
 my $medico = utils::org_branding_utils::cargar_datos_medico($doc->{id_medico}, $session_data->{usuario}, '../');

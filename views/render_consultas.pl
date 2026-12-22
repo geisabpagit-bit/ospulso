@@ -14,6 +14,7 @@ require File::Spec->catfile($FindBin::Bin, '..', 'auth', 'check_session.pl');
 require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'sub_header.pl');
 require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'sub_footer.pl');
 use utils::db_manager qw(leer_tabla);
+use utils::pacientes_repo qw(leer_pacientes_para_sesion cargar_antecedentes_paciente_tenant);
 
 # Cargar Componentes (Partials)
 require File::Spec->catfile($FindBin::Bin, 'partials', 'consultas', 'step_registro.pl');
@@ -315,8 +316,8 @@ HTML
 
 sub cargar_datos_paciente {
     my ($id) = @_;
-    my $path = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'pacientes.dat');
-    my $res = leer_tabla($path, '\|');
+    my $org_ctx = $session_data->{id_empresa} // '0';
+    my $res = leer_pacientes_para_sesion($session_data);
     foreach my $c (@$res) {
         if ($c->[0] eq $id) {
             my $pac_data = {
@@ -328,22 +329,11 @@ sub cargar_datos_paciente {
                 antecedentes=> {}
             };
 
-            my $ant_file = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'pacientes_antecedentes.dat');
-            if (-e $ant_file && open(my $fha, '<:encoding(UTF-8)', $ant_file)) {
-                while (my $aline = <$fha>) {
-                    chomp $aline;
-                    next if $aline =~ /^\s*$/;
-                    my @av = split /\|/, $aline, -1;
-                    if (@av >= 3 && $av[0] eq $id) {
-                        $pac_data->{tutor} = $av[1] || '';
-                        eval {
-                            $pac_data->{antecedentes} = decode_json($av[2]);
-                        };
-                        last;
-                    }
-                }
-                close $fha;
-            }
+            my ($p_org_row) = split(/:/, $c->[13] // '');
+            my $org_real = ($p_org_row && $p_org_row ne '') ? $p_org_row : $org_ctx;
+            my ($tutor_val, $ant_obj) = cargar_antecedentes_paciente_tenant($org_real, $id);
+            $pac_data->{tutor}        = $tutor_val || '';
+            $pac_data->{antecedentes} = (ref $ant_obj eq 'HASH') ? $ant_obj : {};
 
             return $pac_data;
         }

@@ -14,6 +14,7 @@ require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'sub_sidebar.pl');
 require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'sub_bottom_nav.pl');
 require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'permisos_utils.pl');
 use utils::db_manager qw(leer_tabla);
+use utils::pacientes_repo qw(leer_pacientes_tenant);
 
 my $sd = check_session();
 my $q  = $sd->{q};
@@ -78,23 +79,17 @@ unless ($has_hospitalizacion) {
     exit;
 }
 
-# 3. Cargar Pacientes de la Organización
-my $pac_file = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'pacientes.dat');
+# 3. Cargar Pacientes de la Organización (bóveda multitenant)
 my $pacientes_html = '';
-if (-e $pac_file && open my $fhp, '<:encoding(UTF-8)', $pac_file) {
-    <$fhp>;
-    while (my $l = <$fhp>) {
-        chomp $l;
-        next if $l =~ /^\s*$/;
-        my @p = split /\|/, $l, -1;
-        next unless @p >= 3;
-        my $p_tenant = $p[13] // '';
-        my ($p_org)  = split(/:/, $p_tenant);
-        if (!$p_org || $p_org eq $id_empresa || $id_empresa eq '0') {
-            $pacientes_html .= qq(<option value="$p[0]">$p[2] (Exp #$p[0])</option>\n);
-        }
+my $pacs_qx = leer_pacientes_tenant($id_empresa);
+for my $p (@$pacs_qx) {
+    next unless @$p >= 3;
+    next if defined $p->[14] && uc($p->[14]) eq 'INACTIVO';
+    my $p_tenant = $p->[13] // '';
+    my ($p_org)  = split(/:/, $p_tenant);
+    if (!$p_org || $p_org eq $id_empresa || $id_empresa eq '0') {
+        $pacientes_html .= qq(<option value="$p->[0]">$p->[2] (Exp #$p->[0])</option>\n);
     }
-    close $fhp;
 }
 
 # 4. Cargar Médicos / Cirujanos / Anestesiólogos de la Organización

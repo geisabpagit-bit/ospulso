@@ -14,6 +14,7 @@ use lib "$FindBin::Bin/..";
 require File::Spec->catfile($FindBin::Bin, '..', 'auth', 'check_session.pl');
 require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'permisos_utils.pl');
 use utils::db_manager qw(guardar_registro actualizar_archivo);
+use utils::pacientes_repo qw(resolver_rutas_pacientes);
 
 my $q = CGI->new;
 my $sd = check_session($q);
@@ -50,7 +51,7 @@ mkdir $qx_dir, 0777 unless -d $qx_dir;
 my $file_qx       = File::Spec->catfile($dat_dir, 'quirofano.dat');
 my $file_rentas   = File::Spec->catfile($dat_dir, 'rentas_espacios.dat');
 my $file_citas    = File::Spec->catfile($dat_dir, 'citas.dat');
-my $file_pac      = File::Spec->catfile($dat_dir, 'pacientes.dat');
+my $file_pac      = resolver_rutas_pacientes($id_org, dat_dir => $dat_dir)->{pacientes};
 my $file_edo      = File::Spec->catfile($dat_dir, 'estado_cuenta.dat');
 my $file_recibos  = File::Spec->catfile($dat_dir, 'folios_recibos_privados.dat');
 

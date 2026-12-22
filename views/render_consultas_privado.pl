@@ -10,6 +10,7 @@ use FindBin;
 use lib "$FindBin::Bin/..";
 use File::Spec;
 use Encode qw(decode encode);
+use utils::pacientes_repo qw(leer_pacientes_para_sesion leer_antecedentes_tenant cargar_antecedentes_paciente_tenant);
 
 # Rutina Canónica de Saneamiento y Desenredo Multi-Capa UTF-8 (Anti-Mojibake)
 sub fix_utf8 {
@@ -87,8 +88,7 @@ if (!$id_paciente && $id_cita) {
 
 # Si no se especificó id_paciente, resolver automáticamente el primer expediente disponible
 if (!$id_paciente) {
-    my $path_p = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'pacientes.dat');
-    my $regs_p = eval { leer_tabla($path_p, '\|') };
+    my $regs_p = eval { leer_pacientes_para_sesion($session_data) };
     if ($regs_p && @$regs_p) {
         foreach my $p_row (@$regs_p) {
             next if $p_row->[0] =~ /^ID_PACIENTE$/i;
@@ -244,25 +244,16 @@ if (!$found_pacientes_estado && ($id_negocio eq '0' || $id_negocio eq '') && len
     $has_pacientes_estado = 1;
 }
 
-# Cargar antecedentes para clasificar pacientes de pacientes.dat en Particulares vs Municipio (PACIENTES_ESTADO)
+# Cargar antecedentes del tenant desde bóveda multitenant para clasificar Particulares vs Municipio
 my %ant_por_pac = ();
-my $ant_file_all = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'pacientes_antecedentes.dat');
-if (-e $ant_file_all && open(my $fh_aa, '<:encoding(UTF-8)', $ant_file_all)) {
-    while (my $al = <$fh_aa>) {
-        chomp $al;
-        next if $al =~ /^\s*$/ || $al =~ /^ID_PACIENTE/i;
-        my @av = split(/\|/, $al, -1);
-        if (@av >= 3) {
-            my $parsed_a = eval { decode_json($av[2]) } || {};
-            $ant_por_pac{$av[0]} = $parsed_a if ref($parsed_a) eq 'HASH';
-        }
-    }
-    close($fh_aa);
+my $ant_map_all = eval { leer_antecedentes_tenant($id_negocio) } || {};
+for my $k_pid (keys %$ant_map_all) {
+    $ant_por_pac{$k_pid} = $ant_map_all->{$k_pid}->{obj} if ref($ant_map_all->{$k_pid}->{obj}) eq 'HASH';
 }
 
-# Construir opciones del Selector de Pacientes tomando como base principal dat/pacientes.dat (@pacientes.pl)
+# Construir opciones del Selector de Pacientes desde la bóveda multitenant del tenant activo
 my $html_selector_pacientes = '';
-my $pac_table_all = eval { leer_tabla(File::Spec->catfile($FindBin::Bin, '..', 'dat', 'pacientes.dat'), '\|') } || [];
+my $pac_table_all = eval { leer_pacientes_para_sesion($session_data) } || [];
 foreach my $pr (@$pac_table_all) {
     next if !$pr->[0] || $pr->[0] =~ /^ID_PACIENTE$/i;
     my $p_id  = $pr->[0];
@@ -2362,8 +2353,7 @@ sub cargar_datos_paciente {
     $id = '' unless defined $id;
     $id =~ s/^\s+|\s+$//g;
 
-    my $path = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'pacientes.dat');
-    my $res = eval { leer_tabla($path, '\|') };
+    my $res = eval { leer_pacientes_para_sesion($session_data) };
     
     # 1. Si viene ID, buscar coincidencia exacta en pacientes.dat
     if ($id ne '' && $res && @$res) {
@@ -2469,22 +2459,11 @@ sub _estructurar_paciente {
         antecedentes=> {}
     };
 
-    my $ant_file = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'pacientes_antecedentes.dat');
-    if (-e $ant_file && open(my $fha, '<:encoding(UTF-8)', $ant_file)) {
-        while (my $aline = <$fha>) {
-            chomp $aline;
-            next if $aline =~ /^\s*$/;
-            my @av = split /\|/, $aline, -1;
-            if (@av >= 3 && $av[0] eq ($c->[0] || $id)) {
-                $pac_data->{tutor} = $av[1] || '';
-                eval {
-                    $pac_data->{antecedentes} = decode_json($av[2]);
-                };
-                last;
-            }
-        }
-        close $fha;
-    }
+    my ($p_org_row) = split(/:/, $c->[13] // '');
+    my $org_real = ($p_org_row && $p_org_row ne '') ? $p_org_row : ($session_data->{id_empresa} // '0');
+    my ($tutor_val, $ant_obj) = cargar_antecedentes_paciente_tenant($org_real, ($c->[0] || $id));
+    $pac_data->{tutor}        = $tutor_val || '';
+    $pac_data->{antecedentes} = (ref $ant_obj eq 'HASH') ? $ant_obj : {};
 
     return $pac_data;
 }

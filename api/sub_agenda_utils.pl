@@ -7,6 +7,7 @@ use warnings;
 use POSIX qw(strftime);
 use Time::Local qw(timelocal);
 use utils::db_manager qw(leer_tabla);
+use utils::pacientes_repo qw(leer_pacientes_tenant leer_todos_pacientes);
 
 # Convierte HH:MM a minutos
 sub minutos {
@@ -39,10 +40,13 @@ sub calcular_fecha_siguiente {
   return strftime("%Y-%m-%d", localtime($t));
 }
 
-# Devuelve hash id_paciente => nombre de paciente para las agendas
+# Devuelve hash id_paciente => nombre de paciente para las agendas (bóveda multitenant)
 sub cargar_pacientes_hash {
+    my ($id_empresa) = @_;
     my %pacientes;
-    my $registros = leer_tabla("dat/pacientes.dat", '\|');
+    my $registros = (defined $id_empresa && $id_empresa ne '' && $id_empresa ne '0')
+        ? leer_pacientes_tenant($id_empresa)
+        : leer_todos_pacientes();
     foreach my $f (@$registros) {
         next unless @$f > 2;
         $pacientes{$f->[0]} = $f->[2];

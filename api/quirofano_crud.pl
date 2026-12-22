@@ -14,6 +14,7 @@ require File::Spec->catfile($FindBin::Bin, '..', 'auth', 'check_session.pl');
 require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'permisos_utils.pl');
 require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'quirofano_purge_utils.pl');
 use utils::db_manager qw(guardar_registro actualizar_archivo);
+use utils::pacientes_repo qw(leer_pacientes_para_sesion);
 
 my $q = CGI->new;
 my $sd = check_session($q);
@@ -42,15 +43,8 @@ if ($action eq 'read') {
     
     # Necesitamos cruzar datos de pacientes y médicos para mostrar nombres
     my %pacientes;
-    my $pac_file = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'pacientes.dat');
-    if (-e $pac_file && open my $fhp, '<:encoding(UTF-8)', $pac_file) {
-        my $hdr = <$fhp>;
-        while (my $line = <$fhp>) {
-            chomp $line;
-            my @p = split /\|/, $line, -1;
-            $pacientes{$p[0]} = $p[2] || 'Paciente Desconocido';
-        }
-        close $fhp;
+    for my $p (@{ leer_pacientes_para_sesion($sd) }) {
+        $pacientes{$p->[0]} = $p->[2] || 'Paciente Desconocido' if @$p >= 3;
     }
     
     my %medicos;
@@ -279,15 +273,8 @@ elsif ($action eq 'get_surgical_record') {
 
     # Si no existe, construir desde quirofano.dat
     my %pacientes;
-    my $pac_file = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'pacientes.dat');
-    if (-e $pac_file && open my $fhp, '<:encoding(UTF-8)', $pac_file) {
-        my $hdr = <$fhp>;
-        while (my $line = <$fhp>) {
-            chomp $line;
-            my @p = split /\|/, $line, -1;
-            $pacientes{$p[0]} = $p[2] || 'Paciente Desconocido';
-        }
-        close $fhp;
+    for my $p (@{ leer_pacientes_para_sesion($sd) }) {
+        $pacientes{$p->[0]} = $p->[2] || 'Paciente Desconocido' if @$p >= 3;
     }
 
     my %medicos;

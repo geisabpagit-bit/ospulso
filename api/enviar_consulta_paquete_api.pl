@@ -16,6 +16,7 @@ require File::Spec->catfile($FindBin::Bin, '..', 'auth', 'check_session.pl');
 require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'permisos_utils.pl');
 require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'org_branding_utils.pl');
 require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'mail_utils.pl');
+use utils::pacientes_repo qw(buscar_paciente_por_id);
 
 my $q = CGI->new;
 my $session_data = eval { check_session($q) } || {};
@@ -118,23 +119,15 @@ unless (keys %$consulta) {
     _json_out({ ok => JSON::PP::false, msg => "No se localizó la consulta $id_consulta." }, '404 Not Found');
 }
 
-# 2. Cargar Paciente, Médico y Organización Real (Cero Hardcodes)
+# 2. Cargar Paciente, Médico y Organización Real (bóveda multitenant)
 my $pac_nom = 'Paciente';
 my $pac_tenant = '';
-my $pac_file = File::Spec->catfile($dat_dir, 'pacientes.dat');
-if ($id_paciente ne '' && -e $pac_file && open(my $fhp, '<:encoding(UTF-8)', $pac_file)) {
-    <$fhp>;
-    while (my $lp = <$fhp>) {
-        chomp $lp;
-        next if $lp =~ /^\s*$/;
-        my @p = split /\|/, $lp, -1;
-        if (($p[0] // '') eq $id_paciente) {
-            $pac_nom    = $p[2] || 'Paciente';
-            $pac_tenant = $p[13] || '';
-            last;
-        }
+if ($id_paciente ne '') {
+    my $p_row = buscar_paciente_por_id($id_paciente, $session_data->{id_empresa} // '0', dat_dir => $dat_dir);
+    if ($p_row) {
+        $pac_nom    = $p_row->[2] || 'Paciente';
+        $pac_tenant = $p_row->[13] || '';
     }
-    close($fhp);
 }
 
 my $medico = utils::org_branding_utils::cargar_datos_medico($consulta->{id_medico}, $session_data->{usuario}, '../');

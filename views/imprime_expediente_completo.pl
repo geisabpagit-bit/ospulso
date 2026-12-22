@@ -13,6 +13,7 @@ use lib "$FindBin::Bin/..";
 require File::Spec->catfile($FindBin::Bin, '..', 'auth', 'check_session.pl');
 require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'org_branding_utils.pl');
 use utils::db_manager qw(leer_tabla);
+use utils::pacientes_repo qw(buscar_paciente_por_id resolver_rutas_pacientes cargar_antecedentes_paciente_tenant);
 
 my $q = CGI->new;
 my $session_data = check_session($q);
@@ -27,27 +28,25 @@ my $rol_emisor = $session_data->{role} || 'Médico';
 
 binmode STDOUT, ":utf8";
 
-# 1. Cargar Datos del Paciente (dat/pacientes.dat)
+# 1. Cargar Datos del Paciente (bóveda multitenant con fallback)
 my $paciente = {};
-my $res_pacientes = leer_tabla(File::Spec->catfile($FindBin::Bin, '..', 'dat', 'pacientes.dat'), '\|');
-foreach my $c (@$res_pacientes) {
-    if ($c->[0] eq $id_paciente) {
-        $paciente = {
-            id_paciente => $c->[0],
-            tenant      => $c->[1] // '',
-            nombre      => $c->[2] // 'Paciente Sin Nombre',
-            rfc         => $c->[3] // '',
-            curp        => $c->[4] // 'SIN CURP',
-            email       => $c->[5] // 'Sin correo registrado',
-            f_nac       => $c->[6] // '',
-            sexo        => $c->[7] // 'N/A',
-            ocupacion   => $c->[8] // 'No especificada',
-            e_civil     => $c->[9] // 'No especificado',
-            tipo_sangre => $c->[11] // 'Desconocido',
-            tel         => $c->[12] // 'Sin teléfono registrado'
-        };
-        last;
-    }
+my $org_ctx = $session_data->{id_empresa} // '0';
+my $c_pac = buscar_paciente_por_id($id_paciente, $org_ctx);
+if ($c_pac) {
+    $paciente = {
+        id_paciente => $c_pac->[0],
+        tenant      => $c_pac->[1] // '',
+        nombre      => $c_pac->[2] // 'Paciente Sin Nombre',
+        rfc         => $c_pac->[3] // '',
+        curp        => $c_pac->[4] // 'SIN CURP',
+        email       => $c_pac->[5] // 'Sin correo registrado',
+        f_nac       => $c_pac->[6] // '',
+        sexo        => $c_pac->[7] // 'N/A',
+        ocupacion   => $c_pac->[8] // 'No especificada',
+        e_civil     => $c_pac->[9] // 'No especificado',
+        tipo_sangre => $c_pac->[11] // 'Desconocido',
+        tel         => $c_pac->[12] // 'Sin teléfono registrado'
+    };
 }
 
 unless ($paciente->{id_paciente}) {
@@ -90,9 +89,10 @@ if ($paciente->{f_nac} =~ /^(\d{4})-(\d{2})-(\d{2})$/) {
     $edad_txt = "$edad años";
 }
 
-# 1.1 Cargar Domicilio Habitual del Paciente (Prioridad: dat/pacientes_domicilio.dat -> JSON en antecedentes)
+# 1.1 Cargar Domicilio Habitual del Paciente (bóveda multitenant)
 my $domicilio_paciente = 'No registrado';
-my $dom_file = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'pacientes_domicilio.dat');
+my $rutas_p_imp = resolver_rutas_pacientes($org_ctx);
+my $dom_file = $rutas_p_imp->{domicilio};
 if (-e $dom_file && open(my $fhd, '<:encoding(UTF-8)', $dom_file)) {
     while (my $dline = <$fhd>) {
         chomp $dline;
@@ -115,7 +115,7 @@ if (-e $dom_file && open(my $fhd, '<:encoding(UTF-8)', $dom_file)) {
 }
 
 if ($domicilio_paciente eq 'No registrado') {
-    my $ant_path = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'pacientes_antecedentes.dat');
+    my $ant_path = $rutas_p_imp->{antecedentes};
     if (-e $ant_path && open(my $fha, '<:encoding(UTF-8)', $ant_path)) {
         <$fha>;
         while (my $la = <$fha>) {

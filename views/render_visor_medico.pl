@@ -15,6 +15,7 @@ use File::Spec;
 # --- CONFIGURACIÃ“N DE RUTAS ABSOLUTAS ---
 require File::Spec->catfile($FindBin::Bin, '..', 'auth', 'check_session.pl');
 use utils::db_manager qw(leer_tabla);
+use utils::pacientes_repo qw(buscar_paciente_por_id);
 
 my $q = CGI->new;
 my $session_data = check_session();
@@ -27,10 +28,7 @@ if (!$session_data->{session_ok}) {
 
 my $id_target = $q->param('id') || '';
 
-my $PACIENTES_FILE = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'pacientes.dat');
 my $ESTUDIOS_FILE  = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'estudios.dat');
-
-my $pacientes_ref = leer_tabla($PACIENTES_FILE, '\|');
 my $estudios_ref  = leer_tabla($ESTUDIOS_FILE, '\|');
 
 my $paciente_info = {
@@ -40,13 +38,11 @@ my $paciente_info = {
     sexo        => '-',
 };
 
-foreach my $p (@$pacientes_ref) {
-    if ($p->[0] eq $id_target) {
-        $paciente_info->{nombre} = $p->[2] || 'Desconocido';
-        $paciente_info->{f_nac}  = $p->[6] || '-';
-        $paciente_info->{sexo}   = $p->[7] || '-';
-        last;
-    }
+my $p_found = buscar_paciente_por_id($id_target, $session_data->{id_empresa} // '0');
+if ($p_found) {
+    $paciente_info->{nombre} = $p_found->[2] || 'Desconocido';
+    $paciente_info->{f_nac}  = $p_found->[6] || '-';
+    $paciente_info->{sexo}   = $p_found->[7] || '-';
 }
 
 my $est_modalidad = '-';

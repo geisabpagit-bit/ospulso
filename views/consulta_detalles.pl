@@ -17,6 +17,7 @@ require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'permisos_utils.pl');
 require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'org_branding_utils.pl');
 require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'mail_utils.pl');
 use utils::db_manager qw(leer_tabla);
+use utils::pacientes_repo qw(buscar_paciente_por_id);
 
 $CGI::POST_MAX = 12 * 1024 * 1024;
 
@@ -215,9 +216,7 @@ my $d = $consulta->{data} || {};
 fix_hash_utf8($consulta);
 fix_hash_utf8($d);
 
-# 2. Cargar Paciente Real (dat/pacientes.dat)
-my $path_pacientes = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'pacientes.dat');
-my $res_pacientes  = -f $path_pacientes ? (eval { leer_tabla($path_pacientes, '\|') } || []) : [];
+# 2. Cargar Paciente Real (bóveda multitenant con fallback)
 my $paciente = {
     id        => $consulta->{id_paciente} || '',
     nombre    => 'Sin registro',
@@ -232,23 +231,20 @@ my $paciente = {
     tenant    => ''
 };
 
-foreach my $p (@$res_pacientes) {
-    next if ($p->[0] // '') =~ /^ID_PACIENTE$/i;
-    if (($p->[0] // '') eq ($consulta->{id_paciente} || '')) {
-        $paciente->{id}        = $p->[0];
-        $paciente->{nombre}    = $p->[2] // 'Sin registro';
-        $paciente->{curp}      = $p->[4] // '';
-        $paciente->{email}     = $p->[5] // '';
-        $paciente->{fecha_nac} = $p->[6] // '';
-        $paciente->{sexo}      = $p->[7] // '';
-        $paciente->{ts}        = $p->[11] // '';
-        $paciente->{telefono}  = $p->[12] // '';
-        $paciente->{tenant}    = $p->[13] // '';
-        $paciente->{alergias}  = $p->[15] // '';
-        $paciente->{email}    =~ s/^\s+|\s+$//g;
-        $paciente->{telefono} =~ s/^\s+|\s+$//g;
-        last;
-    }
+my $p_row = buscar_paciente_por_id($consulta->{id_paciente} || '', $session_data->{id_empresa} // '0');
+if ($p_row) {
+    $paciente->{id}        = $p_row->[0];
+    $paciente->{nombre}    = $p_row->[2] // 'Sin registro';
+    $paciente->{curp}      = $p_row->[4] // '';
+    $paciente->{email}     = $p_row->[5] // '';
+    $paciente->{fecha_nac} = $p_row->[6] // '';
+    $paciente->{sexo}      = $p_row->[7] // '';
+    $paciente->{ts}        = $p_row->[11] // '';
+    $paciente->{telefono}  = $p_row->[12] // '';
+    $paciente->{tenant}    = $p_row->[13] // '';
+    $paciente->{alergias}  = $p_row->[15] // '';
+    $paciente->{email}    =~ s/^\s+|\s+$//g;
+    $paciente->{telefono} =~ s/^\s+|\s+$//g;
 }
 if ($paciente->{fecha_nac} =~ /^(\d{4})-(\d{2})-(\d{2})$/) {
     my ($y, $m, $day) = ($1, $2, $3);

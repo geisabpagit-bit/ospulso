@@ -16,6 +16,7 @@ require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'org_branding_utils.pl
 use Digest::SHA qw(sha256_hex);
 use Encode qw(encode_utf8);
 use utils::db_manager qw(leer_tabla);
+use utils::pacientes_repo qw(buscar_paciente_por_id);
 
 my $q = CGI->new;
 my $session_data = check_session($q);
@@ -91,30 +92,21 @@ my $paciente = {
 };
 
 if ($id_paciente) {
-    my $pac_file = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'pacientes.dat');
-    if (-e $pac_file && open my $fhp, '<:encoding(UTF-8)', $pac_file) {
-        my $hdr = <$fhp>;
-        while (my $line = <$fhp>) {
-            chomp $line;
-            my @p = split /\|/, $line, -1;
-            if ($p[0] eq $id_paciente) {
-                my $edad = 'N/A';
-                if ($p[6] && $p[6] =~ /(\d{4})/) {
-                    $edad = ((localtime)[5] + 1900) - $1;
-                }
-                $paciente = {
-                    id => $p[0],
-                    nombre => $p[2] || 'Paciente',
-                    curp => $p[4] || 'N/A',
-                    edad => $edad,
-                    sexo => $p[7] || 'N/A',
-                    sangre => $p[11] || 'N/A',
-                    alergias => $p[13] || 'Negadas'
-                };
-                last;
-            }
+    my $p_row = buscar_paciente_por_id($id_paciente, $session_data->{id_empresa} // '0');
+    if ($p_row) {
+        my $edad = 'N/A';
+        if ($p_row->[6] && $p_row->[6] =~ /(\d{4})/) {
+            $edad = ((localtime)[5] + 1900) - $1;
         }
-        close $fhp;
+        $paciente = {
+            id => $p_row->[0],
+            nombre => $p_row->[2] || 'Paciente',
+            curp => $p_row->[4] || 'N/A',
+            edad => $edad,
+            sexo => $p_row->[7] || 'N/A',
+            sangre => $p_row->[11] || 'N/A',
+            alergias => $p_row->[13] || 'Negadas'
+        };
     }
 }
 

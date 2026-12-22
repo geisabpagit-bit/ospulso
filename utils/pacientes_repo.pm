@@ -25,6 +25,9 @@ our @EXPORT_OK = qw(
     obtener_siguiente_id_paciente
     garantizar_id_quemado_paciente
     leer_pacientes_tenant
+    leer_todos_pacientes
+    leer_pacientes_para_sesion
+    buscar_paciente_por_id
     guardar_paciente_tenant
     actualizar_pacientes_tenant
     eliminar_paciente_de_tenant
@@ -291,6 +294,107 @@ sub leer_pacientes_tenant {
     }
     close($fh);
     return \@rows;
+}
+
+# Lee TODOS los pacientes de todas las bóvedas dat/tenants/*/pacientes.dat (o fallback legado)
+sub leer_todos_pacientes {
+    my (%opts) = @_;
+    my $dat_dir      = resolver_dat_dir($opts{dat_dir});
+    my $tenants_root = File::Spec->catdir($dat_dir, 'tenants');
+    my @all_rows     = ();
+    my %seen_ids     = ();
+
+    if (-d $tenants_root && opendir(my $dh, $tenants_root)) {
+        for my $entry (sort readdir($dh)) {
+            next if $entry =~ /^\./;
+            my $pf = File::Spec->catfile($tenants_root, $entry, 'pacientes.dat');
+            next unless -e $pf;
+            if (open(my $fh, '<:encoding(UTF-8)', $pf)) {
+                flock($fh, LOCK_SH);
+                my $primera = 1;
+                while (my $line = <$fh>) {
+                    $line =~ s/\r?\n$//;
+                    next if $line =~ /^\s*$/ || $line =~ /^\s*#/;
+                    if ($primera && $line =~ /^ID_PACIENTE\|/i) {
+                        $primera = 0;
+                        next;
+                    }
+                    $primera = 0;
+                    my @cols = split /\|/, $line, -1;
+                    my $pid  = $cols[0] // '';
+                    next if $pid eq '' || $seen_ids{$pid}++;
+                    push @all_rows, \@cols;
+                }
+                close($fh);
+            }
+        }
+        closedir($dh);
+        return \@all_rows if @all_rows;
+    }
+
+    # Fallback a dat/pacientes.dat legado si aún no hay bóvedas
+    my $leg = File::Spec->catfile($dat_dir, 'pacientes.dat');
+    if (-e $leg && open(my $fh, '<:encoding(UTF-8)', $leg)) {
+        flock($fh, LOCK_SH);
+        my $primera = 1;
+        while (my $line = <$fh>) {
+            $line =~ s/\r?\n$//;
+            next if $line =~ /^\s*$/ || $line =~ /^\s*#/;
+            if ($primera && $line =~ /^ID_PACIENTE\|/i) {
+                $primera = 0;
+                next;
+            }
+            $primera = 0;
+            my @cols = split /\|/, $line, -1;
+            push @all_rows, \@cols;
+        }
+        close($fh);
+    }
+    return \@all_rows;
+}
+
+# Helper inteligente: si es Administrador Global lee todos los tenants; si es usuario de org lee solo su bóveda
+sub leer_pacientes_para_sesion {
+    my ($sd, %opts) = @_;
+    my $role   = (ref $sd eq 'HASH') ? ($sd->{role} // '') : '';
+    my $id_emp = (ref $sd eq 'HASH') ? ($sd->{id_empresa} // '0') : ($sd // '0');
+    if ($role eq 'Administrador Global' || $role eq 'Paciente') {
+        return leer_todos_pacientes(%opts);
+    }
+    return leer_pacientes_tenant($id_emp, %opts);
+}
+
+# Busca un paciente por ID (usa id_empresa si se conoce; si no, resuelve vía índice portal O(1) o escaneo)
+sub buscar_paciente_por_id {
+    my ($id_pac, $id_empresa, %opts) = @_;
+    return undef unless defined $id_pac && $id_pac ne '';
+    my $dat_dir = resolver_dat_dir($opts{dat_dir});
+
+    my $org_target = (defined $id_empresa && $id_empresa ne '' && $id_empresa ne '0')
+        ? $id_empresa
+        : resolver_tenant_por_id_paciente($id_pac, $dat_dir);
+
+    if ($org_target ne '') {
+        my $rows = leer_pacientes_tenant($org_target, dat_dir => $dat_dir);
+        for my $r (@$rows) {
+            return $r if defined $r->[0] && $r->[0] eq $id_pac;
+        }
+    }
+
+    # Fallback: buscar en el índice si aún no se intentó o en todos los tenants
+    my $idx_org = resolver_tenant_por_id_paciente($id_pac, $dat_dir);
+    if ($idx_org ne '' && $idx_org ne $org_target) {
+        my $rows = leer_pacientes_tenant($idx_org, dat_dir => $dat_dir);
+        for my $r (@$rows) {
+            return $r if defined $r->[0] && $r->[0] eq $id_pac;
+        }
+    }
+
+    my $all = leer_todos_pacientes(dat_dir => $dat_dir);
+    for my $r (@$all) {
+        return $r if defined $r->[0] && $r->[0] eq $id_pac;
+    }
+    return undef;
 }
 
 # --- ÍNDICE GLOBAL LIGERO PARA PORTAL PACIENTE Y VALIDACIÓN QR ---

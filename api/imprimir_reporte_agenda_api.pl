@@ -13,6 +13,7 @@ use lib "$FindBin::Bin/..";
 
 require File::Spec->catfile($FindBin::Bin, '..', 'auth', 'check_session.pl');
 use utils::db_manager qw(leer_tabla);
+use utils::pacientes_repo qw(leer_pacientes_para_sesion);
 
 my $q = CGI->new;
 my $session_data = check_session($q);
@@ -145,19 +146,11 @@ if (-e $file_usu && open my $fhu, '<:encoding(UTF-8)', $file_usu) {
     close $fhu;
 }
 
-# 4. Precargar Pacientes desde pacientes.dat
+# 4. Precargar Pacientes desde bóveda multitenant
 my %pacs_nombres;
-my $pac_file = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'pacientes.dat');
-if (-e $pac_file && open my $fhp, '<:encoding(UTF-8)', $pac_file) {
-    my $cnt = 0;
-    while (my $l = <$fhp>) {
-        $cnt++;
-        $l =~ s/\R//g;
-        next if $cnt == 1 || $l =~ /^\s*$/;
-        my @p = split(/\|/, $l);
-        $pacs_nombres{$p[0]} = $p[2] if scalar(@p) >= 3;
-    }
-    close $fhp;
+my $pacs_rep_rows = leer_pacientes_para_sesion($session_data);
+for my $p (@$pacs_rep_rows) {
+    $pacs_nombres{$p->[0]} = $p->[2] if scalar(@$p) >= 3;
 }
 
 # 5. Calcular Rango de Fechas según tipo de reporte

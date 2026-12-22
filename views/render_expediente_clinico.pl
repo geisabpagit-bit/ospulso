@@ -21,6 +21,7 @@ require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'sub_bottom_nav.pl');
 require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'sub_sidebar.pl');
 require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'permisos_utils.pl');
 use utils::db_manager qw(leer_tabla);
+use utils::pacientes_repo qw(leer_pacientes_para_sesion cargar_antecedentes_paciente_tenant cargar_domicilio_paciente_tenant);
 
 my $q = CGI->new;
 my $session_data = check_session();
@@ -5050,7 +5051,9 @@ sub calcular_edad {
 }
 
 sub cargar_datos_paciente {
-    my ($id) = @_; my $res = leer_tabla(File::Spec->catfile($FindBin::Bin, '..', 'dat', 'pacientes.dat'), '\|');
+    my ($id) = @_;
+    my $org_ctx = $session_data->{id_empresa} // '0';
+    my $res = leer_pacientes_para_sesion($session_data);
     foreach my $c (@$res) { if ($c->[0] eq $id) { 
         my $n = $c->[2]//'';
         my $pac_data = { 
@@ -5073,49 +5076,12 @@ sub cargar_datos_paciente {
             antecedentes => {}
         }; 
 
-        my $ant_file = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'pacientes_antecedentes.dat');
-        if (-e $ant_file && open(my $fha, '<:encoding(UTF-8)', $ant_file)) {
-            while (my $aline = <$fha>) {
-                chomp $aline;
-                next if $aline =~ /^\s*$/;
-                my @av = split /\|/, $aline, -1;
-                if (@av >= 3 && $av[0] eq $id) {
-                    $pac_data->{tutor} = $av[1] || '';
-                        eval {
-                            $pac_data->{antecedentes} = JSON::PP->new->decode($av[2]);
-                        } || eval {
-                            $pac_data->{antecedentes} = JSON::PP->new->utf8(1)->decode($av[2]);
-                        };
-                    last;
-                }
-            }
-            close $fha;
-        }
-
-        my $dom_file = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'pacientes_domicilio.dat');
-        $pac_data->{domicilio} = {
-            cp => '', entidad => '', municipio => '', colonia => '', calle => '', num_ext => '', num_int => ''
-        };
-        if (-e $dom_file && open(my $fhd, '<:encoding(UTF-8)', $dom_file)) {
-            while (my $dline = <$fhd>) {
-                chomp $dline;
-                next if $dline =~ /^\s*$/ || $dline =~ /^ID_PACIENTE/i;
-                my @dv = split /\|/, $dline, -1;
-                if (@dv >= 8 && $dv[0] eq $id) {
-                    $pac_data->{domicilio} = {
-                        cp        => $dv[1] // '',
-                        entidad   => $dv[2] // '',
-                        municipio => $dv[3] // '',
-                        colonia   => $dv[4] // '',
-                        calle     => $dv[5] // '',
-                        num_ext   => $dv[6] // '',
-                        num_int   => $dv[7] // ''
-                    };
-                    last;
-                }
-            }
-            close $fhd;
-        }
+        my ($p_org_row) = split(/:/, $pac_data->{tenant});
+        my $org_real = ($p_org_row && $p_org_row ne '') ? $p_org_row : $org_ctx;
+        my ($tutor_val, $ant_obj) = cargar_antecedentes_paciente_tenant($org_real, $id);
+        $pac_data->{tutor}        = $tutor_val || '';
+        $pac_data->{antecedentes} = (ref $ant_obj eq 'HASH') ? $ant_obj : {};
+        $pac_data->{domicilio}    = cargar_domicilio_paciente_tenant($org_real, $id);
 
         return $pac_data;
     } }

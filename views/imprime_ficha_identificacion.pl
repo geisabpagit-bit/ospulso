@@ -12,6 +12,7 @@ use lib "$FindBin::Bin/..";
 
 require File::Spec->catfile($FindBin::Bin, '..', 'auth', 'check_session.pl');
 require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'org_branding_utils.pl');
+use utils::pacientes_repo qw(buscar_paciente_por_id);
 
 my $q = CGI->new;
 my $session_data = check_session($q);
@@ -26,33 +27,24 @@ my $p = {};
 
 eval {
     binmode STDOUT, ':utf8';
-    my $archivo = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'pacientes.dat');
-    die "No se pudo abrir $archivo" unless -e $archivo;
-
-    open(my $fh, '<:encoding(UTF-8)', $archivo) or die "Error IO: $!";
-    while (my $l = <$fh>) {
-        chomp $l;
-        my @c = split /\|/, $l, -1;
-        if (($c[0] // '') eq $id_paciente) {
-            $p = {
-                id           => $c[0],
-                nombre       => $c[2] // 'Sin registro',
-                rfc          => $c[3] // 'Sin registro',
-                curp         => $c[4] // 'Sin registro',
-                correo       => $c[5] // 'Sin registro',
-                fnac         => $c[6] // 'Sin registro',
-                sexo         => $c[7] // 'Sin registro',
-                ocupacion    => $c[8] // 'Sin registro',
-                estado_civil => $c[9] // 'Sin registro',
-                nacionalidad => $c[10] // 'Sin registro',
-                sangre       => $c[11] // 'N/D',
-                telefono     => $c[12] // 'Sin registro',
-                tenant       => $c[13] // ''
-            };
-            last;
-        }
+    my $c = buscar_paciente_por_id($id_paciente, $session_data->{id_empresa} // '0');
+    if ($c) {
+        $p = {
+            id           => $c->[0],
+            nombre       => $c->[2] // 'Sin registro',
+            rfc          => $c->[3] // 'Sin registro',
+            curp         => $c->[4] // 'Sin registro',
+            correo       => $c->[5] // 'Sin registro',
+            fnac         => $c->[6] // 'Sin registro',
+            sexo         => $c->[7] // 'Sin registro',
+            ocupacion    => $c->[8] // 'Sin registro',
+            estado_civil => $c->[9] // 'Sin registro',
+            nacionalidad => $c->[10] // 'Sin registro',
+            sangre       => $c->[11] // 'N/D',
+            telefono     => $c->[12] // 'Sin registro',
+            tenant       => $c->[13] // ''
+        };
     }
-    close($fh);
     die "Paciente no hallado" unless $p->{id};
 };
 if ($@) {

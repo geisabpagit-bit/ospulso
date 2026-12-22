@@ -19,6 +19,7 @@ require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'permisos_utils.pl');
 require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'org_branding_utils.pl');
 require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'mail_utils.pl');
 use utils::db_manager qw(leer_tabla);
+use utils::pacientes_repo qw(buscar_paciente_por_id);
 
 my $q = CGI->new;
 my $session_data = eval { check_session($q) } || {};
@@ -412,8 +413,6 @@ if (ref($items) eq 'ARRAY') {
 # 4. RESOLVER PACIENTE, MÉDICO, ORGANIZACIÓN REAL Y URL DE RETORNO
 # -------------------------------------------------------------------
 my $target_pac_id = ($receta_row ? $receta_row->[2] : '') || $consulta_raw->{id_paciente} || $id_paciente_req || '';
-my $pac_file = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'pacientes.dat');
-my $res_pac  = -f $pac_file ? (eval { leer_tabla($pac_file, '\|') } || []) : [];
 
 my $paciente = {
     id        => $target_pac_id,
@@ -430,21 +429,18 @@ my $paciente = {
 };
 
 if ($target_pac_id ne '') {
-    foreach my $p (@$res_pac) {
-        next if ($p->[0] // '') =~ /^ID_PACIENTE$/i;
-        if (($p->[0] // '') eq $target_pac_id) {
-            $paciente->{id}        = $p->[0];
-            $paciente->{nombre}    = $p->[2] // 'Sin registro';
-            $paciente->{curp}      = $p->[4] // '';
-            $paciente->{email}     = $p->[5] // '';
-            $paciente->{fecha_nac} = $p->[6] // '';
-            $paciente->{sexo}      = $p->[7] // '';
-            $paciente->{ts}        = $p->[11] // '';
-            $paciente->{telefono}  = $p->[12] // '';
-            $paciente->{tenant}    = $p->[13] // '';
-            $paciente->{alergias}  = $p->[15] // '';
-            last;
-        }
+    my $p = buscar_paciente_por_id($target_pac_id, $session_data->{id_empresa} // '0');
+    if ($p) {
+        $paciente->{id}        = $p->[0];
+        $paciente->{nombre}    = $p->[2] // 'Sin registro';
+        $paciente->{curp}      = $p->[4] // '';
+        $paciente->{email}     = $p->[5] // '';
+        $paciente->{fecha_nac} = $p->[6] // '';
+        $paciente->{sexo}      = $p->[7] // '';
+        $paciente->{ts}        = $p->[11] // '';
+        $paciente->{telefono}  = $p->[12] // '';
+        $paciente->{tenant}    = $p->[13] // '';
+        $paciente->{alergias}  = $p->[15] // '';
     }
 }
 

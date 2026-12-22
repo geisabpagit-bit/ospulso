@@ -10,7 +10,8 @@ use LWP::UserAgent;
 use HTTP::Request;
 use File::Basename;
 use lib '..';
-use utils::db_manager qw(leer_tabla); 
+use utils::db_manager qw(leer_tabla);
+use utils::pacientes_repo qw(leer_pacientes_para_sesion buscar_paciente_por_id);
 use Fcntl qw(:flock);
 
 # ==========================================================
@@ -669,20 +670,12 @@ sub enviar_eventos_oficial {
         close $fh_u;
     }
 
-    # Precargar teléfonos de pacientes
+    # Precargar teléfonos de pacientes (bóveda multitenant)
     my %pacs_telefonos;
-    my $pac_file = "$dirname/../dat/pacientes.dat";
-    if (-e $pac_file && open my $fh_p, '<:encoding(UTF-8)', $pac_file) {
-        my $cnt = 0;
-        while (my $l = <$fh_p>) {
-            $cnt++;
-            $l =~ s/\R//g;
-            next if $cnt == 1 || $l =~ /^\s*$/;
-            my @p = split(/\|/, $l);
-            next unless scalar(@p) >= 13;
-            $pacs_telefonos{$p[0]} = $p[12] // '';
-        }
-        close $fh_p;
+    my $pacs_tel_rows = leer_pacientes_para_sesion($session_data);
+    for my $p (@$pacs_tel_rows) {
+        next unless @$p >= 13;
+        $pacs_telefonos{$p->[0]} = $p->[12] // '';
     }
 
     foreach my $c (@$arr) {
@@ -950,31 +943,15 @@ sub obtener_access_token {
 }
 
 sub obtener_nombre_paciente {
-    my ($id, $id_negocio) = @_; 
-    my $pac_file = "$dirname/../dat/pacientes.dat";
-    my $r = leer_tabla($pac_file, '\|');
-    if ($id_negocio) {
-        foreach my $f (@$r) {
-            my ($org) = split(/:/, $f->[13] // '');
-            return $f->[2] if $f->[0] eq $id && $org eq $id_negocio;
-        }
-    }
-    foreach my $f (@$r) { return $f->[2] if $f->[0] eq $id; }
-    return "Paciente $id";
+    my ($id, $id_negocio) = @_;
+    my $f = buscar_paciente_por_id($id, $id_negocio || ($session_data->{id_empresa} // '0'));
+    return ($f && $f->[2]) ? $f->[2] : "Paciente $id";
 }
 
 sub obtener_correo_paciente {
-    my ($id, $id_negocio) = @_; 
-    my $pac_file = "$dirname/../dat/pacientes.dat";
-    my $r = leer_tabla($pac_file, '\|');
-    if ($id_negocio) {
-        foreach my $f (@$r) {
-            my ($org) = split(/:/, $f->[13] // '');
-            return $f->[5] if $f->[0] eq $id && $org eq $id_negocio;
-        }
-    }
-    foreach my $f (@$r) { return $f->[5] if $f->[0] eq $id; }
-    return "";
+    my ($id, $id_negocio) = @_;
+    my $f = buscar_paciente_por_id($id, $id_negocio || ($session_data->{id_empresa} // '0'));
+    return ($f && defined $f->[5]) ? $f->[5] : "";
 }
 
 sub responder_json {
