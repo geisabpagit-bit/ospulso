@@ -10,9 +10,31 @@ sub render_header {
     my %args = @_;
     my $usuario = $args{usuario} // 'Invitado';
     my $role    = $args{role}    // 'Visitante';
-    my $titulo  = $args{titulo}  // 'Software Dental Mexicano';
+    my $titulo  = $args{titulo}  // 'OSpulso';
     my $skip    = $args{skip_header} // 0;
     my $show_nav = $args{show_nav_content} // 1;
+
+    # Título HTML sin duplicar marca OSpulso y Breadcrumb libre de etiquetas legacy (SDM / Software Dental Mexicano)
+    my $page_title = ($titulo =~ /ospulso/i) ? $titulo : "$titulo - OSpulso";
+    my $breadcrumb_text = (defined $args{breadcrumb} && $args{breadcrumb} ne '') ? $args{breadcrumb} : $titulo;
+    if (!defined $args{breadcrumb} || $args{breadcrumb} eq '') {
+        $breadcrumb_text =~ s/\s*[-|]\s*OSpulso(?:\s+Diamond)?\s*$//i;
+        $breadcrumb_text =~ s/^\s*(?:SDM\s+Digital|Software\s+Dental\s+Mexicano)\s*[-|:]\s*//i;
+    }
+    my $breadcrumb_parents_html = '';
+    my $bc_parent = $args{breadcrumb_parent};
+    if (ref($bc_parent) eq 'HASH' && ($bc_parent->{label} // '') ne '') {
+        my $plabel = $bc_parent->{label};
+        my $phref  = $bc_parent->{href} // '#';
+        $breadcrumb_parents_html .= qq{                    <li class="breadcrumb-item"><a href="$phref" class="text-decoration-none text-muted">$plabel</a></li>\n};
+    } elsif (ref($bc_parent) eq 'ARRAY') {
+        for my $item (@$bc_parent) {
+            next unless ref($item) eq 'HASH' && ($item->{label} // '') ne '';
+            my $plabel = $item->{label};
+            my $phref  = $item->{href} // '#';
+            $breadcrumb_parents_html .= qq{                    <li class="breadcrumb-item"><a href="$phref" class="text-decoration-none text-muted">$plabel</a></li>\n};
+        }
+    }
 
     my $iniciales = '';
     my @nombres = split(/\s+/, $usuario);
@@ -195,7 +217,7 @@ sub render_header {
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>$titulo | OSPulso Diamond</title>
+    <title>$page_title</title>
     <script>window.OS_SESSION_TIMEOUT = $global_timeout_mins;</script>
 
     <!-- OSPulso Brand Identity (Favicons) -->
@@ -565,7 +587,7 @@ $role_switcher_navbar
             <nav aria-label="breadcrumb">
                 <ol class="breadcrumb m-0 plus-jakarta fw-semibold" style="font-size: 0.75rem;">
                     <li class="breadcrumb-item"><a href="inicial.pl" class="text-decoration-none text-muted"><i class="bi bi-house-door-fill me-1"></i>Inicio</a></li>
-                    <li class="breadcrumb-item active text-primary" aria-current="page">$titulo</li>
+$breadcrumb_parents_html                    <li class="breadcrumb-item active text-primary" aria-current="page">$breadcrumb_text</li>
                 </ol>
             </nav>
         </div>

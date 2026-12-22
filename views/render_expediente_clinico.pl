@@ -101,11 +101,16 @@ if ($paciente) {
 }
 
 print $q->header(-type => 'text/html', -charset => 'UTF-8');
+my $bc_parent_exp = (($session_data->{role} // '') eq 'Paciente')
+    ? undef
+    : { label => 'Pacientes', href => 'pacientes.pl' };
 render_header(
-    usuario     => $session_data->{usuario}, 
-    role        => $session_data->{role}, 
-    titulo      => 'SDM Digital - Expediente Unificado', 
-    skip_header => 1
+    usuario           => $session_data->{usuario}, 
+    role              => $session_data->{role}, 
+    titulo            => 'Expediente Paciente - OSpulso', 
+    breadcrumb        => 'Expediente Paciente',
+    breadcrumb_parent => $bc_parent_exp,
+    skip_header       => 1
 );
 
 if ($paciente) {
@@ -1748,7 +1753,7 @@ HTML
                     </div>
                     <div class="exp-mt-tier2-actions">
                         <a href="render_visor_medico.pl?id=$paciente->{id_paciente}" target="_blank" class="exp-btn-tier-primary">
-                            <i class="bi bi-display"></i><span>Lanzar SDM Viewer</span>
+                            <i class="bi bi-display"></i><span>Lanzar Visor OSpulso</span>
                         </a>
                     </div>
                 </div>
