@@ -7,7 +7,11 @@ use CGI;
 use JSON::PP;
 use Digest::SHA qw(sha256_hex);
 use lib '..';
+use Fcntl qw(:flock);
+use FindBin;
+use File::Spec;
 use utils::db_manager qw(leer_tabla obtener_nuevo_id guardar_registro actualizar_archivo);
+require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'sync_empleadosmun_utils.pl');
 
 # Forzamos STDOUT a utf8
 binmode STDOUT, ":utf8";
@@ -58,32 +62,39 @@ if ($input->{accion} eq 'crear') {
         exit;
     }
 
-    # Búsqueda de Duplicados Críticos
+    # Búsqueda de Duplicados Críticos (aislada por organización/tenant y expedientes activos)
+    my $mi_org_crear = $session_data->{id_empresa} // '0';
     my $registros = leer_tabla('../dat/pacientes.dat', '\|');
     foreach my $r (@$registros) {
         next unless @$r >= 6; # Safety bounds
+        next if ($r->[0] // '') =~ /^ID_PACIENTE$/i;
+        my ($org_pac) = split(/:/, $r->[13] // '');
+        $org_pac //= '';
+        next unless ($org_pac eq $mi_org_crear || ($mi_org_crear eq '0' && $org_pac eq ''));
+        my $est_pac = (defined $r->[14] && uc($r->[14]) eq 'INACTIVO') ? 'INACTIVO' : 'ACTIVO';
+        next if $est_pac eq 'INACTIVO';
+
         if ($nombre && lc($r->[2]) eq lc($nombre)) {
             print "Content-Type: application/json; charset=UTF-8\n\n";
-            print JSON::PP->new->utf8(0)->encode({ok=>0, msg=>"Inconsistencia: Un expediente con este nombre idéntico ya existe."});
+            print JSON::PP->new->utf8(0)->encode({ok=>0, msg=>"Inconsistencia: Un expediente activo con este nombre idéntico ya existe en tu organización."});
             exit;
         }
         if ($rfc && lc($r->[3]) eq lc($rfc)) {
             print "Content-Type: application/json; charset=UTF-8\n\n";
-            print JSON::PP->new->utf8(0)->encode({ok=>0, msg=>"Inconsistencia: Este RFC ($rfc) ya se encuentra resguardado."});
+            print JSON::PP->new->utf8(0)->encode({ok=>0, msg=>"Inconsistencia: Este RFC ($rfc) ya se encuentra resguardado en tu organización."});
             exit;
         }
         if ($curp && uc($r->[4]) eq uc($curp)) {
             print "Content-Type: application/json; charset=UTF-8\n\n";
-            print JSON::PP->new->utf8(0)->encode({ok=>0, msg=>"Inconsistencia: Este CURP ya está amarrado a otro expediente."});
+            print JSON::PP->new->utf8(0)->encode({ok=>0, msg=>"Inconsistencia: Este CURP ya está amarrado a otro expediente en tu organización."});
             exit;
         }
     }
 
     # Creación e Inyección con garantía de unicidad global contra colisiones
     my $max_id = 0;
-    my $registros_exist = leer_tabla('../dat/pacientes.dat', '\|');
-    if ($registros_exist) {
-        foreach my $r (@$registros_exist) {
+    if ($registros) {
+        foreach my $r (@$registros) {
             next if $r->[0] =~ /ID_PACIENTE/i;
             $max_id = $r->[0] if ($r->[0] =~ /^\d+$/ && $r->[0] > $max_id);
         }
@@ -113,17 +124,45 @@ if ($input->{accion} eq 'crear') {
         $input->{nacionalidad} // '',
         $input->{tipo_sangre} // '',
         $input->{telefono} // '',
-        $extra_tenant
+        $extra_tenant,
+        'ACTIVO'
     );
 
-    if (ref $input->{antecedentes} eq 'HASH') {
-        $input->{antecedentes}->{dependencia} = $input->{dependencia} // '';
-        $input->{antecedentes}->{num_empleado_estado} = $input->{num_empleado_estado} // '';
+    my $ant_payload = (ref $input->{antecedentes} eq 'HASH') ? $input->{antecedentes} : {};
+    my $num_emp_in  = $input->{num_empleado_estado} // '';
+    $num_emp_in =~ s/^\s+|\s+$//g;
+    my $dep_in      = $input->{dependencia} // '';
+    $dep_in =~ s/^\s+|\s+$//g;
+    my $id_dep_in   = $input->{id_dependencia} // '';
+    $id_dep_in =~ s/^\s+|\s+$//g;
+    my $rel_in      = $input->{relacion_municipio} // '';
+    $rel_in =~ s/^\s+|\s+$//g;
+    $rel_in = 'Empleado' if $num_emp_in ne '' && $rel_in eq '';
+
+    $ant_payload->{dependencia}         = $dep_in;
+    $ant_payload->{id_dependencia}      = $id_dep_in if $id_dep_in ne '';
+    $ant_payload->{num_empleado_estado} = $num_emp_in;
+    $ant_payload->{relacion_municipio}  = $rel_in if $rel_in ne '' || $num_emp_in ne '';
+    if ($num_emp_in ne '') {
+        $ant_payload->{municipio_estado} = '1';
+        (my $nk = uc($nombre)) =~ tr/ÁÉÍÓÚÜÑáéíóúüñ/AEIOUUNAEIOUUN/;
+        $nk =~ s/\s+/ /g; $nk =~ s/^\s+|\s+$//g;
+        $ant_payload->{emp_source_key} = "${num_emp_in}::${nk}";
     }
     guardar_registro('../dat/pacientes.dat', $nueva_linea);
-    guardar_antecedentes_paciente($id_paciente, $input->{tutor}, $input->{antecedentes});
-    my $dom_data = $input->{domicilio} || ($input->{antecedentes} ? $input->{antecedentes}->{domicilio} : undef) || {};
+    guardar_antecedentes_paciente($id_paciente, $input->{tutor}, $ant_payload);
+    my $dom_data = $input->{domicilio} || ($ant_payload ? $ant_payload->{domicilio} : undef) || {};
     guardar_domicilio_paciente($id_paciente, $dom_data);
+
+    # Proyección SSOT al vuelo hacia empleadosmun_<CLUES>.dat si aplica
+    if ($num_emp_in ne '') {
+        eval {
+            utils::sync_empleadosmun_utils::sincronizar_empleadosmun_desde_pacientes(
+                id_empresa => $mi_org_crear,
+                usuario    => $session_data->{usuario} // 'Sistema',
+            );
+        };
+    }
 
     # ==== REGISTRO DE USUARIO (PORTAL PACIENTE) ====
     # Revisar SaaS Capabilities para ver si el Portal del Paciente está activo para esta organización
@@ -332,14 +371,55 @@ if ($input->{accion} eq 'crear') {
     }
 
     if ($encontrado) {
-        if (ref $input->{antecedentes} eq 'HASH') {
-            $input->{antecedentes}->{dependencia} = $input->{dependencia} // '';
-            $input->{antecedentes}->{num_empleado_estado} = $input->{num_empleado_estado} // '';
+        my $ant_prev    = cargar_antecedentes_existentes($id_target);
+        my $tenia_muni  = (($ant_prev->{num_empleado_estado} // '') ne '') ? 1 : 0;
+        my $ant_payload = (ref $input->{antecedentes} eq 'HASH') ? $input->{antecedentes} : {};
+
+        # Preservar metadatos internos previos (importación, titular, fechas, archivo) que el formulario no edita directamente
+        for my $mk (qw(id_titular_paciente origen_importacion municipio_estado fecha_alta_emp usu_alta_emp estatus_expediente fecha_archivo archivado_por motivo_archivo)) {
+            if (exists $ant_prev->{$mk} && !exists $ant_payload->{$mk}) {
+                $ant_payload->{$mk} = $ant_prev->{$mk};
+            }
         }
+
+        my $num_emp_in = $input->{num_empleado_estado} // '';
+        $num_emp_in =~ s/^\s+|\s+$//g;
+        my $dep_in     = $input->{dependencia} // '';
+        $dep_in =~ s/^\s+|\s+$//g;
+        my $id_dep_in  = $input->{id_dependencia} // '';
+        $id_dep_in =~ s/^\s+|\s+$//g;
+        my $rel_in     = $input->{relacion_municipio} // '';
+        $rel_in =~ s/^\s+|\s+$//g;
+        $rel_in = ($ant_prev->{relacion_municipio} || 'Empleado') if $num_emp_in ne '' && $rel_in eq '';
+
+        $ant_payload->{dependencia}         = $dep_in;
+        $ant_payload->{id_dependencia}      = ($id_dep_in ne '' ? $id_dep_in : ($ant_prev->{id_dependencia} // '')) if $dep_in ne '';
+        $ant_payload->{num_empleado_estado} = $num_emp_in;
+        $ant_payload->{relacion_municipio}  = $num_emp_in ne '' ? $rel_in : '';
+        if ($num_emp_in ne '') {
+            $ant_payload->{municipio_estado} ||= '1';
+            (my $nk = uc($nombre)) =~ tr/ÁÉÍÓÚÜÑáéíóúüñ/AEIOUUNAEIOUUN/;
+            $nk =~ s/\s+/ /g; $nk =~ s/^\s+|\s+$//g;
+            $ant_payload->{emp_source_key} = "${num_emp_in}::${nk}";
+        } else {
+            delete $ant_payload->{emp_source_key};
+        }
+
         actualizar_archivo('../dat/pacientes.dat', "ID_PACIENTE|ID_MEDICO|NOMBRE|RFC|CURP|CORREO|FECHA_NAC|SEXO|OCUPACION|ESTADO_CIVIL|NACIONALIDAD|TIPO_SANGRE|TELEFONO|TENANT|ESTATUS", \@nuevos_registros);
-        guardar_antecedentes_paciente($id_target, $input->{tutor}, $input->{antecedentes});
-        my $dom_data = $input->{domicilio} || ($input->{antecedentes} ? $input->{antecedentes}->{domicilio} : undef) || {};
+        guardar_antecedentes_paciente($id_target, $input->{tutor}, $ant_payload);
+        my $dom_data = $input->{domicilio} || ($ant_payload ? $ant_payload->{domicilio} : undef) || {};
         guardar_domicilio_paciente($id_target, $dom_data);
+
+        # Proyección SSOT al vuelo hacia empleadosmun_<CLUES>.dat si el paciente es o era municipal
+        if ($num_emp_in ne '' || $tenia_muni) {
+            eval {
+                utils::sync_empleadosmun_utils::sincronizar_empleadosmun_desde_pacientes(
+                    id_empresa => $session_data->{id_empresa} // '0',
+                    usuario    => $session_data->{usuario} // 'Sistema',
+                );
+            };
+        }
+
         print "Content-Type: application/json; charset=UTF-8\n\n";
         print JSON::PP->new->utf8(0)->encode({ok => 1, msg => "El Expediente Clínico ha sido actualizado."});
         exit;
@@ -348,6 +428,28 @@ if ($input->{accion} eq 'crear') {
         print JSON::PP->new->utf8(0)->encode({ok => 0, msg => "Inconsistencia: Expediente no localizado."});
         exit;
     }
+}
+
+sub cargar_antecedentes_existentes {
+    my ($id_paciente) = @_;
+    my $file = '../dat/pacientes_antecedentes.dat';
+    return {} unless $id_paciente && -e $file;
+    if (open(my $fh, '<:encoding(UTF-8)', $file)) {
+        flock($fh, LOCK_SH);
+        while (my $line = <$fh>) {
+            $line =~ s/\r?\n$//;
+            next if $line =~ /^\s*$/ || $line =~ /^ID_PACIENTE\|/i;
+            my @av = split /\|/, $line, -1;
+            if (@av >= 3 && ($av[0] // '') eq $id_paciente) {
+                my $json_raw = (@av >= 4) ? join('|', @av[2 .. $#av - 1]) : $av[2];
+                my $obj = eval { JSON::PP->new->decode($json_raw) } || eval { JSON::PP->new->utf8(1)->decode($json_raw) };
+                close $fh;
+                return (ref $obj eq 'HASH') ? $obj : {};
+            }
+        }
+        close $fh;
+    }
+    return {};
 }
 
 sub guardar_antecedentes_paciente {
@@ -365,9 +467,10 @@ sub guardar_antecedentes_paciente {
     my @lines;
     my $found = 0;
     if (-e $file && open(my $fh, '<:encoding(UTF-8)', $file)) {
+        flock($fh, LOCK_SH);
         while (my $line = <$fh>) {
-            chomp $line;
-            next if $line =~ /^\s*$/;
+            $line =~ s/\r?\n$//;
+            next if $line =~ /^\s*$/ || $line =~ /^ID_PACIENTE\|/i;
             my @v = split /\|/, $line, -1;
             if ($v[0] eq $id_paciente) {
                 $found = 1;
@@ -383,6 +486,8 @@ sub guardar_antecedentes_paciente {
     }
     
     if (open(my $out, '>:encoding(UTF-8)', $file)) {
+        flock($out, LOCK_EX);
+        print $out "ID_PACIENTE|TUTOR|ANTECEDENTES_JSON|FECHA_ACTUALIZACION\n";
         foreach my $l (@lines) {
             print $out "$l\n";
         }

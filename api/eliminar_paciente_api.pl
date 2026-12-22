@@ -15,6 +15,7 @@ use lib "$FindBin::Bin/..";
 
 use utils::db_manager qw(leer_tabla eliminar_registro actualizar_archivo);
 use utils::audit_manager qw(log_audit);
+require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'sync_empleadosmun_utils.pl');
 
 binmode STDOUT, ":utf8";
 
@@ -373,6 +374,15 @@ if ($accion eq 'eliminar_fisico') {
     # Garantía de ID quemado (no reutilizable jamás)
     garantizar_id_quemado($id_pac);
 
+    # Proyección SSOT al vuelo hacia empleadosmun_<CLUES>.dat si aplica
+    eval {
+        utils::sync_empleadosmun_utils::sincronizar_empleadosmun_desde_pacientes(
+            id_empresa => $mi_org,
+            usuario    => $usuario,
+            dat_dir    => $dat_dir,
+        );
+    };
+
     log_audit(
         'Pacientes',
         'EliminarFisico',
@@ -398,6 +408,15 @@ if ($accion eq 'archivar') {
     actualizar_estatus_en_pacientes_y_antecedentes('INACTIVO', $motivo);
     actualizar_usuario_portal('desactivar');
 
+    # Proyección SSOT al vuelo hacia empleadosmun_<CLUES>.dat (cambia estatus a Baja)
+    eval {
+        utils::sync_empleadosmun_utils::sincronizar_empleadosmun_desde_pacientes(
+            id_empresa => $mi_org,
+            usuario    => $usuario,
+            dat_dir    => $dat_dir,
+        );
+    };
+
     log_audit(
         'Pacientes',
         'ArchivarExpediente',
@@ -419,6 +438,15 @@ if ($accion eq 'archivar') {
 if ($accion eq 'reactivar') {
     actualizar_estatus_en_pacientes_y_antecedentes('ACTIVO', '');
     actualizar_usuario_portal('activar');
+
+    # Proyección SSOT al vuelo hacia empleadosmun_<CLUES>.dat (restaura estatus a Activo)
+    eval {
+        utils::sync_empleadosmun_utils::sincronizar_empleadosmun_desde_pacientes(
+            id_empresa => $mi_org,
+            usuario    => $usuario,
+            dat_dir    => $dat_dir,
+        );
+    };
 
     log_audit(
         'Pacientes',

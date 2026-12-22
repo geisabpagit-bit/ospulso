@@ -130,49 +130,10 @@ $filtro_emp =~ s/^\s+|\s+$//g;
 $filtro_emp =~ s/^#//;
 my $filtro_dep_norm = norm_search($filtro_dep);
 
-# --- CARGAR METADATOS MUNICIPALES DE ANTECEDENTES (SOLO SI PACIENTES_ESTADO = 1) ---
-my %ant_meta = (); # id_paciente => { num_emp, dep, rel, tutor, origen }
-if ($has_pacientes_estado && -e $archivo_ant && open(my $afh, '<:encoding(UTF-8)', $archivo_ant)) {
-    while (my $aline = <$afh>) {
-        $aline =~ s/\r?\n$//;
-        next if $aline =~ /^\s*$/ || $aline =~ /^ID_PACIENTE/i;
-        my @av = split /\|/, $aline, -1;
-        next unless @av >= 3;
-        my $pid = $av[0] // '';
-        next if $pid eq '';
-        my $json_raw = (@av >= 4) ? join('|', @av[2 .. $#av - 1]) : $av[2];
-        my $obj = eval { JSON::PP->new->decode($json_raw) } || eval { JSON::PP->new->utf8(1)->decode($json_raw) };
-        next unless ref $obj eq 'HASH';
-        my $num_est = $obj->{num_empleado_estado} // '';
-        $num_est =~ s/^\s+|\s+$//g;
-        my $dep = asegurar_utf8($obj->{dependencia} // '');
-        $dep =~ s/^\s+|\s+$//g;
-        my $rel = asegurar_utf8($obj->{relacion_municipio} // '');
-        $rel =~ s/^\s+|\s+$//g;
-        my $tutor = asegurar_utf8($av[1] // '');
-        $tutor =~ s/^\s+|\s+$//g;
-        $ant_meta{$pid} = {
-            num_emp => $num_est,
-            dep     => $dep,
-            rel     => $rel,
-            tutor   => $tutor,
-            origen  => $obj->{origen_importacion} // '',
-        };
-    }
-    close($afh);
-}
-
-# --- LEER PACIENTES DEL TENANT ---
+# --- LEER PACIENTES DEL TENANT (PRIMER PASO PARA FILTRAR ANTECEDENTES SOLO DEL TENANT) ---
 my $regs = leer_tabla($archivo_pac, '\|');
-my @tenant_items = ();
-my %rama_stats   = (); # num_emp => { count => N, titular => ..., dep => ... }
-my %counts       = (
-    todos       => 0,
-    privados    => 0,
-    municipio   => 0,
-    incompletas => 0,
-    archivados  => 0,
-);
+my @raw_tenant_rows = ();
+my %tenant_ids      = ();
 
 if ($regs) {
     my @reversed = reverse @$regs;
@@ -196,62 +157,112 @@ if ($regs) {
         }
         next unless $es_mi_tenant;
 
-        my $nombre    = asegurar_utf8($r->[2] // '');
-        my $curp      = asegurar_utf8($r->[4] // '');
-        my $correo    = asegurar_utf8($r->[5] // '');
-        my $fecha_nac = $r->[6] // '';
-        my $sexo      = asegurar_utf8($r->[7] // '');
-        my $telefono  = $r->[12] // '';
+        $tenant_ids{$id} = 1;
+        push @raw_tenant_rows, $r;
+    }
+}
 
-        my $meta     = $ant_meta{$id} || {};
-        my $num_emp  = $has_pacientes_estado ? ($meta->{num_emp} // '') : '';
-        my $dep      = $has_pacientes_estado ? ($meta->{dep} // '') : '';
-        my $rel      = $has_pacientes_estado ? ($meta->{rel} // '') : '';
-        my $tutor    = $has_pacientes_estado ? ($meta->{tutor} // '') : '';
-
-        my $es_muni     = ($has_pacientes_estado && $num_emp ne '') ? 1 : 0;
-        my $es_tit      = ($es_muni && ($rel eq '' || $rel =~ /^Empleado$/i)) ? 1 : 0;
-        my $ficha_inc   = ($fecha_nac eq '' || $sexo eq '') ? 1 : 0;
-        my $es_archiv   = (defined $r->[14] && uc($r->[14]) eq 'INACTIVO') ? 1 : 0;
-
-        if ($es_archiv) {
-            $counts{archivados}++;
-        } else {
-            $counts{todos}++;
-            if ($es_muni) {
-                $counts{municipio}++;
-                $rama_stats{$num_emp} ||= { count => 0, titular => '', dep => '' };
-                $rama_stats{$num_emp}->{count}++;
-                if ($es_tit && !$rama_stats{$num_emp}->{titular}) {
-                    $rama_stats{$num_emp}->{titular} = $nombre;
-                }
-                if ($dep ne '' && !$rama_stats{$num_emp}->{dep}) {
-                    $rama_stats{$num_emp}->{dep} = $dep;
-                }
-            } else {
-                $counts{privados}++;
-            }
-            $counts{incompletas}++ if $ficha_inc;
-        }
-
-        push @tenant_items, {
-            id         => $id,
-            nombre     => $nombre,
-            curp       => $curp,
-            correo     => $correo,
-            fecha_nac  => $fecha_nac,
-            sexo       => $sexo,
-            telefono   => $telefono,
-            num_emp    => $num_emp,
-            dep        => $dep,
-            rel        => $rel,
-            tutor      => $tutor,
-            es_muni    => $es_muni,
-            es_tit     => $es_tit,
-            ficha_inc  => $ficha_inc,
-            es_archiv  => $es_archiv,
+# --- CARGAR METADATOS MUNICIPALES DE ANTECEDENTES (SOLO PACIENTES DEL TENANT Y SI PACIENTES_ESTADO = 1) ---
+my %ant_meta = (); # id_paciente => { num_emp, dep, rel, tutor, origen }
+if ($has_pacientes_estado && %tenant_ids && -e $archivo_ant && open(my $afh, '<:encoding(UTF-8)', $archivo_ant)) {
+    my $json_dec = JSON::PP->new;
+    while (my $aline = <$afh>) {
+        $aline =~ s/\r?\n$//;
+        next if $aline =~ /^\s*$/ || $aline =~ /^ID_PACIENTE/i;
+        my @av = split /\|/, $aline, -1;
+        next unless @av >= 3;
+        my $pid = $av[0] // '';
+        next unless exists $tenant_ids{$pid};
+        my $json_raw = (@av >= 4) ? join('|', @av[2 .. $#av - 1]) : $av[2];
+        my $obj = eval { $json_dec->decode($json_raw) } || eval { JSON::PP->new->utf8(1)->decode($json_raw) };
+        next unless ref $obj eq 'HASH';
+        my $num_est = $obj->{num_empleado_estado} // '';
+        $num_est =~ s/^\s+|\s+$//g;
+        my $dep = asegurar_utf8($obj->{dependencia} // '');
+        $dep =~ s/^\s+|\s+$//g;
+        my $rel = asegurar_utf8($obj->{relacion_municipio} // '');
+        $rel =~ s/^\s+|\s+$//g;
+        my $tutor = asegurar_utf8($av[1] // '');
+        $tutor =~ s/^\s+|\s+$//g;
+        $ant_meta{$pid} = {
+            num_emp => $num_est,
+            dep     => $dep,
+            rel     => $rel,
+            tutor   => $tutor,
+            origen  => $obj->{origen_importacion} // '',
         };
     }
+    close($afh);
+}
+
+# --- ENSAMBLAR LISTA DE ITEMS Y CONTADORES DEL TENANT ---
+my @tenant_items = ();
+my %rama_stats   = (); # num_emp => { count => N, titular => ..., dep => ... }
+my %counts       = (
+    todos       => 0,
+    privados    => 0,
+    municipio   => 0,
+    incompletas => 0,
+    archivados  => 0,
+);
+
+foreach my $r (@raw_tenant_rows) {
+    my $id        = $r->[0] // '';
+    my $nombre    = asegurar_utf8($r->[2] // '');
+    my $curp      = asegurar_utf8($r->[4] // '');
+    my $correo    = asegurar_utf8($r->[5] // '');
+    my $fecha_nac = $r->[6] // '';
+    my $sexo      = asegurar_utf8($r->[7] // '');
+    my $telefono  = $r->[12] // '';
+
+    my $meta     = $ant_meta{$id} || {};
+    my $num_emp  = $has_pacientes_estado ? ($meta->{num_emp} // '') : '';
+    my $dep      = $has_pacientes_estado ? ($meta->{dep} // '') : '';
+    my $rel      = $has_pacientes_estado ? ($meta->{rel} // '') : '';
+    my $tutor    = $has_pacientes_estado ? ($meta->{tutor} // '') : '';
+
+    my $es_muni     = ($has_pacientes_estado && $num_emp ne '') ? 1 : 0;
+    my $es_tit      = ($es_muni && ($rel eq '' || $rel =~ /^Empleado$/i)) ? 1 : 0;
+    my $ficha_inc   = ($fecha_nac eq '' || $sexo eq '') ? 1 : 0;
+    my $es_archiv   = (defined $r->[14] && uc($r->[14]) eq 'INACTIVO') ? 1 : 0;
+
+    if ($es_archiv) {
+        $counts{archivados}++;
+    } else {
+        $counts{todos}++;
+        if ($es_muni) {
+            $counts{municipio}++;
+            $rama_stats{$num_emp} ||= { count => 0, titular => '', dep => '' };
+            $rama_stats{$num_emp}->{count}++;
+            if ($es_tit && !$rama_stats{$num_emp}->{titular}) {
+                $rama_stats{$num_emp}->{titular} = $nombre;
+            }
+            if ($dep ne '' && !$rama_stats{$num_emp}->{dep}) {
+                $rama_stats{$num_emp}->{dep} = $dep;
+            }
+        } else {
+            $counts{privados}++;
+        }
+        $counts{incompletas}++ if $ficha_inc;
+    }
+
+    push @tenant_items, {
+        id         => $id,
+        nombre     => $nombre,
+        curp       => $curp,
+        correo     => $correo,
+        fecha_nac  => $fecha_nac,
+        sexo       => $sexo,
+        telefono   => $telefono,
+        num_emp    => $num_emp,
+        dep        => $dep,
+        rel        => $rel,
+        tutor      => $tutor,
+        es_muni    => $es_muni,
+        es_tit     => $es_tit,
+        ficha_inc  => $ficha_inc,
+        es_archiv  => $es_archiv,
+    };
 }
 
 # Fallback titular de rama si solo existe beneficiario en directorio

@@ -246,6 +246,17 @@ print <<HTML;
         </div>
     </header>
 
+    <!-- AVISO INFORMATIVO DE SINCRONIZACIÓN SSOT (MANTIENE CRUD OPERATIVO HASTA LUZ VERDE) -->
+    <div class="alert border-0 shadow-xs mb-3 py-2 px-3 d-flex align-items-center justify-content-between flex-wrap gap-2" style="background: rgba(25, 183, 165, 0.08); border-left: 3px solid var(--md-teal-clinical, #19B7A5) !important; border-radius: 10px; font-size: 0.78rem; color: #0A2A66;">
+        <div class="d-flex align-items-center gap-2">
+            <i class="bi bi-arrow-repeat fs-6" style="color: var(--md-teal-clinical, #19B7A5);"></i>
+            <span><strong>Sincronizaci&oacute;n activa con Expedientes:</strong> Los cambios realizados en el <b>Directorio de Pacientes</b> se proyectan autom&aacute;ticamente en este padr&oacute;n para Caja y Finanzas. Este m&oacute;dulo permanece operativo para consulta y mantenimiento transitorio.</span>
+        </div>
+        <a href="pacientes.pl" class="btn btn-sm rounded-pill fw-semibold px-3 py-0.5 text-white" style="background: var(--md-blue-deep, #0A2A66); font-size: 0.72rem;">
+            <i class="bi bi-people-fill me-1"></i>Gestionar en Pacientes
+        </a>
+    </div>
+
     <!-- TARJETA PRINCIPAL DE TABLA (MISMA TIPOGRAFÍA Y CLASES QUE #tablaPacientes) -->
     <div class="card card-mobile-flush shadow-sm mb-4 pacientes-table-card">
         <div class="card-body p-2.5 p-md-3">

@@ -155,6 +155,40 @@ Accesible desde el botón **`Empleados Municipio`** (`crud_empleados.pl?clues=<C
    - **Seguridad API-RBAC**: `api/crud_empleados_api.pl` valida sesión y rol (`Recepcionista|Administrador`), ejecuta escrituras atómicas (`.tmp` → `rename`) y registra auditoría en `audit_logs.dat`.
    - **Registro con Relación `Empleado` (Titular)**: Antes de borrar, inspecciona la rama; si existen beneficiarios asociados, muestra diálogo SweetAlert2 listando a todos los dependientes y pregunta explícitamente entre **`Borrar toda la rama`** (`modo=rama`, elimina titular + todos sus beneficiarios), **`Solo eliminar titular`** (`modo=registro`) o **`Cancelar`**.
    - **Registro con Relación `Beneficiario`**: Confirma y elimina únicamente al beneficiario seleccionado sin afectar al titular ni al resto de la rama.
+3. **Banner de Transición SSOT**: Muestra un aviso no destructivo indicando que las altas, ediciones y bajas en `views/pacientes.pl` se proyectan automáticamente al padrón, manteniendo el CRUD de empleados completamente operativo para pacientes particulares y municipales hasta recibir confirmación expresa para pasarlo a modo visor.
+
+---
+
+## 9. Arquitectura SSOT, Proyección al Vuelo y Migración Masiva de Padrón Municipal (`QTSMP000116`)
+
+Para eliminar la doble captura y la desincronización entre `dat/pacientes.dat` y `dat/catalogos_CLUE/<CLUES>/empleadosmun_<CLUES>.dat` sin romper ningún proceso financiero ni de Caja Rápida (`api/finanzas_api.pl`, `api/generar_corte_caja.pl`, `api/get_recibos_caja_api.pl`, `api/imprimir_recibo_caja.pl`, `api/imprimir_recibo_publico.pl`, `api/buscar_familia_empleado.pl`, `api/buscar_empleadosmun.pl`):
+
+### 9.1 Optimización de Rendimiento y Campos Municipales Completos
+- **`views/pacientes.pl`**: Se eliminó la lectura muerta O(N) de `dat/pacientes.dat` durante el render HTML inicial, se habilitó `deferRender: true` en DataTables y el banner KPI muestra el estado verde **`Padrón Municipal sincronizado al 100%`** cuando ambos indicadores llegan a `100.00%`.
+- **`api/pacientes_dt_api.pl`**: Filtra primero los expedientes por tenant y decodifica `dat/pacientes_antecedentes.dat` **exclusivamente** para los IDs pertenecientes a la organización activa con instancia reutilizada de `JSON::PP`.
+- **`views/crud_paciente.pl` + `js/paciente_form.js` + `api/pacientes_api.pl` + `api/pacientes_crud_api.pl`**:
+  - Cuando `PACIENTES_ESTADO = 1`, la sección *Información de Identidad* expone los campos condicionales `#num_empleado_estado`, `#relacion_municipio` (`Particular / N/A`, `Empleado (Titular)`, `Beneficiario`) y `#dependencia` como `<select>` alimentado desde `dependencia_<CLUES>.dat` con atributo `data-id-dep`. En organizaciones privadas (`PACIENTES_ESTADO = 0`) estos controles permanecen ocultos.
+  - La validación de duplicados (`nombre`, `rfc`, `curp`) en `api/pacientes_crud_api.pl` está aislada estrictamente al tenant activo (ignorando expedientes `INACTIVO`).
+  - Al actualizar un expediente (`accion=actualizar`), se preservan los metadatos internos previos (`id_titular_paciente`, `origen_importacion`, `fecha_alta_emp`, `estatus_expediente`, etc.) y se recalcula `emp_source_key` usando el separador seguro `::`.
+
+### 9.2 Motor de Proyección al Vuelo (`utils/sync_empleadosmun_utils.pl`)
+- Expone `utils::sync_empleadosmun_utils::sincronizar_empleadosmun_desde_pacientes(%args)`.
+- Lee `dat/pacientes.dat` (activos e inactivos) + `dat/pacientes_antecedentes.dat` de la organización y regenera atómicamente (`flock` + `.tmp` → `rename`) el archivo `dat/catalogos_CLUE/<CLUES>/empleadosmun_<CLUES>.dat` en su esquema canónico de **15 columnas delimitadas por `!`**.
+- **Mapeo de Estatus**: `ACTIVO` → `Activo`; `INACTIVO` (archivado NOM-004) → `Baja`. Columna 12 guarda trazabilidad `PAC-<ID_PACIENTE>`.
+- **Protección Progresiva**: Si un padrón de otra organización aún no contiene el marcador SSOT (`PAC-*`) y no se pasa `force_full => 1`, la proyección se omite para no sobrescribir ramas pendientes de importación.
+- **Salvaguarda Financiera Histórica**: Escanea `dat/folios_recibos_publicos.dat` y preserva en estatus `Baja` (`HIST_FIN`) cualquier `EMP-<num>` que tenga recibos históricos emitidos y ya no exista en `pacientes.dat`, garantizando 100% de resolución de nombres/dependencias en reportes y cortes de caja sin alterar los KPIs de avance.
+- **Hooks Conectados**: Invocado automáticamente (protegido con `eval`) desde `api/pacientes_crud_api.pl` (`crear` / `actualizar`), `api/eliminar_paciente_api.pl` (`eliminar_fisico` / `archivar` / `reactivar`) y `api/importar_rama_familiar_api.pl` (al alcanzar 100% de importación).
+
+### 9.3 Migración Masiva Idempotente (`utils/migrar_empleados_a_pacientes.pl`)
+- Herramienta CLI (`--clue QTSMP000116 --org 723800 --dry-run | --apply`) que ejecuta:
+  1. Respaldo con marca de tiempo en `dat/backups/migracion_<CLUE>_<YYYYMMDD_HHMMSS>/`.
+  2. Depuración estricta de anomalías y `Baja`, removiéndolas de la tabla normalizada y generando:
+     - Listado operativo limpio (número y nombre) para re-alta en el nuevo esquema: [empleados_inconsistentes_QTSMP000116.md](file:///c:/xampp/htdocs/ospulso/docs/02_data_and_rules/empleados_inconsistentes_QTSMP000116.md).
+     - Auditoría técnica completa con respaldo raw: [inconsistencias.md](file:///c:/xampp/htdocs/ospulso/docs/02_data_and_rules/inconsistencias.md).
+  3. Migración atómica de todas las ramas limpias (`ID_MEDICO = 0`, `ESTATUS = ACTIVO`, herencia de teléfono del titular, deduplicación por nombre en el tenant y sincronización de `dat/contador_pacientes.dat`).
+  4. Generación inmediata de la proyección SSOT `empleadosmun_<CLUES>.dat` (`force_full => 1`), llevando ambos KPIs de avance a **100.00%**.
+- **Despliegue de `.dat` a Producción (Hostgator)**: Por regla de seguridad Git/`hot_deploy.sh` los archivos `.dat` jamás se versionan; los 4 archivos resultantes (`dat/pacientes.dat`, `dat/pacientes_antecedentes.dat`, `dat/contador_pacientes.dat` y `dat/catalogos_CLUE/QTSMP000116/empleadosmun_QTSMP000116.dat`) se transfieren manualmente vía cPanel/FTP.
+
 
 
 

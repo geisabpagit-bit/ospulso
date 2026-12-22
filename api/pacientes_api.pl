@@ -96,14 +96,17 @@ if ($accion eq 'get_perfil') {
                     my @av = split /\|/, $aline, -1;
                     if (@av >= 3 && $av[0] eq $id_paciente) {
                         $perfil->{tutor} = $av[1] || '';
+                        my $json_raw = (@av >= 4) ? join('|', @av[2 .. $#av - 1]) : $av[2];
                         eval {
-                            $perfil->{antecedentes} = JSON::PP->new->decode($av[2]);
+                            $perfil->{antecedentes} = JSON::PP->new->decode($json_raw);
                         } || eval {
-                            $perfil->{antecedentes} = JSON::PP->new->utf8(1)->decode($av[2]);
+                            $perfil->{antecedentes} = JSON::PP->new->utf8(1)->decode($json_raw);
                         };
                         if (ref $perfil->{antecedentes} eq 'HASH') {
-                            $perfil->{dependencia} = $perfil->{antecedentes}->{dependencia} // '';
+                            $perfil->{dependencia}         = $perfil->{antecedentes}->{dependencia} // '';
+                            $perfil->{id_dependencia}      = $perfil->{antecedentes}->{id_dependencia} // '';
                             $perfil->{num_empleado_estado} = $perfil->{antecedentes}->{num_empleado_estado} // '';
+                            $perfil->{relacion_municipio}  = $perfil->{antecedentes}->{relacion_municipio} // '';
                         }
                         last;
                     }

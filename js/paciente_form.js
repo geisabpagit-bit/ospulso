@@ -286,12 +286,83 @@ window.importarRamaDesdeCrud = function(numEmp, btnEl) {
     });
 };
 
+function setDependenciaValue(depNom, idDep) {
+    const el = document.getElementById("dependencia");
+    if (!el) return;
+    const targetNom = String(depNom || '').trim();
+    const targetId  = String(idDep || '').trim();
+    if (el.tagName === 'SELECT') {
+        let matched = false;
+        const opts = Array.from(el.options || []);
+        if (targetId) {
+            const byId = opts.find(o => (o.dataset && o.dataset.idDep === targetId));
+            if (byId) {
+                el.value = byId.value;
+                matched = true;
+            }
+        }
+        if (!matched && targetNom) {
+            const normTarget = targetNom.toLowerCase();
+            const byName = opts.find(o => String(o.value || '').trim().toLowerCase() === normTarget);
+            if (byName) {
+                el.value = byName.value;
+                matched = true;
+            } else {
+                const dynOpt = document.createElement('option');
+                dynOpt.value = targetNom;
+                dynOpt.textContent = targetNom;
+                if (targetId) dynOpt.dataset.idDep = targetId;
+                el.appendChild(dynOpt);
+                el.value = targetNom;
+                matched = true;
+            }
+        }
+        if (!matched) el.value = '';
+    } else {
+        el.value = targetNom;
+    }
+}
+
+function getSelectedDependenciaId() {
+    const el = document.getElementById("dependencia");
+    if (!el || el.tagName !== 'SELECT') return '';
+    const opt = el.options && el.selectedIndex >= 0 ? el.options[el.selectedIndex] : null;
+    return (opt && opt.dataset && opt.dataset.idDep) ? String(opt.dataset.idDep).trim() : '';
+}
+
+function setRelacionMunicipioValue(relVal, hasNumEmp) {
+    const el = document.getElementById("relacion_municipio");
+    if (!el) return;
+    const r = String(relVal || '').trim();
+    if (el.tagName === 'SELECT') {
+        if (!r) {
+            el.value = hasNumEmp ? 'Empleado' : '';
+            return;
+        }
+        if (/^empleado$/i.test(r)) {
+            el.value = 'Empleado';
+        } else if (/^beneficiario$/i.test(r)) {
+            el.value = 'Beneficiario';
+        } else {
+            const exists = Array.from(el.options || []).some(o => o.value === r);
+            if (!exists) {
+                const opt = document.createElement('option');
+                opt.value = r;
+                opt.textContent = r;
+                el.appendChild(opt);
+            }
+            el.value = r;
+        }
+    } else {
+        el.value = r;
+    }
+}
+
 window.volcarEmpleadoAPaciente = function(emp) {
     if (!emp) return;
     const inputNom = document.getElementById("nombreCompleto");
     const inputTel = document.getElementById("telefono");
     const inputCor = document.getElementById("correo");
-    const inputDep = document.getElementById("dependencia");
     const inputNum = document.getElementById("num_empleado_estado");
     const inputOcu = document.getElementById("ocupacion");
     const badgeOrig = document.getElementById("badgeOrigenEmpleado");
@@ -307,10 +378,9 @@ window.volcarEmpleadoAPaciente = function(emp) {
     if (inputCor && emp.correo) {
         inputCor.value = String(emp.correo).trim();
     }
-    if (inputDep) {
-        let depNom = emp.dependencia || (emp.id_dependencia ? 'Dependencia #' + emp.id_dependencia : '');
-        inputDep.value = depNom;
-    }
+    let depNom = emp.dependencia || (emp.id_dependencia ? 'Dependencia #' + emp.id_dependencia : '');
+    setDependenciaValue(depNom, emp.id_dependencia || '');
+    setRelacionMunicipioValue(emp.relacion || 'Empleado', !!emp.num_empleado);
     if (inputNum && emp.num_empleado) {
         inputNum.value = emp.num_empleado;
     }
@@ -497,14 +567,22 @@ document.addEventListener("DOMContentLoaded", () => {
                     inputTelefono.value = data.perfil.telefono || '';
                     if (document.getElementById("correo")) document.getElementById("correo").value = data.perfil.correo !== 'No registrado' ? data.perfil.correo : '';
                     if (document.getElementById("ocupacion")) document.getElementById("ocupacion").value = data.perfil.ocupacion || '';
-                    if (document.getElementById("dependencia") && data.perfil.dependencia) {
-                        document.getElementById("dependencia").value = data.perfil.dependencia;
+                    const depLoaded = data.perfil.dependencia || (data.perfil.antecedentes && data.perfil.antecedentes.dependencia) || '';
+                    const idDepLoaded = data.perfil.id_dependencia || (data.perfil.antecedentes && data.perfil.antecedentes.id_dependencia) || '';
+                    if (depLoaded || idDepLoaded) {
+                        setDependenciaValue(depLoaded, idDepLoaded);
                     }
-                    if (document.getElementById("num_empleado_estado") && (data.perfil.num_empleado_estado || data.perfil.num_empleado)) {
-                        document.getElementById("num_empleado_estado").value = data.perfil.num_empleado_estado || data.perfil.num_empleado;
+                    const numEmpLoaded = data.perfil.num_empleado_estado || data.perfil.num_empleado || '';
+                    const relLoaded = data.perfil.relacion_municipio || (data.perfil.antecedentes && data.perfil.antecedentes.relacion_municipio) || '';
+                    if (numEmpLoaded || relLoaded) {
+                        setRelacionMunicipioValue(relLoaded, !!numEmpLoaded);
+                    }
+                    if (document.getElementById("num_empleado_estado") && numEmpLoaded) {
+                        document.getElementById("num_empleado_estado").value = numEmpLoaded;
                         const badgeEl = document.getElementById("badgeOrigenEmpleado");
                         if (badgeEl) {
-                            badgeEl.innerHTML = `<i class="bi bi-building-check me-1"></i>Padr&oacute;n Municipal (#${document.getElementById("num_empleado_estado").value})`;
+                            const relTxt = relLoaded ? `${escapeHtml(relLoaded)} ` : '';
+                            badgeEl.innerHTML = `<i class="bi bi-building-check me-1"></i>Padr&oacute;n Municipal: ${relTxt}(#${escapeHtml(numEmpLoaded)})`;
                             badgeEl.classList.remove('d-none');
                         }
                     }
@@ -791,7 +869,9 @@ document.addEventListener("DOMContentLoaded", () => {
                 nacionalidad: document.getElementById("nacionalidad") ? document.getElementById("nacionalidad").value.trim() : "",
                 ocupacion: document.getElementById("ocupacion") ? document.getElementById("ocupacion").value.trim() : "",
                 dependencia: document.getElementById("dependencia") ? document.getElementById("dependencia").value.trim() : "",
+                id_dependencia: getSelectedDependenciaId(),
                 num_empleado_estado: document.getElementById("num_empleado_estado") ? document.getElementById("num_empleado_estado").value.trim() : "",
+                relacion_municipio: document.getElementById("relacion_municipio") ? document.getElementById("relacion_municipio").value.trim() : "",
                 tipo_sangre: document.getElementById("tipoSangre") ? document.getElementById("tipoSangre").value : "",
                 tutor: inputTutor ? inputTutor.value.trim() : "",
                 id_medico: document.getElementById("idMedicoAsignado") ? document.getElementById("idMedicoAsignado").value : "",

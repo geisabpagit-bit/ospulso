@@ -47,7 +47,6 @@ if ($role =~ /Administrador Global/i) {
 }
 
 my $id_medico = $sd->{id_medico} || '';
-my $archivo_pacientes = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'pacientes.dat');
 
 # Bloqueo de borrado directo por GET (toda baja/archivo pasa por api/eliminar_paciente_api.pl con auditoría NOM-004)
 if ($q->param('delete_id')) {
@@ -64,55 +63,8 @@ render_header(
     skip_header => 1
 );
 
-my $regs = leer_tabla($archivo_pacientes, '\|');
-my @list;
-if ($regs) {
-    foreach my $r (@$regs) {
-        next if @$r < 6;
-        # Extraer Tenant del Paciente (Indice 13)
-        my $tenant_pac = $r->[13] // '';
-        my ($org_pac, $suc_pac) = split(/:/, $tenant_pac);
-        
-        my $mi_org = $sd->{id_empresa} || 'X';
-        my $mi_sucursal = $sd->{id_sucursal} // 0;
-        my $es_mi_tenant = 0;
-        
-        # Administrador Global ve todo
-        if ($role eq 'Administrador Global') {
-            $es_mi_tenant = 1;
-        } 
-        # Administrador Organización / Soporte
-        elsif ($role =~ /Administrador Organizacion|Soporte/i) {
-            if ($org_pac && $org_pac eq $mi_org) {
-                $es_mi_tenant = 1;
-            } elsif (!$org_pac) {
-                $es_mi_tenant = 1;
-            }
-        }
-        # Médico / Asistente ve pacientes de su organización / sucursal
-        elsif ($role =~ /Medico|Asistente|Recepcion/i) {
-            if ($org_pac && $org_pac eq $mi_org) {
-                if ($suc_pac eq $mi_sucursal || !$suc_pac || !$mi_sucursal) {
-                    $es_mi_tenant = 1;
-                }
-            } elsif (!$org_pac) {
-                $es_mi_tenant = 1;
-            }
-        }
-
-        if ($es_mi_tenant) {
-            push @list, { 
-                id        => $r->[0], 
-                nombre    => $r->[2], 
-                curp      => $r->[4], 
-                correo    => $r->[5],
-                fecha_nac => $r->[6],
-                sexo      => $r->[7],
-                telefono  => $r->[12]
-            };
-        }
-    }
-}
+# Nota de rendimiento: La tabla carga los expedientes paginados vía AJAX (api/pacientes_dt_api.pl)
+# sin precargar dat/pacientes.dat en memoria durante el render inicial HTML.
 
 # --- VERIFICAR SAAS CAPABILITIES (PACIENTES_ESTADO) Y CLUES ---
 my $has_pacientes_estado = 0;
@@ -653,6 +605,7 @@ print <<'HTML';
             var dtConfig = {
                 serverSide: true,
                 processing: true,
+                deferRender: true,
                 ordering: false,
                 autoWidth: false,
                 ajax: {
@@ -1044,12 +997,25 @@ print <<'HTML';
         setTxt('kpiPctEmpleados', pctEmp + '%');
         setWid('kpiBarEmpleados', pctEmp);
         setTxt('kpiCntEmpleados', empImp + ' / ' + empTot + ' ramas');
-        setTxt('kpiPendEmpleados', empPen + ' pendientes' + (parc > 0 ? ' (' + parc + ' c/nuevos)' : ''));
+        setTxt('kpiPendEmpleados', (Number(av.empleados_pendientes || 0) === 0 && Number(av.empleados_totales || 0) > 0)
+            ? 'Sincronizado (100%)'
+            : (empPen + ' pendientes' + (parc > 0 ? ' (' + parc + ' c/nuevos)' : '')));
 
         setTxt('kpiPctRegistros', pctReg + '%');
         setWid('kpiBarRegistros', pctReg);
         setTxt('kpiCntRegistros', regImp + ' / ' + regTot + ' personas');
-        setTxt('kpiPendRegistros', regPen + ' pendientes');
+        setTxt('kpiPendRegistros', (Number(av.registros_pendientes || 0) === 0 && Number(av.registros_totales || 0) > 0)
+            ? 'Sincronizado (100%)'
+            : (regPen + ' pendientes'));
+
+        const subEl = document.getElementById('kpiAvanceSubtitulo');
+        if (subEl && Number(av.empleados_totales || 0) > 0) {
+            if (Number(av.empleados_pendientes || 0) === 0 && Number(av.registros_pendientes || 0) === 0) {
+                subEl.innerHTML = '<span class="text-success fw-semibold"><i class="bi bi-check-circle-fill me-1"></i>Padr&oacute;n Municipal sincronizado al 100% con expedientes cl&iacute;nicos (fuente &uacute;nica activa)</span>';
+            } else {
+                subEl.textContent = 'Recalculado dinámicamente sobre el padrón activo vigente';
+            }
+        }
 
         // 2. Panel de avance dentro del Modal
         setTxt('modPctEmpleados', pctEmp + '%');

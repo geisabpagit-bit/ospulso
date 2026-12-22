@@ -48,7 +48,6 @@ utils::sub_sidebar::render_sidebar(
     role          => $sd->{role},
     usuario       => $sd->{usuario},
     id_medico     => $sd->{id_medico},
-    id_medico     => $sd->{id_medico},
     pagina_actual => $pagina_actual_sidebar
 );
 
@@ -126,11 +125,77 @@ my $btn_cancel_url = ($pagina_actual_sidebar eq 'expediente' && $id_target ne ''
 my $btn_cancel_text = ($pagina_actual_sidebar eq 'expediente' && $id_target ne '') ? "Volver al Expediente" : "Cancelar";
 
 my $btn_importar_header_html = '';
-if ($has_pacientes_estado && $id_target eq '') {
-    $btn_importar_header_html = qq{
+my $campos_municipio_html = '';
+if ($has_pacientes_estado) {
+    if ($id_target eq '') {
+        $btn_importar_header_html = qq{
         <button type="button" class="btn text-white fw-bold rounded-pill px-3 py-1.5 shadow-sm d-flex align-items-center gap-1.5 small" style="background: rgba(25, 183, 165, 0.25); border: 1.5px solid var(--md-teal-clinical, #19B7A5); backdrop-filter: blur(10px);" onclick="abrirModalImportarEmpleado()">
             <i class="bi bi-diagram-3-fill" style="color: #6ee7b7;"></i><span>Importar Rama Familiar</span>
         </button>
+        };
+    }
+
+    # Cargar catálogo oficial de dependencias del CLUE
+    my $opts_dep_crud = qq{<option value="" data-id-dep="">Sin dependencia (Particular)</option>\n};
+    if ($org_clues ne '') {
+        require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'catalogo_org_utils.pl');
+        my $dep_file = catalogo_org_utils::obtener_rutas_por_clue($org_clues)->{dependencia};
+        my @deps_cat = ();
+        if ($dep_file && -e $dep_file && open(my $dfh, '<:encoding(UTF-8)', $dep_file)) {
+            while (my $dl = <$dfh>) {
+                $dl =~ s/\r?\n$//;
+                next if $dl =~ /^\s*$/;
+                my @df = split /!/, $dl, -1;
+                my $did = $df[0] // ''; $did =~ s/^\s+|\s+$//g;
+                my $dn  = $df[1] // ''; $dn  =~ s/^\s+|\s+$//g;
+                next if $did eq '' || $did =~ /^\$/ || $dn eq '' || $dn =~ /^\$/;
+                push @deps_cat, { id => $did, nombre => $dn };
+            }
+            close($dfh);
+        }
+        for my $d (sort { lc($a->{nombre}) cmp lc($b->{nombre}) } @deps_cat) {
+            (my $dn_esc  = $d->{nombre}) =~ s/&/&amp;/g;
+            $dn_esc  =~ s/</&lt;/g; $dn_esc  =~ s/>/&gt;/g; $dn_esc  =~ s/"/&quot;/g;
+            (my $did_esc = $d->{id})     =~ s/&/&amp;/g;
+            $did_esc =~ s/"/&quot;/g;
+            $opts_dep_crud .= qq{<option value="$dn_esc" data-id-dep="$did_esc">$dn_esc</option>\n};
+        }
+    }
+
+    $campos_municipio_html = qq{
+                        <!-- Campos Específicos: Adscripción Municipal (PACIENTES_ESTADO = 1) -->
+                        <div class="col-md-3">
+                            <div class="form-floating diamond-input-armor">
+                                <input type="text" id="num_empleado_estado" class="form-control fw-bold" placeholder="No. Empleado">
+                                <label><i class="bi bi-hash me-1" style="color: var(--md-teal-clinical, #19B7A5);"></i>No. Empleado</label>
+                            </div>
+                        </div>
+
+                        <div class="col-md-3">
+                            <div class="form-floating diamond-input-armor">
+                                <select id="relacion_municipio" class="form-select fw-bold">
+                                    <option value="">Particular / N/A</option>
+                                    <option value="Empleado">Empleado (Titular)</option>
+                                    <option value="Beneficiario">Beneficiario</option>
+                                </select>
+                                <label><i class="bi bi-diagram-3 me-1" style="color: var(--md-teal-clinical, #19B7A5);"></i>Relaci&oacute;n</label>
+                            </div>
+                        </div>
+
+                        <div class="col-md-6">
+                            <div class="form-floating diamond-input-armor">
+                                <select id="dependencia" class="form-select fw-bold">
+                                    $opts_dep_crud
+                                </select>
+                                <label><i class="bi bi-building me-1" style="color: var(--md-teal-clinical, #19B7A5);"></i>Dependencia / Adscripci&oacute;n</label>
+                            </div>
+                        </div>
+    };
+} else {
+    $campos_municipio_html = qq{
+                        <input type="hidden" id="dependencia" value="">
+                        <input type="hidden" id="num_empleado_estado" value="">
+                        <input type="hidden" id="relacion_municipio" value="">
     };
 }
 
@@ -248,20 +313,7 @@ print <<HTML;
                             </div>
                         </div>
 
-                        <!-- Campos Específicos: Dependencia y No. Empleado Municipal -->
-                        <div class="col-md-8">
-                            <div class="form-floating diamond-input-armor">
-                                <input type="text" id="dependencia" class="form-control fw-bold" placeholder="Dependencia / Adscripción">
-                                <label><i class="bi bi-building me-1" style="color: var(--md-teal-clinical, #19B7A5);"></i>Dependencia / Adscripci&oacute;n</label>
-                            </div>
-                        </div>
-
-                        <div class="col-md-4">
-                            <div class="form-floating diamond-input-armor">
-                                <input type="text" id="num_empleado_estado" class="form-control fw-bold" placeholder="No. Empleado">
-                                <label><i class="bi bi-hash me-1" style="color: var(--md-teal-clinical, #19B7A5);"></i>No. Empleado Municipal</label>
-                            </div>
-                        </div>
+$campos_municipio_html
 
                         <!-- Campo Responsable / Tutor (si menor de edad) -->
                         <div class="col-md-12 d-none" id="containerTutor">

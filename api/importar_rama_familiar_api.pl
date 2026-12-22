@@ -15,6 +15,7 @@ use lib "$FindBin::Bin/..";
 
 use utils::db_manager qw(leer_tabla obtener_nuevo_id guardar_registro);
 use utils::audit_manager qw(log_audit);
+require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'sync_empleadosmun_utils.pl');
 
 binmode STDOUT, ":utf8";
 
@@ -657,7 +658,8 @@ if ($accion eq 'importar_rama') {
             'Mexicana',
             '',
             $tel_efectivo,
-            $extra_tenant
+            $extra_tenant,
+            'ACTIVO'
         );
 
         guardar_registro($pacientes_file, $nueva_linea);
@@ -685,8 +687,10 @@ if ($accion eq 'importar_rama') {
                 calle => '', num_ext => '', num_int => '',
             },
             dependencia          => $dep_txt,
+            id_dependencia       => $m->{id_dependencia} // '',
             num_empleado_estado  => $num_emp,
             relacion_municipio   => $m->{relacion},
+            municipio_estado     => '1',
             emp_source_key       => $m->{source_key},
             id_titular_paciente  => $id_titular_creado,
             origen_importacion   => 'rama_familiar_municipio',
@@ -727,6 +731,22 @@ if ($accion eq 'importar_rama') {
         $num_emp,
         $usuario
     );
+
+    # Proyección SSOT al vuelo hacia empleadosmun_<CLUES>.dat si ya existe migración completa
+    if ($n_creados > 0) {
+        my $estado_check = cargar_estado_importacion();
+        if (($estado_check->{avance}->{empleados_pendientes} // 1) == 0 && ($estado_check->{avance}->{registros_pendientes} // 1) == 0) {
+            eval {
+                utils::sync_empleadosmun_utils::sincronizar_empleadosmun_desde_pacientes(
+                    id_empresa => $id_empresa,
+                    clues      => $org_clues,
+                    usuario    => $usuario,
+                    dat_dir    => $dat_dir,
+                    force_full => 1,
+                );
+            };
+        }
+    }
 
     # Recalcular avance real inmediatamente tras la importación
     my $estado_post = cargar_estado_importacion();
