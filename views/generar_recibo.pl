@@ -924,8 +924,8 @@ print <<'JS';
                         });
                         html += `
                         <div class="mt-3 text-end border-top pt-2">
-                            <button type="button" class="btn btn-outline-primary btn-sm rounded-pill px-4 shadow-sm fw-bold" onclick="window.location.href='crud_empleados.pl?clues='+ORG_CLUES">
-                                <i class="bi bi-pencil-square me-1"></i> Editar Beneficiarios
+                            <button type="button" class="btn btn-outline-primary btn-sm rounded-pill px-4 shadow-sm fw-bold" onclick="window.location.href='pacientes.pl?emp='+encodeURIComponent('${escapeHtml(num)}')">
+                                <i class="bi bi-people-fill me-1"></i> Gestionar Rama en Pacientes
                             </button>
                         </div>`;
                         $('#resultadosEmpleado').html(html);
@@ -936,7 +936,7 @@ print <<'JS';
                         $('#resultadosEmpleado').html('<div class="alert alert-danger py-2 small m-0 border-0 shadow-sm"><i class="bi bi-exclamation-circle text-danger me-2"></i>Error interno al mostrar resultados. Revise la consola.</div>');
                     }
                 } else {
-                    $('#resultadosEmpleado').html(`<div class="alert alert-warning py-3 text-center small m-0 shadow-sm border-0"><p class="mb-2"><i class="bi bi-exclamation-triangle fs-4 d-block mb-1"></i>No se encontraron resultados para el número de empleado ingresado.</p><button type="button" class="btn btn-primary btn-sm rounded-pill px-4 shadow-sm mt-2 fw-bold" onclick="window.location.href='crud_empleados.pl?clues='+ORG_CLUES"><i class="bi bi-person-plus me-1"></i> Registrar Nuevo Empleado / Beneficiario</button></div>`);
+                    $('#resultadosEmpleado').html(`<div class="alert alert-warning py-3 text-center small m-0 shadow-sm border-0"><p class="mb-2"><i class="bi bi-exclamation-triangle fs-4 d-block mb-1"></i>No se encontraron resultados para el número de empleado ingresado.</p><button type="button" class="btn btn-primary btn-sm rounded-pill px-4 shadow-sm mt-2 fw-bold" onclick="window.location.href='crud_paciente.pl?num_empleado='+encodeURIComponent('${escapeHtml(num)}')"><i class="bi bi-person-plus me-1"></i> Registrar Empleado / Beneficiario en Pacientes</button></div>`);
                     pacienteEstadoSeleccionado = { id: '', nombre: '' };
                 }
             },

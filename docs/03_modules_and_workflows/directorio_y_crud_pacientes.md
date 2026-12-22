@@ -12,7 +12,7 @@ El diseño visual del Directorio Clínico (`views/pacientes.pl`) se encuentra ho
 - **Nivel 1 — Cabecera Navy Contextual (`.agenda-toolbar-tier1`)**:
   - Fondo azul marino corporativo (`#0A2A66` → `#082152`) con borde inferior teal clínico de 2px (`#19B7A5`).
   - Lado izquierdo (`.tier1-context-title`): Ícono institucional (`.tier1-context-icon`), título `Directorio de Pacientes` y badge dinámico de conteo en vivo (`#lbl_header_pacientes_total`, clase `.tier1-enabled-badge`).
-  - Lado derecho: Botón principal `.btn-tier1-reservar` (**`Agregar nuevo paciente`**) y, de forma condicional cuando la organización tiene activa la capacidad `PACIENTES_ESTADO = 1` y el rol autenticado es `Recepcionista` o `Administrador` (UI-RBAC sincronizado con `views/crud_empleados.pl`), el botón hermano `.btn-tier1-config` (**`Empleados Municipio`**) con enlace directo a `crud_empleados.pl?clues=<ORG_CLUES>` (ej. `crud_empleados.pl?clues=QTSMP000116`).
+  - Lado derecho: Botón principal `.btn-tier1-reservar` (**`Agregar nuevo paciente`**). Con la arquitectura SSOT activa, toda gestión de empleados y beneficiarios municipales se centraliza directamente en `views/pacientes.pl` (sin botón duplicado a `crud_empleados.pl`).
 - **Nivel 2 — Bandeja Operativa Blanca (`.agenda-toolbar-tier2`)**:
   - Lado izquierdo: Conmutador segmentado de origen/estatus (`.tier2-view-group` + `.btn-view-toggle.btn-pac-filter-pill` con contadores `.pill-count` en vivo) y menú compacto desplegable **`Exportar`** (`#dropdownPacientesExport`, clase `.tier2-executive-select-btn`) para Copiar, Excel, PDF e Imprimir conectado al motor DataTables Buttons.
   - Lado derecho: Selectores ejecutivos condicionales para organizaciones con `PACIENTES_ESTADO = 1` (Selector de Dependencia `.tier2-dep-select` y toggle **`Agrupar por Rama`** `.btn-rama-toggle-tier2`), más el buscador local en cápsula (`.tier2-search-pill`, `#pacientesBuscadorLocal`) sincronizado bidireccionalmente con `#globalSearch`.
@@ -140,22 +140,15 @@ Antes de permitir una baja, el servidor inspecciona **15 fuentes reales**:
 
 ---
 
-## 8. Administración del Padrón de Empleados Municipales (`views/crud_empleados.pl` y `api/crud_empleados_api.pl`)
+## 8. Retiro de Escritura en `views/crud_empleados.pl` (Visor de Solo Lectura SSOT)
 
-Accesible desde el botón **`Empleados Municipio`** (`crud_empleados.pl?clues=<CLUES>`) en el Nivel 1 de `views/pacientes.pl` (cuando `PACIENTES_ESTADO = 1` y rol `Recepcionista` o `Administrador`):
+Para eliminar cualquier riesgo de doble fuente de verdad o sobrescritura por la proyección SSOT:
 
-1. **Paridad Total UI/UX y Tipográfica con Pacientes y Agendas**:
-   - **Barra de Herramientas Two-Tier (`.agenda-header-two-tier`)**:
-     - *Nivel 1 (Navy)*: Título institucional, contador dinámico en vivo (`#lbl_header_empleados_total`: ramas y registros totales), botón primario **`Nuevo Registro`** (`.btn-tier1-reservar`) y botón de retorno **`Directorio Pacientes`** (`.btn-tier1-config`).
-     - *Nivel 2 (Blanca)*: Conmutador segmentado en píldoras (`.tier2-view-group`: `Todos`, `Titulares`, `Beneficiarios`, `Activos`, `Bajas`), selector de Dependencia (`.tier2-dep-select`), toggle **`Agrupar por Rama`** (`RowGroup`, `.btn-rama-toggle-tier2`), buscador rápido insensible a acentos (`.tier2-search-pill`) y chip de rama aislada (`#chipFiltroRamaEmp`).
-   - **Tipografía y Tabla Idénticas (`#dtEmpleados.table-diamond`)**: Comparte las mismas reglas de fuente (`Plus Jakarta Sans` / `Inter`), tamaños (`0.68rem` cabeceras, `0.81rem` nombre, `0.69rem` sub-línea, `0.70rem` dependencia, `0.72rem` metadatos), `table-layout: fixed`, `pageLength: 10`, `deferRender: true`, botones compactos `28×28px` (`.pac-act-btn`) y tarjetas móviles con `data-label` de `#tablaPacientes` en `css/tabla_pacientes.css`.
-   - **Barra Documentada de Exportación (`#empleadosExportSlot`)**: Integrada sobre la tabla con botones `Copiar`, `Excel`, `PDF` e `Imprimir` (encabezados `Hospital SDM`, código interno `SDM-PAD-EMP`, aviso de confidencialidad, exportación ortogonal en texto plano y versión flotante icon-only en móvil).
-   - **Modal Diamond (`#modalEmpleado`)**: Cabecera corporativa azul marino con borde teal de 2px, validación de número único/titular existente, soporte para alta rápida de beneficiario desde la fila del titular (`.pac-act-add`) y prevención de delimitadores `!` o números `0000`.
-2. **Eliminación Inteligente con Opción de Rama Completa (`action=inspeccionar_rama` y `action=eliminar`)**:
-   - **Seguridad API-RBAC**: `api/crud_empleados_api.pl` valida sesión y rol (`Recepcionista|Administrador`), ejecuta escrituras atómicas (`.tmp` → `rename`) y registra auditoría en `audit_logs.dat`.
-   - **Registro con Relación `Empleado` (Titular)**: Antes de borrar, inspecciona la rama; si existen beneficiarios asociados, muestra diálogo SweetAlert2 listando a todos los dependientes y pregunta explícitamente entre **`Borrar toda la rama`** (`modo=rama`, elimina titular + todos sus beneficiarios), **`Solo eliminar titular`** (`modo=registro`) o **`Cancelar`**.
-   - **Registro con Relación `Beneficiario`**: Confirma y elimina únicamente al beneficiario seleccionado sin afectar al titular ni al resto de la rama.
-3. **Banner de Transición SSOT**: Muestra un aviso no destructivo indicando que las altas, ediciones y bajas en `views/pacientes.pl` se proyectan automáticamente al padrón, manteniendo el CRUD de empleados completamente operativo para pacientes particulares y municipales hasta recibir confirmación expresa para pasarlo a modo visor.
+1. **Bloqueo Backend en `api/crud_empleados_api.pl`**: Las acciones `crear`, `editar` y `eliminar` quedan deshabilitadas permanentemente devolviendo `{ ok: 0, readonly: 1 }`. Únicamente permanecen activas las consultas de lectura (`list`, `inspeccionar_rama`, `check_num`) y la tabla incluye `id_paciente` (extraído de `PAC-<id>`).
+2. **Conversión a Visor de Solo Lectura (`views/crud_empleados.pl`)**: Se removieron el botón `Nuevo Registro`, el modal de alta/edición y las acciones de borrado. El visor conserva filtros, agrupación por rama y exportación (Copiar/Excel/PDF/Imprimir) para auditoría, y cada fila enlaza directamente a `render_expediente_clinico.pl?id=<id>` y `crud_paciente.pl?id=<id>`.
+3. **Redirección de Dependencias al Flujo SSOT**:
+   - **`views/pacientes.pl`**: Retirado el botón `Empleados Municipio` del Nivel 1; agregado soporte para `?emp=<num>` para abrir directamente filtrada una rama familiar.
+   - **`views/generar_recibo.pl` (Caja Rápida)**: Los botones **`Gestionar Rama en Pacientes`** (`pacientes.pl?emp=<num>`) y **`Registrar Empleado / Beneficiario en Pacientes`** (`crud_paciente.pl?num_empleado=<num>`) redirigen al flujo oficial SSOT con precarga automática del número de empleado.
 
 ---
 

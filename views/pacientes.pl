@@ -232,18 +232,8 @@ my $search_placeholder = $has_pacientes_estado
     : "Buscar por nombre, CURP o teléfono...";
 my $badge_tabla_label = $has_pacientes_estado ? "Privados + Padrón Municipal" : "Padrón Clínico";
 
-# Botón condicional de acceso a edición de empleados del municipio (UI-RBAC: Recepcionista / Administrador + PACIENTES_ESTADO = 1)
-my $clues_empleados_url = $org_clues || 'QTSMP000116';
-$clues_empleados_url =~ s/[^A-Za-z0-9_-]//g;
+# Padrón municipal unificado (SSOT): toda gestión se realiza directamente en Directorio de Pacientes.
 my $btn_empleados_mun_html = '';
-if ($has_pacientes_estado && $role =~ /Recepcionista|Administrador/i) {
-    $btn_empleados_mun_html = qq{
-                        <a href="crud_empleados.pl?clues=$clues_empleados_url" class="btn-tier1-config" id="btn-editar-empleados-mun" title="Administrar y editar padr&oacute;n de empleados del municipio">
-                            <i class="bi bi-person-vcard-fill"></i>
-                            <span>Empleados Municipio</span>
-                        </a>
-    };
-}
 
 # Controles operativos Nivel 2 (Homologados con Barra Two-Tier de Agendas)
 my $tier2_origen_pills_html = '';
@@ -1047,6 +1037,14 @@ print <<'HTML';
     $(document).ready(function() {
         if (window.HAS_PACIENTES_ESTADO) {
             cargarResumenAvanceMunicipio();
+            try {
+                var urlEmp = new URLSearchParams(window.location.search).get('emp');
+                if (urlEmp && urlEmp.trim() !== '') {
+                    setTimeout(function() {
+                        filtrarPorRama(urlEmp.trim());
+                    }, 150);
+                }
+            } catch (e) {}
         }
     });
 

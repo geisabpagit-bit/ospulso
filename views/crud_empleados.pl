@@ -166,17 +166,17 @@ print <<HTML;
                     <span class="tier1-context-icon">
                         <i class="bi bi-person-vcard-fill"></i>
                     </span>
-                    <span>Padr&oacute;n de Empleados Municipales</span>
+                    <span>Visor Padr&oacute;n Municipal <span class="badge rounded-pill ms-1" style="background: rgba(25, 183, 165, 0.25); color: #99f6e4; font-size: 0.65rem;">Solo Lectura</span></span>
                     <span class="opacity-50 d-none d-sm-inline">&bull;</span>
                     <span class="tier1-enabled-badge d-none d-sm-inline" id="lbl_header_empleados_total">Cargando padr&oacute;n...</span>
                 </div>
 
                 <div class="d-flex align-items-center gap-2 ms-auto flex-wrap">
-                    <button type="button" onclick="abrirModalAlta()" class="btn-tier1-reservar" id="btn-nuevo-empleado" title="Registrar un nuevo empleado o beneficiario">
+                    <a href="crud_paciente.pl" class="btn-tier1-reservar" id="btn-nuevo-paciente-ssot" title="Registrar nuevo empleado o beneficiario desde Pacientes">
                         <i class="bi bi-person-plus-fill"></i>
-                        <span>Nuevo Registro</span>
-                    </button>
-                    <a href="pacientes.pl" class="btn-tier1-config" id="btn-volver-pacientes" title="Regresar al Directorio de Pacientes">
+                        <span>Alta en Pacientes</span>
+                    </a>
+                    <a href="pacientes.pl" class="btn-tier1-config" id="btn-volver-pacientes" title="Gestionar el padr&oacute;n desde el Directorio de Pacientes">
                         <i class="bi bi-people-fill"></i>
                         <span>Directorio Pacientes</span>
                     </a>
@@ -246,14 +246,14 @@ print <<HTML;
         </div>
     </header>
 
-    <!-- AVISO INFORMATIVO DE SINCRONIZACIÓN SSOT (MANTIENE CRUD OPERATIVO HASTA LUZ VERDE) -->
-    <div class="alert border-0 shadow-xs mb-3 py-2 px-3 d-flex align-items-center justify-content-between flex-wrap gap-2" style="background: rgba(25, 183, 165, 0.08); border-left: 3px solid var(--md-teal-clinical, #19B7A5) !important; border-radius: 10px; font-size: 0.78rem; color: #0A2A66;">
+    <!-- AVISO DE MODO SOLO LECTURA (PROYECCIÓN SSOT DESDE DIRECTORIO DE PACIENTES) -->
+    <div class="alert border-0 shadow-xs mb-3 py-2.5 px-3 d-flex align-items-center justify-content-between flex-wrap gap-2" style="background: rgba(10, 42, 102, 0.06); border-left: 3.5px solid var(--md-blue-deep, #0A2A66) !important; border-radius: 10px; font-size: 0.8rem; color: #0A2A66;">
         <div class="d-flex align-items-center gap-2">
-            <i class="bi bi-arrow-repeat fs-6" style="color: var(--md-teal-clinical, #19B7A5);"></i>
-            <span><strong>Sincronizaci&oacute;n activa con Expedientes:</strong> Los cambios realizados en el <b>Directorio de Pacientes</b> se proyectan autom&aacute;ticamente en este padr&oacute;n para Caja y Finanzas. Este m&oacute;dulo permanece operativo para consulta y mantenimiento transitorio.</span>
+            <i class="bi bi-shield-lock-fill fs-6" style="color: var(--md-teal-clinical, #19B7A5);"></i>
+            <span><strong>Visor de Solo Lectura (Fuente &Uacute;nica Activa):</strong> Este padr&oacute;n se proyecta autom&aacute;ticamente desde <b>Directorio de Pacientes</b>. Para dar de alta, editar o archivar empleados y beneficiarios, utiliza directamente el m&oacute;dulo de Pacientes.</span>
         </div>
-        <a href="pacientes.pl" class="btn btn-sm rounded-pill fw-semibold px-3 py-0.5 text-white" style="background: var(--md-blue-deep, #0A2A66); font-size: 0.72rem;">
-            <i class="bi bi-people-fill me-1"></i>Gestionar en Pacientes
+        <a href="pacientes.pl" class="btn btn-sm rounded-pill fw-semibold px-3 py-1 text-white" style="background: var(--md-teal-clinical, #19B7A5); font-size: 0.74rem;">
+            <i class="bi bi-arrow-right-circle-fill me-1"></i>Gestionar en Pacientes
         </a>
     </div>
 
@@ -292,93 +292,6 @@ HTML
 
 utils::sub_sidebar::render_sidebar_footer();
 
-print <<HTML;
-<!-- MODAL CRUD EMPLEADO / BENEFICIARIO (ESTILO DIAMOND EDITION) -->
-<div class="modal fade modal-diamond" id="modalEmpleado" tabindex="-1" aria-labelledby="modalTitle" aria-hidden="true" style="z-index: 105150 !important;">
-    <div class="modal-dialog modal-lg modal-dialog-centered">
-        <div class="modal-content border-0 shadow-lg">
-            <form id="frmEmpleado" onsubmit="guardarEmpleado(event)">
-                <div class="modal-header d-flex align-items-center justify-content-between" style="background-color: var(--md-blue-deep, #0A2A66) !important; border-bottom: 2px solid var(--md-teal-clinical, #19B7A5) !important; padding: 0.75rem 1.25rem !important;">
-                    <div class="d-flex align-items-center gap-2.5">
-                        <div class="modal-header-icon rounded-circle d-flex align-items-center justify-content-center" style="width: 32px; height: 32px; background: rgba(255, 255, 255, 0.16); border: 1px solid rgba(255, 255, 255, 0.25); color: #ffffff;">
-                            <i class="bi bi-person-vcard-fill text-white" style="font-size: 1rem;"></i>
-                        </div>
-                        <h5 class="modal-title m-0 text-white" style="font-size: 0.95rem; font-weight: 600; letter-spacing: 0.3px;">
-                            <span id="modalTitle" class="text-white">Nuevo Empleado / Beneficiario</span>
-                        </h5>
-                    </div>
-                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
-                </div>
-
-                <div class="modal-body p-3 p-md-4">
-                    <input type="hidden" id="iptAction" name="action" value="crear">
-                    <input type="hidden" id="iptOriginalNum" name="original_num" value="">
-                    <input type="hidden" id="iptOriginalName" name="original_name" value="">
-
-                    <div class="row g-3">
-                        <div class="col-md-4">
-                            <label for="iptNumEmpleado" class="form-label-compact">N&uacute;m. Empleado <span class="text-danger">*</span></label>
-                            <input type="number" min="1" class="form-control form-control-compact fw-bold" id="iptNumEmpleado" name="num_empleado" placeholder="Ej. 1042" required onblur="validarNumEmpleado()">
-                            <div id="numFeedback" class="small mt-1 fw-semibold" style="font-size: 0.72rem;"></div>
-                        </div>
-                        <div class="col-md-8">
-                            <label for="iptNombre" class="form-label-compact">Nombre Completo <span class="text-danger">*</span></label>
-                            <input type="text" class="form-control form-control-compact" id="iptNombre" name="nombre" placeholder="Apellidos y nombre(s)..." required>
-                        </div>
-
-                        <div class="col-md-4">
-                            <label for="iptRelacion" class="form-label-compact">Relaci&oacute;n <span class="text-danger">*</span></label>
-                            <select class="form-select form-control-compact" id="iptRelacion" name="relacion" required>
-                                <option value="Empleado">Empleado (Titular)</option>
-                                <option value="Beneficiario">Beneficiario</option>
-                            </select>
-                        </div>
-                        <div class="col-md-4">
-                            <label for="iptMunicipio" class="form-label-compact">Municipio <span class="text-danger">*</span></label>
-                            <select class="form-select form-control-compact" id="iptMunicipio" name="municipio" required>
-                                $opts_mun
-                            </select>
-                        </div>
-                        <div class="col-md-4">
-                            <label for="iptDependencia" class="form-label-compact">Dependencia <span class="text-danger">*</span></label>
-                            <select class="form-select form-control-compact" id="iptDependencia" name="dependencia" required>
-                                $opts_dep_modal
-                            </select>
-                        </div>
-
-                        <div class="col-md-4">
-                            <label for="iptTelefono" class="form-label-compact">Tel&eacute;fono</label>
-                            <input type="text" class="form-control form-control-compact" id="iptTelefono" name="telefono" placeholder="10 d&iacute;gitos...">
-                        </div>
-                        <div class="col-md-4">
-                            <label for="iptEmail" class="form-label-compact">Correo Electr&oacute;nico</label>
-                            <input type="email" class="form-control form-control-compact" id="iptEmail" name="email" placeholder="correo\@municipio.gob.mx">
-                        </div>
-                        <div class="col-md-4">
-                            <label for="iptEstatus" class="form-label-compact">Estatus</label>
-                            <select class="form-select form-control-compact" id="iptEstatus" name="estatus">
-                                <option value="Activo">Activo</option>
-                                <option value="Baja">Baja</option>
-                            </select>
-                        </div>
-                    </div>
-                </div>
-
-                <div class="modal-footer border-top bg-light px-4 py-2.5 d-flex justify-content-between align-items-center">
-                    <span class="small text-muted" style="font-size: 0.72rem;"><i class="bi bi-shield-check text-teal me-1"></i>Validaci&oacute;n autom&aacute;tica de titular &uacute;nico por rama</span>
-                    <div class="d-flex align-items-center gap-2">
-                        <button type="button" class="btn btn-light btn-compact border" data-bs-dismiss="modal">Cancelar</button>
-                        <button type="submit" class="btn btn-teal-primary btn-compact" id="btnGuardar">
-                            <i class="bi bi-check2-circle me-1"></i>Guardar Registro
-                        </button>
-                    </div>
-                </div>
-            </form>
-        </div>
-    </div>
-</div>
-HTML
-
 print <<'JS';
 <!-- Librerías DataTables 1.13.7 + RowGroup + Exportación (Mismo Stack que Pacientes) -->
 <script src="https://cdn.datatables.net/1.13.7/js/jquery.dataTables.min.js"></script>
@@ -408,7 +321,6 @@ window.EMP_FILTROS = {
 };
 window.dtEmpleadosInstance = null;
 window.empDatosCache = [];
-var validacionExitosa = true;
 
 function escapeHtmlEmp(str) {
     if (str === null || str === undefined) return '';
@@ -539,11 +451,6 @@ $.fn.dataTable.ext.search.push(function(settings, data, dataIndex) {
 });
 
 $(document).ready(function() {
-    var modalEl = document.getElementById('modalEmpleado');
-    if (modalEl && modalEl.parentNode !== document.body) {
-        document.body.appendChild(modalEl);
-    }
-
     var colLabels = ['EMPLEADO / BENEFICIARIO', 'NO. EMP / ADSCRIPCIÓN', 'CONTACTO', 'ESTATUS / ALTA', 'ACCIONES'];
     var exportCols = [0, 1, 2, 3];
 
@@ -644,18 +551,19 @@ $(document).ready(function() {
             {
                 data: null,
                 className: 'text-end',
-                render: function(row, type, full, meta) {
+                render: function(row, type) {
                     if (type === 'export') return '';
-                    var idx = meta.row;
                     var numEsc = escapeHtmlEmp(row.num_empleado);
-                    var btnAddBenef = row.es_titular
-                        ? '<button type="button" class="pac-act-btn pac-act-add" onclick="abrirModalAltaBeneficiario(' + idx + ')" title="Agregar beneficiario a rama #' + numEsc + '"><i class="bi bi-person-plus"></i></button>'
+                    var editHref = row.id_paciente
+                        ? ('crud_paciente.pl?id=' + encodeURIComponent(row.id_paciente) + '&from=directorio')
+                        : ('pacientes.pl?emp=' + encodeURIComponent(row.num_empleado || ''));
+                    var expBtn = row.id_paciente
+                        ? '<a href="render_expediente_clinico.pl?id=' + encodeURIComponent(row.id_paciente) + '" class="pac-act-btn pac-act-view" title="Abrir expediente cl&iacute;nico"><i class="bi bi-folder2-open"></i></a>'
                         : '';
                     return '<div class="pac-actions-wrap">'
                         + '<button type="button" class="pac-act-btn pac-act-rama" onclick="filtrarPorRamaEmp(\'' + numEsc + '\')" title="Ver rama familiar #' + numEsc + '"><i class="bi bi-diagram-3"></i></button>'
-                        + btnAddBenef
-                        + '<button type="button" class="pac-act-btn pac-act-edit" onclick="abrirModalEditarPorIdx(' + idx + ')" title="Editar registro"><i class="bi bi-pencil-square"></i></button>'
-                        + '<button type="button" class="pac-act-btn pac-act-del" onclick="confirmarEliminarPorIdx(' + idx + ')" title="Eliminar registro"><i class="bi bi-trash"></i></button>'
+                        + expBtn
+                        + '<a href="' + editHref + '" class="pac-act-btn pac-act-edit" title="Gestionar en Directorio de Pacientes"><i class="bi bi-pencil-square"></i></a>'
                         + '</div>';
                 }
             },
@@ -812,269 +720,6 @@ $(document).ready(function() {
         }, 180);
     });
 });
-
-function abrirModalAlta() {
-    $('#frmEmpleado')[0].reset();
-    $('#iptAction').val('crear');
-    $('#iptOriginalNum').val('');
-    $('#iptOriginalName').val('');
-    $('#modalTitle').text('Nuevo Empleado / Beneficiario');
-    $('#iptNumEmpleado').prop('readonly', false);
-    $('#iptRelacion').val('Empleado').prop('disabled', false);
-    $('#iptEstatus').val('Activo');
-    $('#numFeedback').html('');
-    validacionExitosa = false;
-    bootstrap.Modal.getOrCreateInstance(document.getElementById('modalEmpleado')).show();
-}
-
-function abrirModalAltaBeneficiario(rowIdx) {
-    var row = window.dtEmpleadosInstance ? window.dtEmpleadosInstance.row(rowIdx).data() : null;
-    if (!row) return;
-    $('#frmEmpleado')[0].reset();
-    $('#iptAction').val('crear');
-    $('#iptOriginalNum').val('');
-    $('#iptOriginalName').val('');
-    $('#modalTitle').text('Agregar Beneficiario a Rama #' + row.num_empleado);
-    $('#iptNumEmpleado').val(row.num_empleado).prop('readonly', true);
-    $('#iptRelacion').val('Beneficiario').prop('disabled', true);
-    $('#iptMunicipio').val(row.id_municipio || '1');
-    $('#iptDependencia').val(row.id_dependencia || '');
-    $('#iptTelefono').val(row.telefono || '');
-    $('#iptEstatus').val('Activo');
-    $('#numFeedback').html('<span class="text-teal"><i class="bi bi-diagram-3-fill me-1"></i>Titular: ' + escapeHtmlEmp(row.nombre) + '</span>');
-    validacionExitosa = true;
-    bootstrap.Modal.getOrCreateInstance(document.getElementById('modalEmpleado')).show();
-}
-
-function abrirModalEditarPorIdx(rowIdx) {
-    var row = window.dtEmpleadosInstance ? window.dtEmpleadosInstance.row(rowIdx).data() : null;
-    if (!row) return;
-    $('#frmEmpleado')[0].reset();
-    $('#iptAction').val('editar');
-    $('#iptOriginalNum').val(row.num_empleado);
-    $('#iptOriginalName').val(row.nombre);
-    $('#modalTitle').text('Editar Registro — Rama #' + row.num_empleado);
-
-    $('#iptNumEmpleado').val(row.num_empleado).prop('readonly', false);
-    $('#iptNombre').val(row.nombre);
-    $('#iptRelacion').val(row.relacion).prop('disabled', false);
-    $('#iptMunicipio').val(row.id_municipio);
-    $('#iptDependencia').val(row.id_dependencia);
-    $('#iptTelefono').val(row.telefono);
-    $('#iptEmail').val(row.email || '');
-    $('#iptEstatus').val(row.estatus);
-    $('#numFeedback').html('');
-    validacionExitosa = true;
-    bootstrap.Modal.getOrCreateInstance(document.getElementById('modalEmpleado')).show();
-}
-
-async function validarNumEmpleado() {
-    if ($('#iptAction').val() === 'editar') return;
-    var num = $('#iptNumEmpleado').val().trim();
-    if (!num) { validacionExitosa = false; return; }
-    if (/^0+$/.test(num)) {
-        $('#numFeedback').html('<span class="text-danger"><i class="bi bi-exclamation-octagon me-1"></i>Número de empleado inválido (0000).</span>');
-        validacionExitosa = false;
-        return;
-    }
-
-    try {
-        var req = await fetch('../api/crud_empleados_api.pl', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-            body: new URLSearchParams({ action: 'check_num', clues: window.EMP_CLUES, num_empleado: num })
-        });
-        var res = await req.json();
-        if (res.exists) {
-            var titInfo = res.titular_nombre ? ' (' + escapeHtmlEmp(res.titular_nombre) + ')' : '';
-            $('#numFeedback').html('<span class="text-warning-emphasis"><i class="bi bi-info-circle-fill me-1"></i>Titular existente' + titInfo + '. Se registrará como Beneficiario.</span>');
-            $('#iptRelacion').val('Beneficiario').prop('disabled', true);
-            if (res.id_municipio && !$('#iptMunicipio').val()) $('#iptMunicipio').val(res.id_municipio);
-            if (res.id_dependencia && !$('#iptDependencia').val()) $('#iptDependencia').val(res.id_dependencia);
-            validacionExitosa = true;
-        } else {
-            $('#numFeedback').html('<span class="text-success"><i class="bi bi-check-circle-fill me-1"></i>Número disponible. Alta de Titular (Empleado).</span>');
-            $('#iptRelacion').val('Empleado').prop('disabled', false);
-            validacionExitosa = true;
-        }
-    } catch (e) {
-        validacionExitosa = false;
-    }
-}
-
-async function guardarEmpleado(e) {
-    e.preventDefault();
-    if (!validacionExitosa && $('#iptAction').val() === 'crear') {
-        await validarNumEmpleado();
-        if (!validacionExitosa) return;
-    }
-
-    $('#iptRelacion').prop('disabled', false);
-    var form = new URLSearchParams(new FormData(e.target));
-    form.append('clues', window.EMP_CLUES);
-
-    $('#btnGuardar').prop('disabled', true).html('<span class="spinner-border spinner-border-sm me-1"></span>Guardando...');
-    try {
-        var req = await fetch('../api/crud_empleados_api.pl', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-            body: form
-        });
-        var res = await req.json();
-        if (res.ok) {
-            bootstrap.Modal.getOrCreateInstance(document.getElementById('modalEmpleado')).hide();
-            if (window.dtEmpleadosInstance) window.dtEmpleadosInstance.ajax.reload(null, false);
-            Swal.fire({
-                toast: true,
-                position: 'top-end',
-                icon: 'success',
-                title: res.msg || 'Registro guardado exitosamente',
-                showConfirmButton: false,
-                timer: 3000
-            });
-        } else {
-            Swal.fire('No se pudo guardar', res.error || 'Error al guardar el registro.', 'warning');
-        }
-    } catch (err) {
-        Swal.fire('Error de conexión', 'No fue posible comunicarse con el servidor.', 'error');
-    } finally {
-        $('#btnGuardar').prop('disabled', false).html('<i class="bi bi-check2-circle me-1"></i>Guardar Registro');
-    }
-}
-
-async function ejecutarEliminacionEmpleado(row, modo) {
-    try {
-        var req = await fetch('../api/crud_empleados_api.pl', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-            body: new URLSearchParams({
-                action: 'eliminar',
-                clues: window.EMP_CLUES,
-                num_empleado: row.num_empleado,
-                nombre: row.nombre,
-                relacion: row.relacion,
-                modo: modo
-            })
-        });
-        var res = await req.json();
-        if (res.ok) {
-            if (window.dtEmpleadosInstance) window.dtEmpleadosInstance.ajax.reload(null, false);
-            Swal.fire({
-                toast: true,
-                position: 'top-end',
-                icon: 'success',
-                title: modo === 'rama' ? 'Rama eliminada' : 'Registro eliminado',
-                text: res.msg || '',
-                showConfirmButton: false,
-                timer: 3500
-            });
-        } else {
-            Swal.fire('Error', res.error || 'No se pudo eliminar el registro.', 'error');
-        }
-    } catch (err) {
-        Swal.fire('Error de conexión', 'No fue posible eliminar el registro.', 'error');
-    }
-}
-
-async function confirmarEliminarPorIdx(rowIdx) {
-    var row = window.dtEmpleadosInstance ? window.dtEmpleadosInstance.row(rowIdx).data() : null;
-    if (!row) return;
-
-    var nomEsc = escapeHtmlEmp(row.nombre);
-    var numEsc = escapeHtmlEmp(row.num_empleado);
-
-    // Si es Titular ("Empleado"), inspeccionar la rama para ofrecer borrar toda la rama o solo el titular
-    if (row.es_titular) {
-        var beneficiarios = [];
-        try {
-            var req = await fetch('../api/crud_empleados_api.pl', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-                body: new URLSearchParams({
-                    action: 'inspeccionar_rama',
-                    clues: window.EMP_CLUES,
-                    num_empleado: row.num_empleado
-                })
-            });
-            var info = await req.json();
-            if (info && info.ok && Array.isArray(info.beneficiarios)) {
-                beneficiarios = info.beneficiarios;
-            }
-        } catch (e) {
-            beneficiarios = [];
-        }
-
-        if (beneficiarios.length > 0) {
-            var listaBen = '<ul class="mb-0 ps-3 small">';
-            beneficiarios.forEach(function(b) {
-                listaBen += '<li><b>' + escapeHtmlEmp(b.nombre) + '</b> <span class="text-muted">(' + escapeHtmlEmp(b.relacion) + ')</span></li>';
-            });
-            listaBen += '</ul>';
-            var totalRama = beneficiarios.length + 1;
-
-            var result = await Swal.fire({
-                title: '¿Eliminar titular o toda la rama #' + numEsc + '?',
-                html: '<div class="text-start small">'
-                    + '<p class="mb-2"><b>' + nomEsc + '</b> es el <b>Empleado Titular</b> de la rama <b>#' + numEsc + '</b> y tiene <b>' + beneficiarios.length + ' beneficiario(s)</b> asociados:</p>'
-                    + '<div class="alert alert-warning border-warning-subtle py-2 px-3 mb-2" style="max-height: 150px; overflow-y: auto; font-size: 0.78rem;">'
-                    + listaBen
-                    + '</div>'
-                    + '<p class="text-muted mb-0" style="font-size: 0.76rem;">Elige si deseas <b>eliminar toda la rama familiar</b> (' + totalRama + ' registros) o <b>solo al titular</b>.</p>'
-                    + '</div>',
-                icon: 'warning',
-                showCancelButton: true,
-                showDenyButton: true,
-                confirmButtonColor: '#dc2626',
-                denyButtonColor: '#0A2A66',
-                cancelButtonColor: '#64748b',
-                confirmButtonText: '<i class="bi bi-trash3-fill me-1"></i> Borrar toda la rama (' + totalRama + ')',
-                denyButtonText: '<i class="bi bi-person-dash me-1"></i> Solo eliminar titular',
-                cancelButtonText: 'Cancelar',
-                customClass: { popup: 'rounded-4 shadow-lg' }
-            });
-
-            if (result.isConfirmed) {
-                await ejecutarEliminacionEmpleado(row, 'rama');
-            } else if (result.isDenied) {
-                await ejecutarEliminacionEmpleado(row, 'registro');
-            }
-            return;
-        }
-
-        // Empleado titular sin beneficiarios
-        var resSolo = await Swal.fire({
-            title: '¿Eliminar empleado titular?',
-            html: '<div class="text-start small">Se eliminará el registro de <b>' + nomEsc + '</b> (Rama <b>#' + numEsc + '</b>, sin beneficiarios asociados) del padrón municipal.</div>',
-            icon: 'warning',
-            showCancelButton: true,
-            confirmButtonColor: '#dc2626',
-            cancelButtonColor: '#64748b',
-            confirmButtonText: '<i class="bi bi-trash3 me-1"></i> Sí, eliminar',
-            cancelButtonText: 'Cancelar',
-            customClass: { popup: 'rounded-4 shadow-lg' }
-        });
-        if (resSolo.isConfirmed) {
-            await ejecutarEliminacionEmpleado(row, 'registro');
-        }
-        return;
-    }
-
-    // Caso Beneficiario: confirmación individual
-    var resBen = await Swal.fire({
-        title: '¿Eliminar beneficiario?',
-        html: '<div class="text-start small">Se eliminará únicamente a <b>' + nomEsc + '</b> (<b>Beneficiario</b> de la rama <b>#' + numEsc + '</b>). El titular y demás integrantes permanecerán sin cambios.</div>',
-        icon: 'warning',
-        showCancelButton: true,
-        confirmButtonColor: '#dc2626',
-        cancelButtonColor: '#64748b',
-        confirmButtonText: '<i class="bi bi-trash3 me-1"></i> Sí, eliminar beneficiario',
-        cancelButtonText: 'Cancelar',
-        customClass: { popup: 'rounded-4 shadow-lg' }
-    });
-    if (resBen.isConfirmed) {
-        await ejecutarEliminacionEmpleado(row, 'registro');
-    }
-}
 </script>
 JS
 

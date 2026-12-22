@@ -672,6 +672,20 @@ document.addEventListener("DOMContentLoaded", () => {
             } catch (err) {
                 console.error("Error al procesar empleado pendiente:", err);
             }
+        } else {
+            // Prefill automático desde Caja Rápida (?num_empleado=XXXX)
+            const empParam = urlParams.get('num_empleado') || urlParams.get('emp') || '';
+            if (empParam && empParam.trim() !== '') {
+                const numClean = empParam.trim();
+                const inputNumEl = document.getElementById("num_empleado_estado");
+                if (inputNumEl) inputNumEl.value = numClean;
+                setRelacionMunicipioValue('Empleado', true);
+                const badgeEl = document.getElementById("badgeOrigenEmpleado");
+                if (badgeEl) {
+                    badgeEl.innerHTML = `<i class="bi bi-building-check me-1"></i>Padr&oacute;n Municipal (#${escapeHtml(numClean)})`;
+                    badgeEl.classList.remove('d-none');
+                }
+            }
         }
     }
 

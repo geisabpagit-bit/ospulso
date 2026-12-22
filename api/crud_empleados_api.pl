@@ -136,6 +136,8 @@ if ($action eq 'list') {
             my $email = limpiar_campo($cols[6]);
             my $est   = limpiar_campo($cols[7]) || 'Activo';
             my $falta = limpiar_campo($cols[8]);
+            my $l1    = limpiar_campo($cols[12]);
+            my $id_pac = ($l1 =~ /^PAC-(\d+)$/) ? $1 : '';
 
             next if $num eq '' && $nom eq '';
 
@@ -172,6 +174,7 @@ if ($action eq 'list') {
                 email              => $email,
                 estatus            => $es_act ? 'Activo' : 'Baja',
                 fecha_alta         => $falta,
+                id_paciente        => $id_pac,
             };
         }
         close($fh);
@@ -281,9 +284,19 @@ if ($action eq 'check_num') {
 }
 
 # =========================================================================
-# ACCIÓN: ELIMINAR (Registro individual o Rama Familiar completa)
+# ACCIÓN: ELIMINAR / CREAR / EDITAR — BLOQUEADAS (MODO SOLO LECTURA SSOT)
 # =========================================================================
-if ($action eq 'eliminar') {
+if ($action eq 'eliminar' || $action eq 'crear' || $action eq 'editar') {
+    print encode_json({
+        ok       => 0,
+        readonly => 1,
+        error    => 'Módulo desactivado para escritura: el padrón municipal ahora se proyecta automáticamente desde Directorio de Pacientes (views/pacientes.pl). Realice altas, ediciones o bajas desde Pacientes.',
+    });
+    exit;
+}
+
+# Código legado de escritura deshabilitado permanentemente por gobernanza SSOT.
+if (0 && $action eq 'eliminar') {
     my $num  = limpiar_campo($q->param('num_empleado'));
     my $nom  = limpiar_campo($q->param('nombre'));
     my $rel  = limpiar_campo($q->param('relacion'));
@@ -367,7 +380,7 @@ if ($action eq 'eliminar') {
 # =========================================================================
 # ACCIÓN: CREAR / EDITAR
 # =========================================================================
-if ($action eq 'crear' || $action eq 'editar') {
+if (0 && ($action eq 'crear' || $action eq 'editar')) {
     my $num   = limpiar_campo($q->param('num_empleado'));
     my $nom   = limpiar_campo($q->param('nombre'));
     my $rel   = limpiar_campo($q->param('relacion')) || 'Beneficiario';
