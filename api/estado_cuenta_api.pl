@@ -8,6 +8,8 @@ use JSON::PP qw(encode_json decode_json);
 use FindBin;
 use File::Spec;
 use Fcntl qw(:flock);
+use lib "$FindBin::Bin/..";
+use utils::pacientes_repo qw(leer_pacientes_para_sesion);
 
 # Protocolo SDA-11.1: Rutas Absolutas Dinámicas
 my $dat_path = File::Spec->catdir($FindBin::Bin, '..', 'dat');
@@ -100,31 +102,23 @@ if ($accion eq 'get_catalogo') {
     my @h = (); 
     my ($saldo_total, $cargos_sum, $abonos_sum) = (0, 0, 0);
     my $ec_file = File::Spec->catfile($dat_path, 'estado_cuenta.dat');
-    my $pac_file = File::Spec->catfile($dat_path, 'pacientes.dat');
     my %nombres = ();
     
     my $mi_org = $session_data->{id_empresa} || 'X';
     my $rol = $session_data->{role};
 
-    if (-e $pac_file) {
-        open(my $fh_p, "<:encoding(UTF-8)", $pac_file); <$fh_p>;
-        while (my $lp = <$fh_p>) { 
-            chomp $lp; 
-            my @vp = split /\|/, $lp; 
-            my $tenant_pac = $vp[13] // '';
-            my ($org_pac, $suc_pac) = split(/:/, $tenant_pac);
-            
-            my $es_mi_tenant = 0;
-            if ($rol eq 'Administrador Global') { $es_mi_tenant = 1; }
-            elsif ($org_pac && $org_pac eq $mi_org) { $es_mi_tenant = 1; }
-            elsif (!$org_pac && ($rol =~ /Administrador Organizacion|Soporte/i || $vp[1] eq $id_m_req)) { $es_mi_tenant = 1; }
-            
-            if ($es_mi_tenant) {
-                # vp[2] es el Nombre del Paciente
-                $nombres{$vp[0]} = $vp[2]; 
-            }
+    for my $vp (@{ leer_pacientes_para_sesion($session_data, dat_dir => $dat_path) }) {
+        my $tenant_pac = $vp->[13] // '';
+        my ($org_pac, $suc_pac) = split(/:/, $tenant_pac);
+        
+        my $es_mi_tenant = 0;
+        if ($rol eq 'Administrador Global') { $es_mi_tenant = 1; }
+        elsif ($org_pac && $org_pac eq $mi_org) { $es_mi_tenant = 1; }
+        elsif (!$org_pac && ($rol =~ /Administrador Organizacion|Soporte/i || $vp->[1] eq $id_m_req)) { $es_mi_tenant = 1; }
+        
+        if ($es_mi_tenant) {
+            $nombres{$vp->[0]} = $vp->[2];
         }
-        close $fh_p;
     }
     
     my $org_clues = '';

@@ -11,6 +11,7 @@ use MIME::Base64 qw(encode_base64);
 use lib "$FindBin::Bin/..";
 
 require File::Spec->catfile($FindBin::Bin, '..', 'auth', 'check_session.pl');
+use utils::pacientes_repo qw(buscar_paciente_por_id);
 
 binmode STDOUT, ':utf8';
 
@@ -88,20 +89,11 @@ if (!keys %$recibo) {
     exit;
 }
 
-# 2. Obtener Paciente
+# 2. Obtener Paciente (bóveda multitenant)
 my $paciente_nombre = 'Paciente Desconocido';
-my $pacientes_file = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'pacientes.dat');
-if (-e $pacientes_file && open(my $fhp, '<:encoding(UTF-8)', $pacientes_file)) {
-    my $hp = <$fhp>;
-    while (my $lp = <$fhp>) {
-        chomp $lp;
-        my @p = split /\|/, $lp, -1;
-        if ($p[0] eq $recibo->{id_paciente}) {
-            $paciente_nombre = $p[2] // '';
-            last;
-        }
-    }
-    close $fhp;
+my $p_rec = buscar_paciente_por_id($recibo->{id_paciente}, $recibo->{id_negocio} || ($session_data->{id_empresa} // '0'));
+if ($p_rec) {
+    $paciente_nombre = $p_rec->[2] // '';
 }
 
 # 3. Obtener Datos del Negocio

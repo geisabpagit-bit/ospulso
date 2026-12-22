@@ -7,7 +7,9 @@ use CGI;
 use File::Spec;
 use FindBin;
 use Time::Local;
+use lib "$FindBin::Bin/..";
 require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'sub_sidebar.pl');
+use utils::pacientes_repo qw(leer_pacientes_para_sesion);
 
 # 1. Formateadores Globales
 sub format_currency {
@@ -286,7 +288,6 @@ HTML
         # Rutas de datos
     my $dat_dir = File::Spec->catdir($FindBin::Bin, '..', 'dat');
     my $citas_file = File::Spec->catfile($dat_dir, 'citas.dat');
-    my $pac_file   = File::Spec->catfile($dat_dir, 'pacientes.dat');
     my $fin_file   = File::Spec->catfile($dat_dir, 'estado_cuenta.dat');
     my $menu_file  = File::Spec->catfile($dat_dir, 'menu_cards.dat');
     my $roles_file = File::Spec->catfile($dat_dir, 'roles.dat');
@@ -295,54 +296,48 @@ HTML
     # Recepcionista y Médico ven estrictamente lo generado por ellos mismos.
     my $is_admin = ($role =~ /Administrador|Soporte/i && $role ne 'Recepcionista') ? 1 : 0;
 
-    # --- CARGA DE DATOS ---
+    # --- CARGA DE DATOS (Bóveda Multitenant) ---
     my %pacientes_map = ();
     my %mis_pacientes_id = ();
     my $t_pac = 0;
-    if (-e $pac_file) {
-        open(my $fh, '<:utf8', $pac_file) or die $!;
-        while(my $line = <$fh>) {
-            chomp($line);
-            next if $line =~ /^ID_PACIENTE/;
-            my @f = split(/\|/, $line);
-            
-            my $tenant_pac = $f[13] // '';
-            my ($org_pac, $suc_pac) = split(/:/, $tenant_pac);
-            
-            my $es_mi_paciente = 0;
-            if ($role eq 'Administrador Global') {
+    my $pac_rows_dash = leer_pacientes_para_sesion({ role => $role, id_empresa => $id_empresa }, dat_dir => $dat_dir);
+    for my $f (@$pac_rows_dash) {
+        next unless @$f >= 3;
+        my $tenant_pac = $f->[13] // '';
+        my ($org_pac, $suc_pac) = split(/:/, $tenant_pac);
+        
+        my $es_mi_paciente = 0;
+        if ($role eq 'Administrador Global') {
+            $es_mi_paciente = 1;
+        } elsif ($role =~ /Administrador Organizacion|Soporte|Recepcionista/i) {
+            if (defined $org_pac && $org_pac ne '') {
+                $es_mi_paciente = 1 if $org_pac eq $id_empresa;
+            } elsif ($id_empresa eq '0' || $id_empresa eq '') {
                 $es_mi_paciente = 1;
-            } elsif ($role =~ /Administrador Organizacion|Soporte|Recepcionista/i) {
-                if (defined $org_pac && $org_pac ne '') {
-                    $es_mi_paciente = 1 if $org_pac eq $id_empresa;
-                } elsif ($id_empresa eq '0' || $id_empresa eq '') {
-                    $es_mi_paciente = 1;
-                }
-            } elsif ($role eq 'Medico') {
-                if (defined $org_pac && $org_pac ne '') {
-                    if ($org_pac eq $id_empresa) {
-                        if (($suc_pac eq $id_sucursal || !$suc_pac || !$id_sucursal) && $f[1] eq $id_medico) {
-                            $es_mi_paciente = 1;
-                        }
-                    }
-                } elsif (($id_empresa eq '0' || $id_empresa eq '') && $f[1] eq $id_medico) {
-                    $es_mi_paciente = 1;
-                }
-            } elsif ($role eq 'Paciente' && $uid ne '') {
-                my $c = lc($f[5] // '');
-                $c =~ s/^\s+|\s+$//g;
-                if ($c eq $uid) {
-                    $es_mi_paciente = 1;
-                }
             }
-            
-            if ($es_mi_paciente) {
-                $pacientes_map{$f[0]} = $f[2];
-                $mis_pacientes_id{$f[0]} = 1;
-                $t_pac++;
+        } elsif ($role eq 'Medico') {
+            if (defined $org_pac && $org_pac ne '') {
+                if ($org_pac eq $id_empresa) {
+                    if (($suc_pac eq $id_sucursal || !$suc_pac || !$id_sucursal) && $f->[1] eq $id_medico) {
+                        $es_mi_paciente = 1;
+                    }
+                }
+            } elsif (($id_empresa eq '0' || $id_empresa eq '') && $f->[1] eq $id_medico) {
+                $es_mi_paciente = 1;
+            }
+        } elsif ($role eq 'Paciente' && $uid ne '') {
+            my $c = lc($f->[5] // '');
+            $c =~ s/^\s+|\s+$//g;
+            if ($c eq $uid) {
+                $es_mi_paciente = 1;
             }
         }
-        close($fh);
+        
+        if ($es_mi_paciente) {
+            $pacientes_map{$f->[0]} = $f->[2];
+            $mis_pacientes_id{$f->[0]} = 1;
+            $t_pac++;
+        }
     }
 
     # --- VERIFICAR SI LA ORGANIZACIÓN TIENE CLUE ---

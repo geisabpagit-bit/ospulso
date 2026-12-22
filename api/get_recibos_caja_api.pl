@@ -10,6 +10,7 @@ use File::Spec;
 use FindBin;
 use lib "$FindBin::Bin/..";
 use utils::db_manager qw(leer_tabla);
+use utils::pacientes_repo qw(leer_pacientes_para_sesion);
 
 binmode STDOUT, ':utf8';
 
@@ -28,8 +29,7 @@ my $folios_file = $tipo eq 'publicos' ?
     File::Spec->catfile($FindBin::Bin, '..', 'dat', 'folios_recibos_publicos.dat') :
     File::Spec->catfile($FindBin::Bin, '..', 'dat', 'folios_recibos_privados.dat');
 
-my $pacientes_file = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'pacientes.dat');
-my $pacs = leer_tabla($pacientes_file, '\|');
+my $pacs = leer_pacientes_para_sesion($session_data);
 my %map_pacientes = ();
 foreach my $p (@$pacs) {
     next unless @$p >= 3;

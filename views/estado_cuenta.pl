@@ -12,6 +12,7 @@ use lib $FindBin::Bin . '/..';
 require "$FindBin::Bin/../auth/check_session.pl";
 require "$FindBin::Bin/../utils/sub_header.pl";
 use utils::db_manager qw(leer_tabla);
+use utils::pacientes_repo qw(buscar_paciente_por_id);
 
 my $q = CGI->new;
 my $session_data = check_session();
@@ -57,10 +58,9 @@ HTML
     exit;
 }
 
-my $archivo_pacientes = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'pacientes.dat');
 my $paciente;
-my $reg = leer_tabla($archivo_pacientes, '\|');
-foreach (@$reg) { if ($_->[0] eq $id_paciente) { $paciente = { id => $_->[0], nombre => $_->[2] }; last; } }
+my $p_ec = buscar_paciente_por_id($id_paciente, $session_data->{id_empresa} // '0');
+if ($p_ec) { $paciente = { id => $p_ec->[0], nombre => $p_ec->[2] }; }
 
 unless ($paciente) { 
     print "Content-Type: text/html; charset=UTF-8\n\n";

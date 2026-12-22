@@ -10,6 +10,7 @@ use FindBin;
 use lib $FindBin::Bin . '/..';
 require "$FindBin::Bin/../auth/check_session.pl";
 use utils::db_manager qw(leer_tabla);
+use utils::pacientes_repo qw(leer_pacientes_para_sesion);
 
 my $q = CGI->new;
 print $q->header(-type => 'application/json', -charset => 'UTF-8');
@@ -203,15 +204,11 @@ if ($org_clues) {
     }
 }
 
-# Diccionario de pacientes para resolver ID a Nombre
+# Diccionario de pacientes para resolver ID a Nombre (bóveda multitenant)
 my %pacientes = ();
-my $pac_file = File::Spec->catfile($dat_dir, 'pacientes.dat');
-if (-e $pac_file) {
-    my $p_data = leer_tabla($pac_file);
-    foreach my $p (@$p_data) {
-        # Índice 2 es NOMBRE según las cabeceras de pacientes.dat
-        $pacientes{$p->[0]} = $p->[2] || $p->[0];
-    }
+my $p_data = leer_pacientes_para_sesion($session_data, dat_dir => $dat_dir);
+foreach my $p (@$p_data) {
+    $pacientes{$p->[0]} = $p->[2] || $p->[0];
 }
 if ($org_clues) {
     my $priv_file = File::Spec->catfile($dat_dir, 'catalogos_CLUE', $org_clues, "pacientes_privados_${org_clues}.dat");

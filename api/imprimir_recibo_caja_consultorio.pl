@@ -14,6 +14,7 @@ use lib "$FindBin::Bin/..";
 require File::Spec->catfile($FindBin::Bin, '..', 'auth', 'check_session.pl');
 require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'org_branding_utils.pl');
 require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'mail_utils.pl');
+use utils::pacientes_repo qw(buscar_paciente_por_id);
 use Digest::SHA qw(sha256_hex);
 use Encode qw(encode_utf8 decode_utf8);
 use JSON::PP ();
@@ -248,23 +249,13 @@ my $paciente_nombre   = 'Público General';
 my $paciente_correo   = '';
 my $paciente_telefono = '';
 if ($recibo->{id_paciente} && $recibo->{id_paciente} ne 'PAC-GENERICO') {
-    my $pacientes_file = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'pacientes.dat');
-    if (-e $pacientes_file && open(my $fhp, '<:encoding(UTF-8)', $pacientes_file)) {
-        <$fhp>; # Salta header
-        while (my $lp = <$fhp>) {
-            chomp $lp;
-            next if $lp =~ /^\s*$/;
-            my @p = split /\|/, $lp, -1;
-            if ($p[0] eq $recibo->{id_paciente}) {
-                $paciente_nombre   = $p[2] // $recibo->{id_paciente};
-                $paciente_correo   = $p[5] // '';
-                $paciente_telefono = $p[12] // '';
-                $paciente_correo   =~ s/^\s+|\s+$//g;
-                $paciente_telefono =~ s/^\s+|\s+$//g;
-                last;
-            }
-        }
-        close $fhp;
+    my $p = buscar_paciente_por_id($recibo->{id_paciente}, $recibo->{id_negocio} || ($session_data->{id_empresa} // '0'));
+    if ($p) {
+        $paciente_nombre   = $p->[2] // $recibo->{id_paciente};
+        $paciente_correo   = $p->[5] // '';
+        $paciente_telefono = $p->[12] // '';
+        $paciente_correo   =~ s/^\s+|\s+$//g;
+        $paciente_telefono =~ s/^\s+|\s+$//g;
     }
 }
 

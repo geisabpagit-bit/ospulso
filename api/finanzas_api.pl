@@ -11,6 +11,7 @@ use lib "$FindBin::Bin/..";
 
 require "$FindBin::Bin/../auth/check_session.pl";
 use utils::db_manager qw(leer_tabla guardar_registro eliminar_registro obtener_nuevo_id);
+use utils::pacientes_repo qw(leer_pacientes_para_sesion leer_todos_pacientes);
 
 $CGI::POST_MAX = 1024 * 1024 * 10; # 10MB limit
 binmode STDIN,  ':encoding(UTF-8)';
@@ -154,8 +155,8 @@ sub auto_seed_categorias_org {
 }
 
 if ($action eq 'get_cxc') {
-    # Cuentas por Cobrar: se recorre estado_cuenta.dat y pacientes.dat
-    my @pacientes_raw = @{ leer_tabla("$FindBin::Bin/../dat/pacientes.dat") };
+    # Cuentas por Cobrar: se recorre estado_cuenta.dat y bóvedas multitenant de pacientes
+    my @pacientes_raw = @{ leer_todos_pacientes() };
     my %nombres_pacientes;
     for my $p (@pacientes_raw) {
         $nombres_pacientes{$p->[0]} = "$p->[1] $p->[2]";
@@ -613,18 +614,11 @@ elsif ($action eq 'get_recibos_medico') {
         close $fpp;
     }
     
-    # 2.2 Pacientes Generales
-    my $pac_file = "$FindBin::Bin/../dat/pacientes.dat";
-    if (-e $pac_file && open(my $fp, '<:encoding(UTF-8)', $pac_file)) {
-        <$fp>;
-        while (my $lp = <$fp>) {
-            chomp $lp;
-            my @p = split /\|/, $lp, -1;
-            if (@p >= 3 && $p[0] ne '') {
-                $pacientes_map{$p[0]} = $p[2];
-            }
+    # 2.2 Pacientes Generales (bóveda multitenant)
+    for my $p (@{ leer_pacientes_para_sesion($session_data) }) {
+        if (@$p >= 3 && ($p->[0] // '') ne '') {
+            $pacientes_map{$p->[0]} = $p->[2];
         }
-        close $fp;
     }
     
     # 2.3 Empleados Municipio
@@ -813,7 +807,7 @@ elsif ($action eq 'get_recibos_medico') {
 }
 elsif ($action eq 'get_ingresos') {
     my @movimientos_raw = @{ leer_tabla("$FindBin::Bin/../dat/estado_cuenta.dat") };
-    my @pacientes_raw = @{ leer_tabla("$FindBin::Bin/../dat/pacientes.dat") };
+    my @pacientes_raw = @{ leer_todos_pacientes() };
     
     my %nombres;
     for my $p (@pacientes_raw) {
@@ -881,21 +875,15 @@ elsif ($action eq 'get_dashboard') {
     my %pacientes_org;
     my %medicos_org;
 
-    # 1.1 Pacientes estándar
-    my $pac_file = "$FindBin::Bin/../dat/pacientes.dat";
-    if (-e $pac_file && open(my $fhp, '<:utf8', $pac_file)) {
-        while (my $line = <$fhp>) {
-            chomp $line;
-            next if $line =~ /^ID_PACIENTE/ || $line =~ /^\s*$/;
-            my @f = split(/\|/, $line);
-            my $id_pac = $f[0];
-            my $tenant_pac = $f[13] // '';
-            my ($org_pac) = split(/:/, $tenant_pac);
-            if ($es_admin_global || (defined $org_pac && $org_pac ne '' && $org_pac eq $id_empresa) || (($id_empresa eq '0' || $id_empresa eq '') && (!defined $org_pac || $org_pac eq '' || $org_pac eq '0'))) {
-                $pacientes_org{$id_pac} = 1;
-            }
+    # 1.1 Pacientes estándar (bóveda multitenant; Admin Global consolida todos los tenants)
+    for my $f (@{ leer_pacientes_para_sesion($session_data) }) {
+        my $id_pac = $f->[0];
+        next unless defined $id_pac && $id_pac ne '';
+        my $tenant_pac = $f->[13] // '';
+        my ($org_pac) = split(/:/, $tenant_pac);
+        if ($es_admin_global || (defined $org_pac && $org_pac ne '' && $org_pac eq $id_empresa) || (($id_empresa eq '0' || $id_empresa eq '') && (!defined $org_pac || $org_pac eq '' || $org_pac eq '0'))) {
+            $pacientes_org{$id_pac} = 1;
         }
-        close $fhp;
     }
 
     # 1.2 Pacientes Privados y Empleados Municipio (CLUE)

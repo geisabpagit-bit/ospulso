@@ -16,6 +16,7 @@ require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'sub_header.pl');
 require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'sub_sidebar.pl');
 require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'sub_bottom_nav.pl');
 use utils::db_manager qw(leer_tabla);
+use utils::pacientes_repo qw(leer_pacientes_para_sesion);
 
 my $sd = check_session();
 my $q  = $sd->{q};
@@ -79,38 +80,29 @@ if (-e $archivo_usuarios && open(my $fh_u, '<:encoding(UTF-8)', $archivo_usuario
 }
 @medicos = sort { $a->{nombre} cmp $b->{nombre} } @medicos;
 
-# 3. Cargar Pacientes Exclusivos de la Organización (Aislamiento de Tenant)
-my $archivo_pacientes = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'pacientes.dat');
+# 3. Cargar Pacientes Exclusivos de la Organización (Bóveda Multitenant)
 my @pacientes = ();
-if (-e $archivo_pacientes && open(my $fh_p, '<:encoding(UTF-8)', $archivo_pacientes)) {
-    my $cnt = 0;
-    while (my $line = <$fh_p>) {
-        $cnt++;
-        chomp $line;
-        next if $cnt == 1 || $line =~ /^\s*$/;
-        my @f = split(/\|/, $line);
-        next if @f < 3;
-        my $p_id = $f[0] // '';
-        my $p_nom = $f[2] // ''; # NOMBRE completo directo de la columna 2
-        my $tenant_pac = $f[13] // '';
-        my ($org_pac, $suc_pac) = split(/:/, $tenant_pac);
-        $org_pac //= $tenant_pac;
+for my $f (@{ leer_pacientes_para_sesion($sd) }) {
+    next if @$f < 3;
+    next if defined $f->[14] && uc($f->[14]) eq 'INACTIVO';
+    my $p_id = $f->[0] // '';
+    my $p_nom = $f->[2] // '';
+    my $tenant_pac = $f->[13] // '';
+    my ($org_pac, $suc_pac) = split(/:/, $tenant_pac);
+    $org_pac //= $tenant_pac;
 
-        my $es_mi_tenant = 0;
-        if ($role eq 'Administrador Global') {
-            $es_mi_tenant = 1;
-        } elsif ($id_empresa ne '' && $id_empresa ne '0') {
-            $es_mi_tenant = 1 if ($org_pac eq $id_empresa);
-        } else {
-            # Organización 0 o vacía
-            $es_mi_tenant = 1 if ($org_pac eq '0' || $org_pac eq '');
-        }
-
-        if ($es_mi_tenant && $p_id && $p_nom) {
-            push @pacientes, { id => $p_id, nombre => $p_nom };
-        }
+    my $es_mi_tenant = 0;
+    if ($role eq 'Administrador Global') {
+        $es_mi_tenant = 1;
+    } elsif ($id_empresa ne '' && $id_empresa ne '0') {
+        $es_mi_tenant = 1 if ($org_pac eq $id_empresa);
+    } else {
+        $es_mi_tenant = 1 if ($org_pac eq '0' || $org_pac eq '');
     }
-    close($fh_p);
+
+    if ($es_mi_tenant && $p_id && $p_nom) {
+        push @pacientes, { id => $p_id, nombre => $p_nom };
+    }
 }
 @pacientes = sort { $a->{nombre} cmp $b->{nombre} } @pacientes;
 

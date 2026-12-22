@@ -11,6 +11,7 @@ use CGI::Carp qw(fatalsToBrowser);
 use lib '..';
 
 require '../auth/check_session.pl';
+use utils::pacientes_repo qw(buscar_paciente_por_id);
 
 my $q = CGI->new;
 my $session_data = check_session($q);
@@ -23,17 +24,9 @@ unless ($session_data->{session_ok}) {
 my $id_paciente = $q->param('id') || '';
 my $p = {};
 
-if (-e '../dat/pacientes.dat') {
-    open(my $fh, '<:encoding(UTF-8)', '../dat/pacientes.dat') or die "No se pudo abrir pacientes.dat: $!";
-    while (<$fh>) {
-        chomp;
-        my @c = split /\|/;
-        if ($c[0] eq $id_paciente) {
-            $p = { id => $c[0], nombre => $c[2], rfc => $c[3], curp => $c[4], correo => $c[5], telefono => $c[12] };
-            last;
-        }
-    }
-    close($fh);
+my $c_pac = buscar_paciente_por_id($id_paciente, $session_data->{id_empresa} // '0');
+if ($c_pac) {
+    $p = { id => $c_pac->[0], nombre => $c_pac->[2], rfc => $c_pac->[3], curp => $c_pac->[4], correo => $c_pac->[5], telefono => $c_pac->[12] };
 }
 
 unless ($p->{id}) {

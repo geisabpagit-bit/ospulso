@@ -18,6 +18,7 @@ use POSIX qw(strftime);
 
 use lib "$FindBin::Bin/..";
 use utils::db_manager qw(leer_tabla);
+use utils::pacientes_repo qw(leer_todos_pacientes);
 
 my $q = CGI->new;
 my $accion = $q->param('accion') // 'all';
@@ -25,7 +26,6 @@ my $id_med_f = $q->param('id_medico') // '';
 $id_med_f = '' if $id_med_f eq 'undefined' || $id_med_f eq 'null';
 
 my $archivo_citas     = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'citas.dat');
-my $archivo_pacientes = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'pacientes.dat');
 my $archivo_finanzas  = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'estado_cuenta.dat');
 
 # --- Lógica de Fechas (Rango: Ayer <-> Hoy + 7) ---
@@ -35,8 +35,8 @@ my $ayer       = strftime("%Y-%m-%d", localtime($time_ahora - 86400));
 my $proxima_sem = strftime("%Y-%m-%d", localtime($time_ahora + (7 * 86400)));
 
 if ($accion eq 'all') {
-    # 1. Cargar Catálogo de Pacientes
-    my $pac_data = leer_tabla($archivo_pacientes, '\|');
+    # 1. Cargar Catálogo de Pacientes (bóvedas multitenant)
+    my $pac_data = leer_todos_pacientes();
     my %nom_pac;
     my $t_pac = 0;
     if ($pac_data && ref $pac_data eq 'ARRAY') {
