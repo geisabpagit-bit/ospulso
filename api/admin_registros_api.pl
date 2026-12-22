@@ -15,6 +15,7 @@ use open qw(:std :utf8);
 
 use lib "$FindBin::Bin/..";
 require File::Spec->catfile($FindBin::Bin, '..', 'auth', 'check_session.pl');
+use utils::pacientes_repo qw(purgar_boveda_tenant);
 
 my $sd = check_session();
 my $q  = $sd->{q};
@@ -405,8 +406,20 @@ if ($action eq 'hard_delete') {
         close($uf);
     }
 
-    # 3. Identificar pacientes asociados a estos negocios
+    # 3. Identificar pacientes asociados a estos negocios (bóveda multitenant + legado)
     my %ids_pacientes = ();
+    for my $nid_key (keys %ids_negocio) {
+        my $t_pac = File::Spec->catfile($dat_dir, 'tenants', $nid_key, 'pacientes.dat');
+        if (-e $t_pac && open(my $tpf, '<:encoding(UTF-8)', $t_pac)) {
+            <$tpf>;
+            while (my $line = <$tpf>) {
+                chomp $line;
+                my ($p_id) = split(/\|/, $line, 2);
+                $ids_pacientes{$p_id} = 1 if defined $p_id && $p_id ne '';
+            }
+            close($tpf);
+        }
+    }
     my $archivo_pacientes = File::Spec->catfile($dat_dir, 'pacientes.dat');
     if (-e $archivo_pacientes && open(my $pf, '<:encoding(UTF-8)', $archivo_pacientes)) {
         <$pf>;
@@ -489,12 +502,16 @@ if ($action eq 'hard_delete') {
         return 0;
     });
 
-    # D. Purgar pacientes.dat, pacientes_domicilio.dat, pacientes_antecedentes.dat
+    # D. Purgar bóveda multitenant (dat/tenants/<ID_ORG>/ + índice portal) y tablas legadas
+    for my $nid_key (keys %ids_negocio) {
+        my $ids_boveda = eval { purgar_boveda_tenant($nid_key, $dat_dir) } || [];
+        $audit_purgados{pacientes} += scalar(@$ids_boveda) if @$ids_boveda;
+    }
     $filtrar_dat->($archivo_pacientes, '|', sub {
         my $c = shift;
         my $p_id = $c->[0] // '';
         if ($ids_pacientes{$p_id}) {
-            $audit_purgados{pacientes}++;
+            $audit_purgados{pacientes}++ unless -d File::Spec->catdir($dat_dir, 'tenants');
             return 1;
         }
         return 0;

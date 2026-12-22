@@ -182,6 +182,19 @@ Para eliminar la doble captura y la desincronización entre `dat/pacientes.dat` 
   4. Generación inmediata de la proyección SSOT `empleadosmun_<CLUES>.dat` (`force_full => 1`), llevando ambos KPIs de avance a **100.00%**.
 - **Despliegue de `.dat` a Producción (Hostgator)**: Por regla de seguridad Git/`hot_deploy.sh` los archivos `.dat` jamás se versionan; los 4 archivos resultantes (`dat/pacientes.dat`, `dat/pacientes_antecedentes.dat`, `dat/contador_pacientes.dat` y `dat/catalogos_CLUE/QTSMP000116/empleadosmun_QTSMP000116.dat`) se transfieren manualmente vía cPanel/FTP.
 
+---
+
+## 10. Arquitectura de Bóveda Multitenant de Pacientes (`utils/pacientes_repo.pm` — Fase 1 + Oleada 1)
+
+Para eliminar el cuello de botella "vecino ruidoso" (2.53 MB de `pacientes_antecedentes.dat` reescritos por clínicas pequeñas) y habilitar la purga limpia de organizaciones sin basura residual:
+
+- **Bóveda Física por Organización Raíz (`dat/tenants/<ID_ORG>/`)**: Almacena de forma aislada `pacientes.dat`, `pacientes_antecedentes.dat` y `pacientes_domicilio.dat`. Las sucursales (`ID_MATRIZ > 0`) comparten la bóveda de su organización matriz.
+- **Repositorio Único (`utils/pacientes_repo.pm`)**: Centraliza lecturas, escrituras atómicas (`.tmp` → `rename` con `LOCK_EX`), secuencia global sin colisiones (`dat/contador_pacientes.dat`), mantenimiento del índice ligero `dat/indice_pacientes_portal.dat` (`ID_PACIENTE|ID_ORG|CORREO|ESTATUS`) y espejo transitorio ligero sobre `dat/pacientes.dat` (`MIRROR_LEGACY_PACIENTES => 1`) mientras se completan las Oleadas 2–4.
+- **Migración Idempotente (`utils/migrar_pacientes_a_multitenant.pl`)**: Particiona el monolito hacia `dat/tenants/<ID_ORG>/`, omite antecedentes/domicilios huérfanos, valida la invariante exacta de registros y construye `dat/indice_pacientes_portal.dat`.
+- **Provisionamiento Automático**: `api/crud_organizaciones_api.pl` y `api/alta_organizacion_api.pl` crean automáticamente `dat/tenants/<ID_ORG>/` al registrar nuevas organizaciones, y `api/admin_registros_api.pl` purga la bóveda e índice en su *Hard Delete*.
+- **Oleada 1 Migrada (Core Pacientes & SSOT)**: `api/pacientes_dt_api.pl`, `api/pacientes_api.pl`, `api/pacientes_crud_api.pl`, `api/eliminar_paciente_api.pl`, `api/autocomplete_pacientes.pl`, `api/importar_rama_familiar_api.pl`, `api/update_paciente.pl` (blindado con sesión + RBAC), `api/admin_registros_api.pl`, `utils/sync_empleadosmun_utils.pl` y `utils/migrar_empleados_a_pacientes.pl`.
+
+
 
 
 

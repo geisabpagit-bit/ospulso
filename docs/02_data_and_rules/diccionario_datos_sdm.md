@@ -78,17 +78,28 @@ Bitácora inmutable de auditoría forense y operativa para acciones de alto impa
 
 ---
 
-## 2. Archivos de Pacientes y Domicilios (`dat/`)
+## 2. Archivos de Pacientes y Domicilios — Bóveda Multitenant (`dat/tenants/<ID_ORG>/`)
 
-### 2.1 `pacientes.dat`
+A partir de la Fase 1 + Oleada 1 de migración multitenant (gestionada mediante `utils/pacientes_repo.pm`), los archivos de pacientes se almacenan aislados por organización raíz (`ID_MATRIZ` resuelto vía `resolver_id_raiz_tenant`) dentro de `dat/tenants/<ID_ORG>/` (con *fallback* transparente al legado en `dat/` durante la transición de Oleadas 2-4):
+
+* `dat/tenants/<ID_ORG>/pacientes.dat`
+* `dat/tenants/<ID_ORG>/pacientes_antecedentes.dat`
+* `dat/tenants/<ID_ORG>/pacientes_domicilio.dat`
+* `dat/contador_pacientes.dat` (secuencia monotónica numérica global de 6 bytes para evitar colisiones de `ID_PACIENTE` en tablas clínicas/financieras compartidas)
+* `dat/indice_pacientes_portal.dat` (índice global ligero `ID_PACIENTE|ID_ORG|CORREO|ESTATUS` para resolución O(1) en Portal Paciente y validación QR pública)
+
+### 2.1 `pacientes.dat` (15 columnas, delimitador `|`)
 Ficha de identificación y expediente general de pacientes. Delimitador: `|`.
 
 | Campo | Nombre | Tipo | Descripción |
 | :--- | :--- | :--- | :--- |
-| 1 | `ID` | String (PK) | Identificador único de paciente (`PAC...`) |
-| 2 | `NOMBRE` | String | Nombre completo del paciente |
-| 6 | `CORREO` | String | Email (llave de vinculación con `usuarios.dat`) |
+| 1 | `ID_PACIENTE` | Entero (PK) | Identificador único monotónico e irreversible (`contador_pacientes.dat`) |
+| 2 | `ID_MEDICO` | String | ID(s) del médico tratante (`0` = Abierto) |
+| 3 | `NOMBRE` | String | Nombre completo del paciente |
+| 6 | `CORREO` | String | Email (llave de vinculación con `usuarios.dat` e `indice_pacientes_portal.dat`) |
 | 7 | `FECHA_NAC` | Date | Fecha de nacimiento (`YYYY-MM-DD`) para cálculo de Edad al vuelo |
+| 14 | `TENANT` | String | Identificador compuesto `ID_ORG:ID_SUCURSAL` |
+| 15 | `ESTATUS` | Enum | `ACTIVO` o `INACTIVO` (Archivado NOM-004) |
 
 ### 2.2 `pacientes_domicilio.dat`
 Catálogo de domicilio estructurado de pacientes. Delimitador: `|`.

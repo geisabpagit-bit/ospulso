@@ -7,6 +7,12 @@ use CGI;
 use JSON::PP;
 use lib '..';
 use utils::db_manager qw(leer_tabla);
+use utils::pacientes_repo qw(
+    leer_pacientes_tenant
+    cargar_antecedentes_paciente_tenant
+    cargar_domicilio_paciente_tenant
+    resolver_tenant_por_id_paciente
+);
 use POSIX qw(strftime);
 
 require '../auth/check_session.pl';
@@ -36,7 +42,10 @@ sub calcular_edad {
 }
 
 if ($accion eq 'get_perfil') {
-    my $registros = leer_tabla('../dat/pacientes.dat', '\|');
+    my $org_ctx = ($sd->{role} && $sd->{role} eq 'Administrador Global')
+        ? (resolver_tenant_por_id_paciente($id_paciente) || ($sd->{id_empresa} // '0'))
+        : ($sd->{id_empresa} // '0');
+    my $registros = leer_pacientes_tenant($org_ctx);
     my $perfil;
     foreach my $p (@$registros) {
         if ($p->[0] && $p->[0] eq $id_paciente) {
@@ -87,58 +96,19 @@ if ($accion eq 'get_perfil') {
                 antecedentes => {}
             };
 
-            # Cargar tutor y antecedentes desde pacientes_antecedentes.dat
-            my $ant_file = '../dat/pacientes_antecedentes.dat';
-            if (-e $ant_file && open(my $fha, '<:encoding(UTF-8)', $ant_file)) {
-                while (my $aline = <$fha>) {
-                    chomp $aline;
-                    next if $aline =~ /^\s*$/;
-                    my @av = split /\|/, $aline, -1;
-                    if (@av >= 3 && $av[0] eq $id_paciente) {
-                        $perfil->{tutor} = $av[1] || '';
-                        my $json_raw = (@av >= 4) ? join('|', @av[2 .. $#av - 1]) : $av[2];
-                        eval {
-                            $perfil->{antecedentes} = JSON::PP->new->decode($json_raw);
-                        } || eval {
-                            $perfil->{antecedentes} = JSON::PP->new->utf8(1)->decode($json_raw);
-                        };
-                        if (ref $perfil->{antecedentes} eq 'HASH') {
-                            $perfil->{dependencia}         = $perfil->{antecedentes}->{dependencia} // '';
-                            $perfil->{id_dependencia}      = $perfil->{antecedentes}->{id_dependencia} // '';
-                            $perfil->{num_empleado_estado} = $perfil->{antecedentes}->{num_empleado_estado} // '';
-                            $perfil->{relacion_municipio}  = $perfil->{antecedentes}->{relacion_municipio} // '';
-                        }
-                        last;
-                    }
-                }
-                close $fha;
+            # Cargar tutor y antecedentes desde bóveda multitenant (con fallback)
+            my ($tutor_val, $ant_obj) = cargar_antecedentes_paciente_tenant($org_ctx, $id_paciente);
+            $perfil->{tutor} = $tutor_val || '';
+            $perfil->{antecedentes} = (ref $ant_obj eq 'HASH') ? $ant_obj : {};
+            if (ref $perfil->{antecedentes} eq 'HASH') {
+                $perfil->{dependencia}         = $perfil->{antecedentes}->{dependencia} // '';
+                $perfil->{id_dependencia}      = $perfil->{antecedentes}->{id_dependencia} // '';
+                $perfil->{num_empleado_estado} = $perfil->{antecedentes}->{num_empleado_estado} // '';
+                $perfil->{relacion_municipio}  = $perfil->{antecedentes}->{relacion_municipio} // '';
             }
 
-            # Cargar domicilio desde pacientes_domicilio.dat
-            my $dom_file = '../dat/pacientes_domicilio.dat';
-            $perfil->{domicilio} = {
-                cp => '', entidad => '', municipio => '', colonia => '', calle => '', num_ext => '', num_int => ''
-            };
-            if (-e $dom_file && open(my $fhd, '<:encoding(UTF-8)', $dom_file)) {
-                while (my $dline = <$fhd>) {
-                    chomp $dline;
-                    next if $dline =~ /^\s*$/ || $dline =~ /^ID_PACIENTE/i;
-                    my @dv = split /\|/, $dline, -1;
-                    if (@dv >= 8 && $dv[0] eq $id_paciente) {
-                        $perfil->{domicilio} = {
-                            cp        => $dv[1] // '',
-                            entidad   => $dv[2] // '',
-                            municipio => $dv[3] // '',
-                            colonia   => $dv[4] // '',
-                            calle     => $dv[5] // '',
-                            num_ext   => $dv[6] // '',
-                            num_int   => $dv[7] // ''
-                        };
-                        last;
-                    }
-                }
-                close $fhd;
-            }
+            # Cargar domicilio desde bóveda multitenant (con fallback)
+            $perfil->{domicilio} = cargar_domicilio_paciente_tenant($org_ctx, $id_paciente);
 
             last;
         }

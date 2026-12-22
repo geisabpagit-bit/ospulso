@@ -14,6 +14,7 @@ use FindBin;
 use POSIX qw(strftime);
 
 use lib File::Spec->catdir($FindBin::Bin, '..');
+use utils::pacientes_repo qw(resolver_rutas_pacientes reconstruir_indice_portal);
 require File::Spec->catfile($FindBin::Bin, 'sync_empleadosmun_utils.pl');
 
 my $clue    = 'QTSMP000116';
@@ -41,9 +42,10 @@ my $clue_dir = File::Spec->catdir($dat_dir, 'catalogos_CLUE', $clue);
 
 my $emp_file      = File::Spec->catfile($clue_dir, "empleadosmun_${clue}.dat");
 my $dep_file      = File::Spec->catfile($clue_dir, "dependencia_${clue}.dat");
-my $pac_file      = File::Spec->catfile($dat_dir, 'pacientes.dat');
-my $ant_file      = File::Spec->catfile($dat_dir, 'pacientes_antecedentes.dat');
-my $contador_file = File::Spec->catfile($dat_dir, 'contador_pacientes.dat');
+my $rutas_p       = resolver_rutas_pacientes($org_id, dat_dir => $dat_dir);
+my $pac_file      = $rutas_p->{pacientes};
+my $ant_file      = $rutas_p->{antecedentes};
+my $contador_file = $rutas_p->{contador};
 my $audit_file    = File::Spec->catfile($dat_dir, 'audit_logs.dat');
 
 die "No existe el padrón fuente: $emp_file\n" unless -e $emp_file;
@@ -655,6 +657,7 @@ print "[OK] Respaldo creado en: $backup_dir\n";
     print $out "$next_id\n";
     close($out);
 }
+eval { reconstruir_indice_portal($dat_dir); } if $rutas_p->{es_tenant};
 
 # Escribir asiento único en dat/audit_logs.dat
 if (-e $audit_file && open(my $af, '>>:encoding(UTF-8)', $audit_file)) {

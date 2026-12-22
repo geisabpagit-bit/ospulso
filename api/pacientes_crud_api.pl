@@ -11,6 +11,15 @@ use Fcntl qw(:flock);
 use FindBin;
 use File::Spec;
 use utils::db_manager qw(leer_tabla obtener_nuevo_id guardar_registro actualizar_archivo);
+use utils::pacientes_repo qw(
+    leer_pacientes_tenant
+    obtener_siguiente_id_paciente
+    guardar_paciente_tenant
+    actualizar_pacientes_tenant
+    cargar_antecedentes_paciente_tenant
+    guardar_antecedentes_tenant
+    guardar_domicilio_tenant
+);
 require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'sync_empleadosmun_utils.pl');
 
 # Forzamos STDOUT a utf8
@@ -62,9 +71,9 @@ if ($input->{accion} eq 'crear') {
         exit;
     }
 
-    # Búsqueda de Duplicados Críticos (aislada por organización/tenant y expedientes activos)
+    # Búsqueda de Duplicados Críticos (aislada en bóveda del tenant y expedientes activos)
     my $mi_org_crear = $session_data->{id_empresa} // '0';
-    my $registros = leer_tabla('../dat/pacientes.dat', '\|');
+    my $registros = leer_pacientes_tenant($mi_org_crear);
     foreach my $r (@$registros) {
         next unless @$r >= 6; # Safety bounds
         next if ($r->[0] // '') =~ /^ID_PACIENTE$/i;
@@ -91,22 +100,8 @@ if ($input->{accion} eq 'crear') {
         }
     }
 
-    # Creación e Inyección con garantía de unicidad global contra colisiones
-    my $max_id = 0;
-    if ($registros) {
-        foreach my $r (@$registros) {
-            next if $r->[0] =~ /ID_PACIENTE/i;
-            $max_id = $r->[0] if ($r->[0] =~ /^\d+$/ && $r->[0] > $max_id);
-        }
-    }
-    my $id_paciente = obtener_nuevo_id('../dat/contador_pacientes.dat');
-    if ($id_paciente <= $max_id) {
-        $id_paciente = $max_id + 1;
-        if (open my $fh_cnt, '>:encoding(UTF-8)', '../dat/contador_pacientes.dat') {
-            print $fh_cnt "$id_paciente\n";
-            close $fh_cnt;
-        }
-    }
+    # Creación e Inyección con garantía de unicidad global (contador global atómico)
+    my $id_paciente = obtener_siguiente_id_paciente($mi_org_crear);
 
     my $extra_tenant = ($session_data->{id_empresa} // '0') . ":" . ($session_data->{id_sucursal} // '0');
 
@@ -149,10 +144,10 @@ if ($input->{accion} eq 'crear') {
         $nk =~ s/\s+/ /g; $nk =~ s/^\s+|\s+$//g;
         $ant_payload->{emp_source_key} = "${num_emp_in}::${nk}";
     }
-    guardar_registro('../dat/pacientes.dat', $nueva_linea);
-    guardar_antecedentes_paciente($id_paciente, $input->{tutor}, $ant_payload);
+    guardar_paciente_tenant($mi_org_crear, $nueva_linea);
+    guardar_antecedentes_tenant($mi_org_crear, $id_paciente, $input->{tutor}, $ant_payload);
     my $dom_data = $input->{domicilio} || ($ant_payload ? $ant_payload->{domicilio} : undef) || {};
-    guardar_domicilio_paciente($id_paciente, $dom_data);
+    guardar_domicilio_tenant($mi_org_crear, $id_paciente, $dom_data);
 
     # Proyección SSOT al vuelo hacia empleadosmun_<CLUES>.dat si aplica
     if ($num_emp_in ne '') {
@@ -290,8 +285,10 @@ if ($input->{accion} eq 'crear') {
     my $curp = $input->{curp} // '';
     my $id_medico_upd = $input->{id_medico} // '';
 
-    my $registros = leer_tabla('../dat/pacientes.dat', '\|');
+    my $mi_org_upd = $session_data->{id_empresa} // '0';
+    my $registros = leer_pacientes_tenant($mi_org_upd);
     my @nuevos_registros;
+    my $linea_actualizada = '';
     my $encontrado = 0;
     
     # Validar permisos de acceso antes de permitir la actualización
@@ -348,7 +345,7 @@ if ($input->{accion} eq 'crear') {
             }
             
             my $estatus_prev = (defined $r->[14] && $r->[14] ne '') ? $r->[14] : 'ACTIVO';
-            push @nuevos_registros, join("|",
+            $linea_actualizada = join("|",
                 $id_target,
                 $final_owner, # id_medico (múltiples dueños separados por coma)
                 $nombre,
@@ -365,13 +362,15 @@ if ($input->{accion} eq 'crear') {
                 $r->[13] // (($session_data->{id_empresa} // '0') . ":" . ($session_data->{id_sucursal} // '0')),
                 $estatus_prev
             );
+            push @nuevos_registros, $linea_actualizada;
         } else {
             push @nuevos_registros, join("|", @$r);
         }
     }
 
     if ($encontrado) {
-        my $ant_prev    = cargar_antecedentes_existentes($id_target);
+        my (undef, $ant_prev) = cargar_antecedentes_paciente_tenant($mi_org_upd, $id_target);
+        $ant_prev = {} unless ref $ant_prev eq 'HASH';
         my $tenia_muni  = (($ant_prev->{num_empleado_estado} // '') ne '') ? 1 : 0;
         my $ant_payload = (ref $input->{antecedentes} eq 'HASH') ? $input->{antecedentes} : {};
 
@@ -405,10 +404,10 @@ if ($input->{accion} eq 'crear') {
             delete $ant_payload->{emp_source_key};
         }
 
-        actualizar_archivo('../dat/pacientes.dat', "ID_PACIENTE|ID_MEDICO|NOMBRE|RFC|CURP|CORREO|FECHA_NAC|SEXO|OCUPACION|ESTADO_CIVIL|NACIONALIDAD|TIPO_SANGRE|TELEFONO|TENANT|ESTATUS", \@nuevos_registros);
-        guardar_antecedentes_paciente($id_target, $input->{tutor}, $ant_payload);
+        actualizar_pacientes_tenant($mi_org_upd, \@nuevos_registros, sync_id => $id_target, sync_line => $linea_actualizada);
+        guardar_antecedentes_tenant($mi_org_upd, $id_target, $input->{tutor}, $ant_payload);
         my $dom_data = $input->{domicilio} || ($ant_payload ? $ant_payload->{domicilio} : undef) || {};
-        guardar_domicilio_paciente($id_target, $dom_data);
+        guardar_domicilio_tenant($mi_org_upd, $id_target, $dom_data);
 
         # Proyección SSOT al vuelo hacia empleadosmun_<CLUES>.dat si el paciente es o era municipal
         if ($num_emp_in ne '' || $tenia_muni) {

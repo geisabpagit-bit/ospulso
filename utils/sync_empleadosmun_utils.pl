@@ -12,6 +12,7 @@ use File::Copy qw(move);
 use FindBin;
 use POSIX qw(strftime);
 use Exporter 'import';
+use utils::pacientes_repo qw(resolver_rutas_pacientes);
 
 our @EXPORT_OK = qw(
     sincronizar_empleadosmun_desde_pacientes
@@ -157,8 +158,9 @@ sub sincronizar_empleadosmun_desde_pacientes {
 
     my $emp_file = File::Spec->catfile($clue_dir, "empleadosmun_${clues}.dat");
     my $dep_file = File::Spec->catfile($clue_dir, "dependencia_${clues}.dat");
-    my $pac_file = File::Spec->catfile($dat_dir, 'pacientes.dat');
-    my $ant_file = File::Spec->catfile($dat_dir, 'pacientes_antecedentes.dat');
+    my $rutas_p  = resolver_rutas_pacientes($id_empresa, dat_dir => $dat_dir);
+    my $pac_file = $rutas_p->{pacientes};
+    my $ant_file = $rutas_p->{antecedentes};
     my $pub_file = File::Spec->catfile($dat_dir, 'folios_recibos_publicos.dat');
 
     return { ok => 0, msg => "Archivo pacientes.dat no encontrado" } unless -e $pac_file;

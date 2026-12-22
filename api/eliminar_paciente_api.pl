@@ -15,6 +15,14 @@ use lib "$FindBin::Bin/..";
 
 use utils::db_manager qw(leer_tabla eliminar_registro actualizar_archivo);
 use utils::audit_manager qw(log_audit);
+use utils::pacientes_repo qw(
+    leer_pacientes_tenant
+    actualizar_pacientes_tenant
+    eliminar_paciente_de_tenant
+    cargar_antecedentes_paciente_tenant
+    guardar_antecedentes_tenant
+    garantizar_id_quemado_paciente
+);
 require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'sync_empleadosmun_utils.pl');
 
 binmode STDOUT, ":utf8";
@@ -67,7 +75,7 @@ sub asegurar_utf8 {
 }
 
 # --- LOCALIZAR PACIENTE Y VALIDAR AISLAMIENTO MULTI-TENANT ---
-my $regs = leer_tabla($pacientes_file, '\|');
+my $regs = leer_pacientes_tenant($mi_org, dat_dir => $dat_dir);
 my $paciente_row;
 my $acceso_permitido = 0;
 
@@ -187,21 +195,7 @@ sub auditar_actividad_paciente {
 
 sub garantizar_id_quemado {
     my ($id_num) = @_;
-    return unless $id_num =~ /^\d+$/;
-    my $actual = 0;
-    if (-e $contador_file && open(my $fh, '<:encoding(UTF-8)', $contador_file)) {
-        my $ln = <$fh>;
-        close($fh);
-        chomp $ln if defined $ln;
-        $actual = int($ln) if defined $ln && $ln =~ /^\d+$/;
-    }
-    if ($actual < int($id_num)) {
-        if (open(my $out, '>:encoding(UTF-8)', $contador_file)) {
-            flock($out, LOCK_EX);
-            print $out int($id_num) . "\n";
-            close($out);
-        }
-    }
+    garantizar_id_quemado_paciente($id_num, $dat_dir);
 }
 
 sub actualizar_usuario_portal {
@@ -256,74 +250,37 @@ sub actualizar_estatus_en_pacientes_y_antecedentes {
     $motivo =~ s/\r?\n/ /g;
     my $fecha_actual = strftime("%Y-%m-%d %H:%M:%S", localtime);
 
-    # 1. Actualizar columna 14 en pacientes.dat
-    my $todas = leer_tabla($pacientes_file, '\|');
+    # 1. Actualizar columna 14 en bóveda multitenant de pacientes
+    my $todas = leer_pacientes_tenant($mi_org, dat_dir => $dat_dir);
     my @nuevas = ();
+    my $linea_upd = '';
     foreach my $r (@$todas) {
         next unless @$r >= 6;
         if (($r->[0] // '') eq $id_pac) {
             my @cols = @$r;
             while (@cols < 14) { push @cols, ''; }
             $cols[14] = $nuevo_estatus;
-            push @nuevas, join('|', @cols[0..14]);
+            $linea_upd = join('|', @cols[0..14]);
+            push @nuevas, $linea_upd;
         } else {
             push @nuevas, join('|', @$r);
         }
     }
-    actualizar_archivo(
-        $pacientes_file,
-        "ID_PACIENTE|ID_MEDICO|NOMBRE|RFC|CURP|CORREO|FECHA_NAC|SEXO|OCUPACION|ESTADO_CIVIL|NACIONALIDAD|TIPO_SANGRE|TELEFONO|TENANT|ESTATUS",
-        \@nuevas
-    );
+    actualizar_pacientes_tenant($mi_org, \@nuevas, dat_dir => $dat_dir, sync_id => $id_pac, sync_line => $linea_upd);
 
-    # 2. Actualizar metadato de archivo en pacientes_antecedentes.dat
-    my @ant_lines = ();
-    my $found_ant = 0;
-    if (-e $ant_file && open(my $afh, '<:encoding(UTF-8)', $ant_file)) {
-        flock($afh, LOCK_SH);
-        while (my $line = <$afh>) {
-            $line =~ s/\r?\n$//;
-            next if $line =~ /^\s*$/ || $line =~ /^ID_PACIENTE/i;
-            my @av = split /\|/, $line, -1;
-            if (@av >= 3 && ($av[0] // '') eq $id_pac) {
-                $found_ant = 1;
-                my $json_raw = (@av >= 4) ? join('|', @av[2 .. $#av - 1]) : $av[2];
-                my $obj = eval { JSON::PP->new->decode($json_raw) } || eval { JSON::PP->new->utf8(1)->decode($json_raw) } || {};
-                $obj = {} unless ref $obj eq 'HASH';
-                $obj->{estatus_expediente} = $nuevo_estatus;
-                if ($nuevo_estatus eq 'INACTIVO') {
-                    $obj->{fecha_archivo} = $fecha_actual;
-                    $obj->{archivado_por} = $usuario;
-                    $obj->{motivo_archivo} = $motivo;
-                } else {
-                    $obj->{fecha_reactivacion} = $fecha_actual;
-                    $obj->{reactivado_por}     = $usuario;
-                }
-                my $json_out = eval { JSON::PP->new->encode($obj) } || '{}';
-                $json_out =~ s/\r?\n//g;
-                push @ant_lines, "$id_pac|" . ($av[1] // '') . "|$json_out|$fecha_actual";
-            } else {
-                push @ant_lines, $line;
-            }
-        }
-        close $afh;
+    # 2. Actualizar metadato de archivo en bóveda de antecedentes del tenant
+    my ($tutor_prev, $obj) = cargar_antecedentes_paciente_tenant($mi_org, $id_pac, dat_dir => $dat_dir);
+    $obj = {} unless ref $obj eq 'HASH';
+    $obj->{estatus_expediente} = $nuevo_estatus;
+    if ($nuevo_estatus eq 'INACTIVO') {
+        $obj->{fecha_archivo}  = $fecha_actual;
+        $obj->{archivado_por}  = $usuario;
+        $obj->{motivo_archivo} = $motivo;
+    } else {
+        $obj->{fecha_reactivacion} = $fecha_actual;
+        $obj->{reactivado_por}     = $usuario;
     }
-    unless ($found_ant) {
-        my $obj = {
-            estatus_expediente => $nuevo_estatus,
-            fecha_archivo      => $fecha_actual,
-            archivado_por      => $usuario,
-            motivo_archivo     => $motivo,
-        };
-        my $json_out = eval { JSON::PP->new->encode($obj) } || '{}';
-        push @ant_lines, "$id_pac||$json_out|$fecha_actual";
-    }
-    if (open(my $out_a, '>:encoding(UTF-8)', $ant_file)) {
-        flock($out_a, LOCK_EX);
-        print $out_a "ID_PACIENTE|TUTOR|ANTECEDENTES_JSON|FECHA_ACTUALIZACION\n";
-        print $out_a "$_\n" for @ant_lines;
-        close $out_a;
-    }
+    guardar_antecedentes_tenant($mi_org, $id_pac, $tutor_prev, $obj, dat_dir => $dat_dir);
 }
 
 # =====================================================================
@@ -357,10 +314,8 @@ if ($accion eq 'eliminar_fisico') {
         });
     }
 
-    # Purga atómica en cascada de tablas del expediente sin actividad
-    eliminar_registro($pacientes_file, $id_pac, '\|', "ID_PACIENTE|ID_MEDICO|NOMBRE|RFC|CURP|CORREO|FECHA_NAC|SEXO|OCUPACION|ESTADO_CIVIL|NACIONALIDAD|TIPO_SANGRE|TELEFONO|TENANT|ESTATUS");
-    eliminar_registro($ant_file,       $id_pac, '\|', "ID_PACIENTE|TUTOR|ANTECEDENTES_JSON|FECHA_ACTUALIZACION") if -e $ant_file;
-    eliminar_registro($dom_file,       $id_pac, '\|', "ID_PACIENTE|CP|ENTIDAD|MUNICIPIO|COLONIA|CALLE|NUM_EXT|NUM_INT|FECHA_ACTUALIZACION") if -e $dom_file;
+    # Purga atómica en cascada de tablas del expediente sin actividad (bóveda multitenant + índice)
+    eliminar_paciente_de_tenant($mi_org, $id_pac, dat_dir => $dat_dir);
 
     # Purga de cuenta de portal exclusiva si existiera
     actualizar_usuario_portal('eliminar');

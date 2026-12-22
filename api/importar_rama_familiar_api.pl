@@ -15,6 +15,13 @@ use lib "$FindBin::Bin/..";
 
 use utils::db_manager qw(leer_tabla obtener_nuevo_id guardar_registro);
 use utils::audit_manager qw(log_audit);
+use utils::pacientes_repo qw(
+    resolver_rutas_pacientes
+    leer_pacientes_tenant
+    obtener_siguiente_id_paciente
+    guardar_paciente_tenant
+    guardar_antecedentes_tenant
+);
 require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'sync_empleadosmun_utils.pl');
 
 binmode STDOUT, ":utf8";
@@ -50,9 +57,10 @@ if ($role =~ /Administrador Global/i || $role =~ /^Paciente$/i || $role !~ /Admi
 my $dat_dir        = File::Spec->catfile($FindBin::Bin, '..', 'dat');
 my $negocios_file  = File::Spec->catfile($dat_dir, 'negocios.dat');
 my $config_file    = File::Spec->catfile($dat_dir, 'negocios_config.dat');
-my $pacientes_file = File::Spec->catfile($dat_dir, 'pacientes.dat');
-my $ant_file       = File::Spec->catfile($dat_dir, 'pacientes_antecedentes.dat');
-my $contador_file  = File::Spec->catfile($dat_dir, 'contador_pacientes.dat');
+my $rutas_pac      = resolver_rutas_pacientes($id_empresa, dat_dir => $dat_dir);
+my $pacientes_file = $rutas_pac->{pacientes};
+my $ant_file       = $rutas_pac->{antecedentes};
+my $contador_file  = $rutas_pac->{contador};
 my $usuarios_file  = File::Spec->catfile($dat_dir, 'usuarios.dat');
 
 my $org_clues = $q->param('clues') // '';
@@ -175,8 +183,8 @@ if ($dep_file && -e $dep_file && open(my $dfh, '<:encoding(UTF-8)', $dep_file)) 
 
 # --- CARGAR ESTADO ACTUAL DEL PADRÓN Y CRUCE CON PACIENTES VIGENTES ---
 sub cargar_estado_importacion {
-    # 1. Leer pacientes VIGENTES del tenant desde pacientes.dat
-    my $pac_rows = leer_tabla($pacientes_file, '\|');
+    # 1. Leer pacientes VIGENTES del tenant desde bóveda multitenant (con fallback)
+    my $pac_rows = leer_pacientes_tenant($id_empresa, dat_dir => $dat_dir);
     my %vivos_tenant_ids   = (); # id_paciente => { nombre => ..., norm => ... }
     my %existentes_by_norm = (); # norm_name   => id_paciente
     my $max_id             = 0;
@@ -620,17 +628,9 @@ if ($accion eq 'importar_rama') {
             next;
         }
 
-        # Asignación atómica de ID único
-        my $id_paciente = obtener_nuevo_id($contador_file);
-        if ($id_paciente <= $max_id) {
-            $id_paciente = $max_id + 1;
-            if (open(my $fh_cnt, '>:encoding(UTF-8)', $contador_file)) {
-                flock($fh_cnt, LOCK_EX);
-                print $fh_cnt "$id_paciente\n";
-                close($fh_cnt);
-            }
-        }
-        $max_id = $id_paciente;
+        # Asignación atómica de ID único (contador global monotónico)
+        my $id_paciente = obtener_siguiente_id_paciente($id_empresa, $dat_dir);
+        $max_id = $id_paciente if $id_paciente > $max_id;
 
         $id_titular_creado = $id_paciente if $m->{es_titular} && $id_titular_creado eq '';
 
@@ -662,7 +662,7 @@ if ($accion eq 'importar_rama') {
             'ACTIVO'
         );
 
-        guardar_registro($pacientes_file, $nueva_linea);
+        guardar_paciente_tenant($id_empresa, $nueva_linea, dat_dir => $dat_dir);
 
         my $antecedentes_base = {
             heredofamiliares => {
@@ -697,7 +697,7 @@ if ($accion eq 'importar_rama') {
         };
 
         my $tutor_val = (!$m->{es_titular} && $titular_nombre ne '') ? $titular_nombre : '';
-        guardar_antecedentes_append($id_paciente, $tutor_val, $antecedentes_base);
+        guardar_antecedentes_tenant($id_empresa, $id_paciente, $tutor_val, $antecedentes_base, dat_dir => $dat_dir, append_only => 1);
 
         # Portal Paciente (solo si tiene correo válido y aún no existe cuenta)
         if ($portal_paciente_activo && $correo_clean =~ /\@/) {

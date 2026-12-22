@@ -14,6 +14,7 @@ use lib "$FindBin::Bin/..";
 require File::Spec->catfile($FindBin::Bin, '..', 'auth', 'check_session.pl');
 require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'catalogo_org_utils.pl');
 use utils::db_manager qw(leer_tabla actualizar_archivo);
+use utils::pacientes_repo qw(asegurar_boveda_tenant);
 
 use Encode qw(decode_utf8);
 
@@ -189,6 +190,9 @@ if ($action eq 'create') {
 
     # Crear catalogo de servicios y productos para la nueva organizacion
     catalogo_org_utils::crear_catalogo_org_desde_global($id_org);
+
+    # Provisionar bóveda multitenant de pacientes (dat/tenants/<ID_ORG>/)
+    eval { asegurar_boveda_tenant($id_org); };
 
     # Provisionar catálogo especializado de odontograma si la especialidad médica es 100 - ODONTOLOGÍA
     if ($id_espe_admin eq '100' || ($tipo_organizacion eq 'Consultorio Individual' && $id_espe_admin eq '100')) {

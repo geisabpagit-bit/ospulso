@@ -12,6 +12,7 @@ use lib "$FindBin::Bin/..";
 
 require File::Spec->catfile($FindBin::Bin, '..', 'auth', 'check_session.pl');
 use utils::db_manager qw(leer_tabla);
+use utils::pacientes_repo qw(resolver_rutas_pacientes leer_pacientes_tenant);
 
 my $q  = CGI->new;
 my $sd = check_session($q);
@@ -63,8 +64,9 @@ sub esc_html {
 my $dat_dir        = File::Spec->catfile($FindBin::Bin, '..', 'dat');
 my $negocios_file  = File::Spec->catfile($dat_dir, 'negocios.dat');
 my $config_file    = File::Spec->catfile($dat_dir, 'negocios_config.dat');
-my $archivo_pac    = File::Spec->catfile($dat_dir, 'pacientes.dat');
-my $archivo_ant    = File::Spec->catfile($dat_dir, 'pacientes_antecedentes.dat');
+my $rutas_pac      = resolver_rutas_pacientes($mi_org, dat_dir => $dat_dir);
+my $archivo_pac    = $rutas_pac->{pacientes};
+my $archivo_ant    = $rutas_pac->{antecedentes};
 
 my $has_pacientes_estado   = 0;
 my $found_pacientes_estado = 0;
@@ -130,8 +132,8 @@ $filtro_emp =~ s/^\s+|\s+$//g;
 $filtro_emp =~ s/^#//;
 my $filtro_dep_norm = norm_search($filtro_dep);
 
-# --- LEER PACIENTES DEL TENANT (PRIMER PASO PARA FILTRAR ANTECEDENTES SOLO DEL TENANT) ---
-my $regs = leer_tabla($archivo_pac, '\|');
+# --- LEER PACIENTES DEL TENANT (AISLADO EN dat/tenants/<ID_ORG>/ CON FALLBACK) ---
+my $regs = leer_pacientes_tenant($mi_org, dat_dir => $dat_dir);
 my @raw_tenant_rows = ();
 my %tenant_ids      = ();
 

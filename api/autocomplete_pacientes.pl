@@ -12,6 +12,7 @@ use File::Spec;
 # --- CONFIGURACIÓN DE RUTAS ABSOLUTAS (Protocolo 11.1) ---
 use lib "$FindBin::Bin/..";
 use utils::db_manager qw(leer_tabla);
+use utils::pacientes_repo qw(leer_pacientes_tenant);
 
 require '../auth/check_session.pl';
 my $sd = check_session();
@@ -24,10 +25,9 @@ unless ($sd->{session_ok}) {
 my $q = $sd->{q};
 my $term = $q->param('term') // '';
 
-my $archivo_pacientes = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'pacientes.dat');
-
-# Leemos con codificación explícita y ruta segura
-my $regs = leer_tabla($archivo_pacientes, '\|');
+# Leemos directamente desde la bóveda multitenant (con fallback transparente)
+my $mi_org_auto = $sd->{id_empresa} // '0';
+my $regs = leer_pacientes_tenant($mi_org_auto);
 my @results;
 
 if ($regs) {
