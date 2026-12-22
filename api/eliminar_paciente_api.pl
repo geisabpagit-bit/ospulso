@@ -61,12 +61,8 @@ if ($id_pac eq '' || $id_pac =~ /[^a-zA-Z0-9_\-]/) {
     json_reply({ ok => 0, msg => 'Identificador de paciente inválido.' });
 }
 
-my $dat_dir        = File::Spec->catfile($FindBin::Bin, '..', 'dat');
-my $pacientes_file = File::Spec->catfile($dat_dir, 'pacientes.dat');
-my $ant_file       = File::Spec->catfile($dat_dir, 'pacientes_antecedentes.dat');
-my $dom_file       = File::Spec->catfile($dat_dir, 'pacientes_domicilio.dat');
-my $usuarios_file  = File::Spec->catfile($dat_dir, 'usuarios.dat');
-my $contador_file  = File::Spec->catfile($dat_dir, 'contador_pacientes.dat');
+my $dat_dir       = File::Spec->catfile($FindBin::Bin, '..', 'dat');
+my $usuarios_file = File::Spec->catfile($dat_dir, 'usuarios.dat');
 
 sub asegurar_utf8 {
     my ($s) = @_;

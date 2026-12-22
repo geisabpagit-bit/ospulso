@@ -184,15 +184,22 @@ Para eliminar la doble captura y la desincronización entre `dat/pacientes.dat` 
 
 ---
 
-## 10. Arquitectura de Bóveda Multitenant de Pacientes (`utils/pacientes_repo.pm` — Fase 1 + Oleada 1)
+## 10. Arquitectura de Bóveda Multitenant de Pacientes (`utils/pacientes_repo.pm` — Horizonte 1 Completo: Oleadas 1–4 + Fase 3)
 
-Para eliminar el cuello de botella "vecino ruidoso" (2.53 MB de `pacientes_antecedentes.dat` reescritos por clínicas pequeñas) y habilitar la purga limpia de organizaciones sin basura residual:
+Para eliminar el cuello de botella "vecino ruidoso" (2.53 MB de `pacientes_antecedentes.dat` reescritos por clínicas pequeñas) y garantizar la purga limpia de organizaciones sin basura residual:
 
 - **Bóveda Física por Organización Raíz (`dat/tenants/<ID_ORG>/`)**: Almacena de forma aislada `pacientes.dat`, `pacientes_antecedentes.dat` y `pacientes_domicilio.dat`. Las sucursales (`ID_MATRIZ > 0`) comparten la bóveda de su organización matriz.
-- **Repositorio Único (`utils/pacientes_repo.pm`)**: Centraliza lecturas, escrituras atómicas (`.tmp` → `rename` con `LOCK_EX`), secuencia global sin colisiones (`dat/contador_pacientes.dat`), mantenimiento del índice ligero `dat/indice_pacientes_portal.dat` (`ID_PACIENTE|ID_ORG|CORREO|ESTATUS`) y espejo transitorio ligero sobre `dat/pacientes.dat` (`MIRROR_LEGACY_PACIENTES => 1`) mientras se completan las Oleadas 2–4.
+- **Repositorio Único (`utils/pacientes_repo.pm`)**: Centraliza lecturas (`leer_pacientes_tenant`, `leer_todos_pacientes`, `leer_pacientes_para_sesion`, `buscar_paciente_por_id`), escrituras atómicas (`.tmp` → `rename` con `LOCK_EX`), secuencia global sin colisiones (`dat/contador_pacientes.dat`), mantenimiento del índice ligero `dat/indice_pacientes_portal.dat` (`ID_PACIENTE|ID_ORG|CORREO|ESTATUS`) y modo puro multitenant (`MIRROR_LEGACY_PACIENTES => 0`, conservando fallback de lectura solo si una bóveda aún no ha sido creada).
 - **Migración Idempotente (`utils/migrar_pacientes_a_multitenant.pl`)**: Particiona el monolito hacia `dat/tenants/<ID_ORG>/`, omite antecedentes/domicilios huérfanos, valida la invariante exacta de registros y construye `dat/indice_pacientes_portal.dat`.
-- **Provisionamiento Automático**: `api/crud_organizaciones_api.pl` y `api/alta_organizacion_api.pl` crean automáticamente `dat/tenants/<ID_ORG>/` al registrar nuevas organizaciones, y `api/admin_registros_api.pl` purga la bóveda e índice en su *Hard Delete*.
-- **Oleada 1 Migrada (Core Pacientes & SSOT)**: `api/pacientes_dt_api.pl`, `api/pacientes_api.pl`, `api/pacientes_crud_api.pl`, `api/eliminar_paciente_api.pl`, `api/autocomplete_pacientes.pl`, `api/importar_rama_familiar_api.pl`, `api/update_paciente.pl` (blindado con sesión + RBAC), `api/admin_registros_api.pl`, `utils/sync_empleadosmun_utils.pl` y `utils/migrar_empleados_a_pacientes.pl`.
+- **Cobertura Total de 4 Oleadas (57 scripts activos migrados, 0 lecturas directas legadas)**:
+  - *Oleada 1*: Core Pacientes, CRUD, DataTables, Eliminación NOM-004, Autocomplete, Importación de Ramas y Proyección SSOT Municipal.
+  - *Oleada 2*: Expediente Clínico, Consultas (Público/Privado), Impresiones, Agenda/Citas, Quirófano, Recetas, Consentimientos y Visores DICOM/Odontograma.
+  - *Oleada 3 (Finanzas Blindado)*: `api/finanzas_api.pl`, `api/estado_cuenta_api.pl`, `api/generar_corte_caja.pl`, `api/get_recibos_caja_api.pl`, recibos imprimibles, `views/caja_consultorio.pl`, `views/estado_cuenta.pl` y Dashboards — verificados **100% idénticos al centavo** contra la línea base dorada de producción.
+  - *Oleada 4*: Portal Paciente (`get_mi_expediente`, `get_mis_citas`, `get_mis_consultas`, `get_mi_estado_cuenta`, `perfil`, `update_perfil`, `agendar_cita_paciente`, `inbox_paciente`), Validador QR (`views/validar_documento.pl`), Comunicación Masiva, Reset de Organización y Purga Forense.
+- **Fase 3 — Offboarding Integral Cero Basura (`utils/org_offboarding_utils.pl` + `api/crud_organizaciones_api.pl`)**:
+  - Al ejecutar `action=delete_permanent`, genera respaldo de custodia NOM-004 (`dat/backups/offboarding_<ID_ORG>_<timestamp>/` + `manifest.json`), elimina `dat/tenants/<ID_ORG>/` en O(1), purga `indice_pacientes_portal.dat`, catálogos per-org (`productos_*`, `servicios_*`, `catalogo_odontograma_*`, `contadores_recibos_*`, `agenda_config_*`), catálogo CLUE exclusivo (solo si ninguna otra organización lo comparte), filas en tablas clínicas/financieras compartidas y archivos físicos (`estudiosRX/`, `odontogramas/`, `archivos_pacientes/`), dejando **0 registros residuales** e intactos a los demás tenants.
+- **Punto de Restauración Estable**: Tag Git `v3.5.0-estable-20261222-pre-oleadas2a4` sincronizado en `origin`.
+
 
 
 

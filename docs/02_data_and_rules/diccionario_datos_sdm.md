@@ -80,7 +80,7 @@ Bitácora inmutable de auditoría forense y operativa para acciones de alto impa
 
 ## 2. Archivos de Pacientes y Domicilios — Bóveda Multitenant (`dat/tenants/<ID_ORG>/`)
 
-A partir de la Fase 1 + Oleada 1 de migración multitenant (gestionada mediante `utils/pacientes_repo.pm`), los archivos de pacientes se almacenan aislados por organización raíz (`ID_MATRIZ` resuelto vía `resolver_id_raiz_tenant`) dentro de `dat/tenants/<ID_ORG>/` (con *fallback* transparente al legado en `dat/` durante la transición de Oleadas 2-4):
+A partir del Horizonte 1 completo de migración multitenant (Oleadas 1–4 + Fase 3 de Offboarding Integral, gestionada mediante `utils/pacientes_repo.pm` y `utils/org_offboarding_utils.pl`), todos los módulos activos operan contra archivos de pacientes aislados por organización raíz (`ID_MATRIZ` resuelto vía `resolver_id_raiz_tenant`) dentro de `dat/tenants/<ID_ORG>/` (con *fallback* automático de lectura si una bóveda aún no ha sido particionada):
 
 * `dat/tenants/<ID_ORG>/pacientes.dat`
 * `dat/tenants/<ID_ORG>/pacientes_antecedentes.dat`
