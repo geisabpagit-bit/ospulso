@@ -15,6 +15,7 @@ use lib "$FindBin::Bin/..";
 
 require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'org_branding_utils.pl');
 use utils::db_manager qw(leer_tabla);
+use utils::pacientes_repo qw(buscar_paciente_por_id);
 
 # ==============================================================================
 # OSpulso - Validador Público Aislado de Documentos Clínicos por Código QR
@@ -42,21 +43,11 @@ sub _cargar_paciente_basico {
     my ($id_pac) = @_;
     my %p = (nombre => '', curp => '', tenant => '');
     return \%p unless defined $id_pac && $id_pac ne '';
-    my $pac_file = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'pacientes.dat');
-    if (-e $pac_file && open(my $fh, '<:encoding(UTF-8)', $pac_file)) {
-        <$fh>;
-        while (my $l = <$fh>) {
-            chomp $l;
-            next if $l =~ /^\s*$/;
-            my @c = split /\|/, $l, -1;
-            if (($c[0] // '') eq $id_pac) {
-                $p{nombre} = $c[2] // '';
-                $p{curp}   = $c[4] // '';
-                $p{tenant} = $c[13] // '';
-                last;
-            }
-        }
-        close($fh);
+    my $c = buscar_paciente_por_id($id_pac);
+    if ($c) {
+        $p{nombre} = $c->[2] // '';
+        $p{curp}   = $c->[4] // '';
+        $p{tenant} = $c->[13] // '';
     }
     return \%p;
 }

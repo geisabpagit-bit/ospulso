@@ -9,6 +9,7 @@ use FindBin;
 use File::Spec;
 use lib "$FindBin::Bin/..";
 use utils::db_manager qw(leer_tabla);
+use utils::pacientes_repo qw(buscar_tenants_por_correo);
 
 # Forzamos STDOUT a utf8
 binmode STDOUT, ":utf8";
@@ -28,22 +29,12 @@ if ($session_data->{role} ne 'Paciente' || !$correo_paciente) {
     exit;
 }
 
-# 1. Obtener mis IDs
-my $pacientes_file = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'pacientes.dat');
-my $regs_pacientes = leer_tabla($pacientes_file, '\|');
+# 1. Obtener mis IDs vía índice multitenant (O(1) por correo)
 my %mis_ids = ();
 my @alergias_global = ();
 my @padecimientos_global = ();
-
-if ($regs_pacientes) {
-    foreach my $p (@$regs_pacientes) {
-        next if @$p < 6;
-        my $c = lc($p->[5] // '');
-        $c =~ s/^\s+|\s+$//g;
-        if ($c eq $correo_paciente) {
-            $mis_ids{$p->[0]} = 1;
-        }
-    }
+for my $m (@{ buscar_tenants_por_correo($correo_paciente) }) {
+    $mis_ids{$m->{id_paciente}} = 1 if $m->{id_paciente};
 }
 
 # 2. Recetas

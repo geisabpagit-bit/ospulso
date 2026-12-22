@@ -112,20 +112,20 @@ sub render_navfixgo {
 }
 
 
-# Cargar pacientes en hash id_paciente -> nombre
+# Cargar pacientes en hash id_paciente -> nombre (bóveda multitenant)
 sub cargar_pacientes {
+    my ($id_empresa) = @_;
     my %pacientes;
-    my $file = "dat/pacientes.dat";
-    if (-e $file) {
-        open(my $fh, '<:encoding(UTF-8)', $file) or warn "No se pudo abrir $file: $!";
-        while (my $line = <$fh>) {
-            chomp $line;
-            next if $line =~ /^\s*$/;
-            my ($id_paciente, $id_medico, $nombre, $rfc, $curp, $correo) = split(/!/, $line);
-            $pacientes{$id_paciente} = $nombre;
+    eval {
+        require utils::pacientes_repo;
+        my $rows = (defined $id_empresa && $id_empresa ne '' && $id_empresa ne '0')
+            ? utils::pacientes_repo::leer_pacientes_tenant($id_empresa)
+            : utils::pacientes_repo::leer_todos_pacientes();
+        for my $p (@$rows) {
+            next unless @$p >= 3;
+            $pacientes{$p->[0]} = $p->[2];
         }
-        close($fh);
-    }
+    };
     return \%pacientes;
 }
 1;

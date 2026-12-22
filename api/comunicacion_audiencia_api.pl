@@ -11,6 +11,7 @@ use FindBin;
 use lib "$FindBin::Bin/..";
 
 require "$FindBin::Bin/../auth/check_session.pl";
+use utils::pacientes_repo qw(leer_pacientes_tenant leer_todos_pacientes);
 
 my $q = CGI->new;
 my $sd = check_session();
@@ -134,7 +135,6 @@ if ($rol_sesion =~ /Medico/i && $segmento ne 'mis_pacientes' && $segmento ne 'mi
 }
 
 my $usuarios_file = "$FindBin::Bin/../dat/usuarios.dat";
-my $pacientes_file = "$FindBin::Bin/../dat/pacientes.dat";
 
 my @destinatarios = ();
 my %emails_vistos = ();
@@ -201,46 +201,41 @@ if ($segmento =~ /^todos_admin_org|ejecutivos_ventas|broadcast_plataforma|person
         close($fh);
     }
 } elsif ($segmento =~ /^todos_pacientes_global|todos_pacientes_clinica|mis_pacientes$/) {
-    if (-f $pacientes_file) {
-        open(my $fh, "<:encoding(UTF-8)", $pacientes_file) or die "Error al abrir pacientes.dat: $!";
-        my $header = <$fh>; # saltar cabecera
-        while (my $line = <$fh>) {
-            chomp($line);
-            next if $line =~ /^\s*$/;
-            my @cols = split(/\|/, $line);
-            next if @cols < 6;
-            my $id_pac    = $cols[0] // '';
-            my $id_med    = $cols[1] // '';
-            my $nombre    = $cols[2] // '';
-            my $correo    = lc($cols[5] // '');
-            my $tenant    = $cols[13] // '';
+    my $pac_rows_aud = ($segmento eq 'todos_pacientes_global')
+        ? leer_todos_pacientes()
+        : leer_pacientes_tenant($id_empresa);
+    for my $cols (@$pac_rows_aud) {
+        next if @$cols < 6;
+        my $id_pac    = $cols->[0] // '';
+        my $id_med    = $cols->[1] // '';
+        my $nombre    = $cols->[2] // '';
+        my $correo    = lc($cols->[5] // '');
+        my $tenant    = $cols->[13] // '';
 
-            my $cumple = 0;
-            if ($segmento eq 'todos_pacientes_global') {
-                $cumple = 1;
-            } elsif ($segmento eq 'todos_pacientes_clinica') {
-                $cumple = 1 if ($tenant =~ /^$id_empresa:/ || $id_empresa eq '0');
-            } elsif ($segmento eq 'mis_pacientes') {
-                $cumple = 1 if ($id_med eq $id_medico_ses || $id_med eq $id_usuario);
-            }
+        my $cumple = 0;
+        if ($segmento eq 'todos_pacientes_global') {
+            $cumple = 1;
+        } elsif ($segmento eq 'todos_pacientes_clinica') {
+            $cumple = 1 if ($tenant =~ /^$id_empresa:/ || $id_empresa eq '0');
+        } elsif ($segmento eq 'mis_pacientes') {
+            $cumple = 1 if ($id_med eq $id_medico_ses || $id_med eq $id_usuario);
+        }
 
-            if ($cumple) {
-                if (es_email_valido($correo)) {
-                    unless ($emails_vistos{$correo}) {
-                        $emails_vistos{$correo} = 1;
-                        push @destinatarios, {
-                            id     => $id_pac,
-                            nombre => sanear_utf8($nombre),
-                            email  => $correo,
-                            tipo   => 'paciente'
-                        };
-                    }
-                } else {
-                    $invalidos++;
+        if ($cumple) {
+            if (es_email_valido($correo)) {
+                unless ($emails_vistos{$correo}) {
+                    $emails_vistos{$correo} = 1;
+                    push @destinatarios, {
+                        id     => $id_pac,
+                        nombre => sanear_utf8($nombre),
+                        email  => $correo,
+                        tipo   => 'paciente'
+                    };
                 }
+            } else {
+                $invalidos++;
             }
         }
-        close($fh);
     }
 } elsif ($segmento eq 'miembros_organizacion' || $segmento eq 'individual_org') {
     # 1. Personal y colaboradores de la organización (se omite si solo_pacientes está activo)
@@ -275,39 +270,34 @@ if ($segmento =~ /^todos_admin_org|ejecutivos_ventas|broadcast_plataforma|person
         close($fh);
     }
 
-    # 2. Pacientes de la organización
-    if (-f $pacientes_file) {
-        open(my $fh, "<:encoding(UTF-8)", $pacientes_file);
-        my $header = <$fh>;
-        while (my $line = <$fh>) {
-            chomp($line);
-            next if $line =~ /^\s*$/;
-            my @cols = split(/\|/, $line);
-            next if @cols < 6;
-            my $id_pac = $cols[0] // '';
-            my $id_med = $cols[1] // '';
-            my $nombre = sanear_utf8($cols[2] // '');
-            my $correo = lc($cols[5] // '');
-            my $tenant = $cols[13] // '';
+    # 2. Pacientes de la organización (bóveda multitenant)
+    my $pac_rows_org = ($rol_sesion =~ /Administrador Global/i || $id_empresa eq '0')
+        ? leer_todos_pacientes()
+        : leer_pacientes_tenant($id_empresa);
+    for my $cols (@$pac_rows_org) {
+        next if @$cols < 6;
+        my $id_pac = $cols->[0] // '';
+        my $id_med = $cols->[1] // '';
+        my $nombre = sanear_utf8($cols->[2] // '');
+        my $correo = lc($cols->[5] // '');
+        my $tenant = $cols->[13] // '';
 
-            my $cumple = 0;
-            if ($rol_sesion =~ /Medico/i) {
-                $cumple = 1 if ($id_med eq $id_medico_ses || $id_med eq $id_usuario);
-            } else {
-                $cumple = 1 if ($tenant =~ /^$id_empresa:/ || $id_empresa eq '0' || $rol_sesion =~ /Administrador Global/i);
-            }
-
-            if ($cumple && es_email_valido($correo) && !$emails_vistos{$correo}) {
-                $emails_vistos{$correo} = 1;
-                push @destinatarios, {
-                    id     => $id_pac,
-                    nombre => $nombre,
-                    email  => $correo,
-                    tipo   => 'Paciente'
-                };
-            }
+        my $cumple = 0;
+        if ($rol_sesion =~ /Medico/i) {
+            $cumple = 1 if ($id_med eq $id_medico_ses || $id_med eq $id_usuario);
+        } else {
+            $cumple = 1 if ($tenant =~ /^$id_empresa:/ || $id_empresa eq '0' || $rol_sesion =~ /Administrador Global/i);
         }
-        close($fh);
+
+        if ($cumple && es_email_valido($correo) && !$emails_vistos{$correo}) {
+            $emails_vistos{$correo} = 1;
+            push @destinatarios, {
+                id     => $id_pac,
+                nombre => $nombre,
+                email  => $correo,
+                tipo   => 'Paciente'
+            };
+        }
     }
 }
 

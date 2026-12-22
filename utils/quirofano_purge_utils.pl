@@ -588,7 +588,6 @@ sub auditar_y_purgar_huerfanos_org {
     my $firmas_dir = obtener_uploads_firmas_dir();
 
     my $file_qx         = File::Spec->catfile($dat_dir, 'quirofano.dat');
-    my $file_pac        = File::Spec->catfile($dat_dir, 'pacientes.dat');
     my $file_usr        = File::Spec->catfile($dat_dir, 'usuarios.dat');
     my $file_cons_3nf   = File::Spec->catfile($qx_dir, 'consumo_insumos.dat');
     my $file_trm        = File::Spec->catfile($qx_dir, 'tramites_ingreso.dat');
@@ -632,18 +631,14 @@ sub auditar_y_purgar_huerfanos_org {
         return 0;
     };
 
-    # 1. Mapear Pacientes y Usuarios válidos
+    # 1. Mapear Pacientes y Usuarios válidos (bóvedas multitenant con fallback)
     my %pacientes_validos;
-    if (-e $file_pac && open(my $fhp, '<:encoding(UTF-8)', $file_pac)) {
-        <$fhp>;
-        while (my $l = <$fhp>) {
-            chomp $l; $l =~ s/\r//g;
-            next if $l =~ /^\s*$/;
-            my @c = split(/\|/, $l, -1);
-            $pacientes_validos{$c[0]} = $c[2] // "Paciente #$c[0]" if defined $c[0] && $c[0] ne '';
+    eval {
+        require utils::pacientes_repo;
+        for my $c (@{ utils::pacientes_repo::leer_todos_pacientes(dat_dir => $dat_dir) }) {
+            $pacientes_validos{$c->[0]} = $c->[2] // "Paciente #$c->[0]" if defined $c->[0] && $c->[0] ne '';
         }
-        close($fhp);
-    }
+    };
 
     my %usuarios_validos;
     if (-e $file_usr && open(my $fhu, '<:encoding(UTF-8)', $file_usr)) {

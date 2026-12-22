@@ -50,11 +50,10 @@ use constant {
     ANTECEDENTES_HEADER  => 'ID_PACIENTE|TUTOR|ANTECEDENTES_JSON|FECHA_ACTUALIZACION',
     DOMICILIO_HEADER     => 'ID_PACIENTE|CP|ENTIDAD|MUNICIPIO|COLONIA|CALLE|NUM_EXT|NUM_INT|FECHA_ACTUALIZACION',
     INDICE_PORTAL_HEADER => 'ID_PACIENTE|ID_ORG|CORREO|ESTATUS',
-    # Bandera de transición (Oleada 1 -> Oleadas 2-4):
-    # Mantiene sincronizado el registro ligero de dat/pacientes.dat mientras
-    # los scripts de Oleadas 2-4 concluyen su migración a pacientes_repo.pm.
-    # NOTA: pacientes_antecedentes.dat (2.5MB+) YA opera 100% aislado por tenant.
-    MIRROR_LEGACY_PACIENTES => 1,
+    # Bandera de transición (Oleadas 1-4 completadas):
+    # Todos los módulos activos consumen utils/pacientes_repo.pm -> dat/tenants/<ID_ORG>/.
+    # Se desactiva el espejo hacia dat/pacientes.dat legado para evitar reescrituras innecesarias.
+    MIRROR_LEGACY_PACIENTES => 0,
 };
 
 sub _utf8 {

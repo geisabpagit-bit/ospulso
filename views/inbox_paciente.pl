@@ -18,6 +18,7 @@ require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'sub_header.pl');
 require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'sub_bottom_nav.pl');
 require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'render_error_sesion.pl');
 require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'sub_sidebar.pl');
+use utils::pacientes_repo qw(buscar_tenants_por_correo);
 
 my $session_data = check_session();
 my $q          = $session_data->{q};
@@ -33,22 +34,10 @@ if (!$session_ok || $role ne 'Paciente') {
 my $uid = lc($session_data->{uid} // '');
 my $id_paciente = '';
 
-# Buscar ID de paciente por correo (uid)
-my $pac_file = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'pacientes.dat');
-if (-e $pac_file) {
-    open(my $fh, '<:encoding(UTF-8)', $pac_file) or die "No se pudo leer pacientes.dat: $!";
-    while (my $line = <$fh>) {
-        chomp($line);
-        next if $line =~ /^ID_PACIENTE/;
-        my @f = split(/\|/, $line);
-        my $c = lc($f[5] // '');
-        $c =~ s/^\s+|\s+$//g;
-        if ($c eq $uid) {
-            $id_paciente = $f[0];
-            last;
-        }
-    }
-    close($fh);
+# Buscar ID de paciente por correo (uid) vía índice multitenant
+my $matches_inbox = buscar_tenants_por_correo($uid);
+if (@$matches_inbox) {
+    $id_paciente = $matches_inbox->[0]->{id_paciente} // '';
 }
 
 sub cargar_historial_correos {

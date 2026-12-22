@@ -13,6 +13,7 @@ use lib "$FindBin::Bin/..";
 require File::Spec->catfile($FindBin::Bin, '..', 'auth', 'check_session.pl');
 require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'catalogo_org_utils.pl');
 require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'quirofano_purge_utils.pl');
+use utils::pacientes_repo qw(leer_pacientes_tenant);
 
 binmode STDOUT, ':raw';
 
@@ -223,21 +224,16 @@ if ($org_clues && $org_clues ne 'No asignada' && $org_clues ne '0') {
     }
 }
 
-# Mapear pacientes del directorio general (pacientes.dat) por TENANT o médico asignado
-my $pac_file = File::Spec->catfile($dat_dir, 'pacientes.dat');
-if (-e $pac_file && open(my $fhpac, '<:encoding(UTF-8)', $pac_file)) {
-    <$fhpac>;
-    while (my $line = <$fhpac>) {
-        chomp $line; next if $line =~ /^\s*$/;
-        my @p = split(/\|/, $line, -1);
-        my $p_id   = $p[0] // '';
-        my $m_id   = $p[1] // '';
-        my $tenant = $p[13] // '';
-        if ($tenant eq $id_empresa || ($id_empresa eq '0' && ($tenant eq '0' || $tenant eq '')) || ($m_id ne '' && $uids_org{$m_id})) {
-            $pacientes_org{$p_id} = 1 if $p_id ne '';
-        }
+# Mapear pacientes del directorio del tenant (bóveda multitenant)
+for my $p (@{ leer_pacientes_tenant($id_empresa, dat_dir => $dat_dir) }) {
+    my $p_id   = $p->[0] // '';
+    my $m_id   = $p->[1] // '';
+    my $tenant = $p->[13] // '';
+    my ($p_org) = split(/:/, $tenant);
+    $p_org //= $tenant;
+    if ($p_org eq $id_empresa || ($id_empresa eq '0' && ($p_org eq '0' || $p_org eq '')) || ($m_id ne '' && $uids_org{$m_id})) {
+        $pacientes_org{$p_id} = 1 if $p_id ne '';
     }
-    close $fhpac;
 }
 
 # Función auxiliar para determinar si un registro transaccional pertenece a la organización a resetear

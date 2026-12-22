@@ -11,6 +11,7 @@ use File::Spec;
 use lib "$FindBin::Bin/..";
 binmode(STDOUT, ":encoding(UTF-8)");
 use utils::db_manager qw(leer_tabla verificar_estado_negocio);
+use utils::pacientes_repo qw(buscar_tenants_por_correo buscar_paciente_por_id cargar_domicilio_paciente_tenant);
 
 # --- Declaraciones de Subrutinas ---
 sub render_header;
@@ -133,49 +134,36 @@ if ($session_ok) {
         close($fh);
     }
 
-    # Buscar Datos de Paciente (Si aplica)
-    if ($role eq 'Paciente' && open(my $fh, '<:encoding(UTF-8)', '../dat/pacientes.dat')) {
-        my $header = <$fh>;
-        while (my $line = <$fh>) {
-            chomp $line;
-            my @c = split /\|/, $line, -1; # pacientes.dat usa pipe |
-            if ($c[5] eq $correo_login) { # Indice 5 es CORREO
-                $biz_data = { # Reutilizamos biz_data como contenedor de ficha para el paciente
-                    id_paciente  => $c[0],
-                    nombre       => $c[2],
-                    rfc          => $c[3],
-                    curp         => $c[4],
-                    email        => $c[5],
-                    f_nac        => $c[6],
-                    sexo         => $c[7],
-                    ocupacion    => $c[8],
-                    e_civil      => $c[9],
-                    nacionalidad => $c[10],
-                    tipo_sangre  => $c[11],
-                    telefono     => $c[12]
+    # Buscar Datos de Paciente (bóveda multitenant vía índice por correo)
+    if ($role eq 'Paciente') {
+        my $matches_p = buscar_tenants_por_correo($correo_login);
+        if (@$matches_p) {
+            my $m0 = $matches_p->[0];
+            my $c  = buscar_paciente_por_id($m0->{id_paciente}, $m0->{id_org});
+            if ($c) {
+                $biz_data = {
+                    id_paciente  => $c->[0],
+                    nombre       => $c->[2],
+                    rfc          => $c->[3],
+                    curp         => $c->[4],
+                    email        => $c->[5],
+                    f_nac        => $c->[6],
+                    sexo         => $c->[7],
+                    ocupacion    => $c->[8],
+                    e_civil      => $c->[9],
+                    nacionalidad => $c->[10],
+                    tipo_sangre  => $c->[11],
+                    telefono     => $c->[12]
                 };
-                last;
+                my $dom = cargar_domicilio_paciente_tenant($m0->{id_org}, $biz_data->{id_paciente});
+                $biz_data->{codigo_postal} = $dom->{cp}        // '';
+                $biz_data->{entidad}       = $dom->{entidad}   // '';
+                $biz_data->{municipio}     = $dom->{municipio} // '';
+                $biz_data->{colonia}       = $dom->{colonia}   // '';
+                $biz_data->{calle}         = $dom->{calle}     // '';
+                $biz_data->{num_ext}       = $dom->{num_ext}   // '';
+                $biz_data->{num_int}       = $dom->{num_int}   // '';
             }
-        }
-        close($fh);
-        
-        # Cargar domicilio del paciente
-        if ($biz_data->{id_paciente} && -e '../dat/pacientes_domicilio.dat' && open(my $fhd, '<:encoding(UTF-8)', '../dat/pacientes_domicilio.dat')) {
-            while (my $line = <$fhd>) {
-                chomp $line;
-                my @d = split /\|/, $line, -1;
-                if ($d[0] eq $biz_data->{id_paciente}) {
-                    $biz_data->{codigo_postal} = $d[1] // '';
-                    $biz_data->{entidad} = $d[2] // '';
-                    $biz_data->{municipio} = $d[3] // '';
-                    $biz_data->{colonia} = $d[4] // '';
-                    $biz_data->{calle} = $d[5] // '';
-                    $biz_data->{num_ext} = $d[6] // '';
-                    $biz_data->{num_int} = $d[7] // '';
-                    last;
-                }
-            }
-            close($fhd);
         }
     }
 

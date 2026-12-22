@@ -9,6 +9,7 @@ use FindBin;
 use File::Spec;
 use lib "$FindBin::Bin/..";
 use utils::db_manager qw(leer_tabla);
+use utils::pacientes_repo qw(buscar_tenants_por_correo);
 
 # Forzamos STDOUT a utf8
 binmode STDOUT, ":utf8";
@@ -28,16 +29,10 @@ if ($session_data->{role} ne 'Paciente' || !$correo_paciente) {
     exit;
 }
 
-# 1. Encontrar todos los ID_PACIENTE asociados a este correo en pacientes.dat
-my $regs_pacientes = leer_tabla('../dat/pacientes.dat', '\|');
+# 1. Encontrar todos los ID_PACIENTE asociados a este correo vía índice multitenant
 my %mis_ids = ();
-foreach my $p (@$regs_pacientes) {
-    next if @$p < 6;
-    my $c = lc($p->[5] // '');
-    $c =~ s/^\s+|\s+$//g;
-    if ($c eq $correo_paciente) {
-        $mis_ids{$p->[0]} = 1;
-    }
+for my $m (@{ buscar_tenants_por_correo($correo_paciente) }) {
+    $mis_ids{$m->{id_paciente}} = 1 if $m->{id_paciente};
 }
 
 # Pre-cargar diccionarios para nombres reales

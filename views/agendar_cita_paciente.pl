@@ -15,6 +15,7 @@ require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'sub_sidebar.pl');
 require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'sub_bottom_nav.pl');
 require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'render_error_sesion.pl');
 use utils::db_manager qw(leer_tabla);
+use utils::pacientes_repo qw(buscar_paciente_por_id buscar_tenants_por_correo);
 
 my $session_data = check_session();
 my $q = $session_data->{q};
@@ -27,22 +28,17 @@ if (!$session_data->{session_ok} || $session_data->{role} ne 'Paciente') {
 my $uid = $session_data->{uid};
 $uid =~ s/^\s+|\s+$//g;
 
-# Obtener los médicos/clínicas a los que pertenece el paciente
-my $archivo_pacientes = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'pacientes.dat');
-my $regs = leer_tabla($archivo_pacientes, '\|');
-
+# Obtener los médicos/clínicas a los que pertenece el paciente (bóveda multitenant)
 my $id_medico_asignado = '';
-my $id_paciente_real = '';
-
-if ($regs) {
-    foreach my $p (@$regs) {
-        my $id_pac_db = $p->[0] // '';
-        if ($id_pac_db eq $uid) {
-            $id_medico_asignado = $p->[1] // '';
-            $id_paciente_real = $id_pac_db;
-            last;
-        }
-    }
+my $id_paciente_real   = '';
+my $p_row = buscar_paciente_por_id($uid);
+if (!$p_row && $uid =~ /\@/) {
+    my $ms = buscar_tenants_por_correo($uid);
+    $p_row = buscar_paciente_por_id($ms->[0]{id_paciente}, $ms->[0]{id_org}) if @$ms;
+}
+if ($p_row) {
+    $id_medico_asignado = $p_row->[1] // '';
+    $id_paciente_real   = $p_row->[0] // '';
 }
 
 # Obtener nombres de los médicos

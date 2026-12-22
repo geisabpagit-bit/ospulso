@@ -13,7 +13,14 @@ use Digest::SHA qw(sha256_hex);
 use Encode qw(decode encode); 
 
 # --- Carga de Módulos ---
-require '../auth/check_session.pl'; 
+require '../auth/check_session.pl';
+use utils::pacientes_repo qw(
+    buscar_tenants_por_correo
+    leer_pacientes_tenant
+    actualizar_pacientes_tenant
+    guardar_domicilio_tenant
+    resolver_tenant_por_id_paciente
+);
 
 # --- CONSTANTES ---
 # Usuarios
@@ -353,74 +360,43 @@ sub actualizar_negocio {
 
 sub actualizar_paciente {
     my ($correo, $d) = @_;
-    my ($archivo, $temp) = ("../dat/pacientes.dat", "../dat/pacientes.tmp");
     my $updated_id = 0;
-    open(my $in, '<:encoding(UTF-8)', $archivo) or return;
-    open(my $out, '>:encoding(UTF-8)', $temp) or return;
-    while (my $line = <$in>) {
-        chomp $line;
-        my @c = split /\|/, $line, -1;
-        if ($c[P_CORREO_INDEX] ne $correo) { print $out "$line\n"; next; }
-        $updated_id = $c[0];
-        $c[P_NOMBRE_INDEX] = $d->{nombre} if $d->{nombre};
-        $c[P_RFC_INDEX]    = $d->{rfc};
-        $c[P_CURP_INDEX]   = $d->{curp};   $c[P_FNAC_INDEX] = $d->{fnac};
-        $c[P_SEXO_INDEX]   = $d->{sexo};   $c[P_SANGRE_INDEX] = $d->{sangre};
-        $c[P_ECIV_INDEX]   = $d->{ecivil}; $c[P_OCUP_INDEX] = $d->{ocup};
-        $c[P_NAC_INDEX]    = $d->{nac};    $c[P_TEL_INDEX] = $d->{tel};
-        print $out join('|', @c) . "\n";
+    my $matches = buscar_tenants_por_correo($correo);
+    my %orgs = map { ($_->{id_org} // '0') => 1 } @$matches;
+    for my $org_k (keys %orgs) {
+        my $rows = leer_pacientes_tenant($org_k);
+        my @out_lines = ();
+        my ($sync_id, $sync_line);
+        for my $c (@$rows) {
+            if (lc($c->[P_CORREO_INDEX] // '') ne lc($correo)) {
+                push @out_lines, join('|', @$c);
+                next;
+            }
+            $updated_id = $c->[0];
+            $c->[P_NOMBRE_INDEX] = $d->{nombre} if $d->{nombre};
+            $c->[P_RFC_INDEX]    = $d->{rfc};
+            $c->[P_CURP_INDEX]   = $d->{curp};   $c->[P_FNAC_INDEX] = $d->{fnac};
+            $c->[P_SEXO_INDEX]   = $d->{sexo};   $c->[P_SANGRE_INDEX] = $d->{sangre};
+            $c->[P_ECIV_INDEX]   = $d->{ecivil}; $c->[P_OCUP_INDEX] = $d->{ocup};
+            $c->[P_NAC_INDEX]    = $d->{nac};    $c->[P_TEL_INDEX] = $d->{tel};
+            while (@$c < 14) { push @$c, ''; }
+            $c->[14] = 'ACTIVO' if !defined $c->[14] || $c->[14] eq '';
+            $sync_id   = $c->[0];
+            $sync_line = join('|', @$c[0..14]);
+            push @out_lines, $sync_line;
+        }
+        if (defined $sync_id) {
+            actualizar_pacientes_tenant($org_k, \@out_lines, sync_id => $sync_id, sync_line => $sync_line);
+        }
     }
-    close $in; close $out; rename $temp, $archivo;
     return $updated_id;
 }
 
 sub actualizar_domicilio_paciente {
     my ($id_paciente, $dom_obj) = @_;
     return unless $id_paciente;
-    my $file = '../dat/pacientes_domicilio.dat';
-    
-    my $cp = $dom_obj->{cp} // '';
-    my $ent = $dom_obj->{entidad} // '';
-    my $mun = $dom_obj->{municipio} // '';
-    my $col = $dom_obj->{colonia} // '';
-    my $calle = $dom_obj->{calle} // '';
-    my $num_ext = $dom_obj->{num_ext} // '';
-    my $num_int = $dom_obj->{num_int} // '';
-    
-    for ($cp, $ent, $mun, $col, $calle, $num_ext, $num_int) { s/\|/ /g; s/\r?\n/ /g; }
-    
-    my ($sec,$min,$hour,$mday,$mon,$year) = localtime();
-    my $fecha_actual = sprintf("%04d-%02d-%02d %02d:%02d:%02d", $year+1900, $mon+1, $mday, $hour, $min, $sec);
-    
-    my $nueva_linea = "$id_paciente|$cp|$ent|$mun|$col|$calle|$num_ext|$num_int|$fecha_actual";
-    
-    my @lines;
-    my $found = 0;
-    if (-e $file && open(my $fh, '<:encoding(UTF-8)', $file)) {
-        while (my $line = <$fh>) {
-            chomp $line;
-            next if $line =~ /^\s*$/ || $line =~ /^ID_PACIENTE/i;
-            my @v = split /\|/, $line, -1;
-            if ($v[0] eq $id_paciente) {
-                $found = 1;
-                push @lines, $nueva_linea;
-            } else {
-                push @lines, $line;
-            }
-        }
-        close $fh;
-    }
-    unless ($found) {
-        push @lines, $nueva_linea;
-    }
-    
-    if (open(my $fh, '>:encoding(UTF-8)', $file)) {
-        print $fh "ID_PACIENTE|CP|ENTIDAD|MUNICIPIO|COLONIA|CALLE|NUM_EXT|NUM_INT|FECHA_ACTUALIZACION\n";
-        foreach my $l (@lines) {
-            print $fh "$l\n";
-        }
-        close $fh;
-    }
+    my $org_k = resolver_tenant_por_id_paciente($id_paciente) || '0';
+    guardar_domicilio_tenant($org_k, $id_paciente, $dom_obj);
 }
 
 sub actualizar_perfil_extendido {
