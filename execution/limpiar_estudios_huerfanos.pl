@@ -5,29 +5,22 @@ use utf8;
 use File::Spec;
 use File::Path qw(remove_tree);
 use FindBin;
-use lib '..';
+use lib "$FindBin::Bin/..";
+use utils::tenant_vault qw(leer_tabla_todos_tenants);
 
 print "Iniciando script de limpieza de estudios huerfanos...\n";
 
-# 1. Leer los estudios validos de estudios.dat
-my $estudios_dat = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'estudios.dat');
+# 1. Leer los estudios validos de todas las bóvedas multitenant (estudios.dat)
 my %valid_dirs = ();
 my $count_valid = 0;
 
-if (-e $estudios_dat) {
-    open(my $fh, '<:encoding(UTF-8)', $estudios_dat) or die "No se pudo abrir estudios.dat: $!";
-    while(my $line = <$fh>) {
-        chomp $line;
-        next if $line =~ /^\s*$/;
-        my @cols = split(/\|/, $line);
-        my $id_estudio = $cols[0];
-        my $id_paciente = $cols[1];
-        if ($id_estudio && $id_paciente) {
-            $valid_dirs{"$id_paciente/$id_estudio"} = 1;
-            $count_valid++;
-        }
+for my $cols (@{ leer_tabla_todos_tenants('estudios.dat') }) {
+    my $id_estudio  = $cols->[0] // '';
+    my $id_paciente = $cols->[1] // '';
+    if ($id_estudio && $id_paciente) {
+        $valid_dirs{"$id_paciente/$id_estudio"} = 1;
+        $count_valid++;
     }
-    close $fh;
 }
 
 print "Se encontraron $count_valid estudios registrados en la base de datos plana.\n";

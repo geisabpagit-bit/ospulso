@@ -19,6 +19,7 @@ require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'sub_bottom_nav.pl');
 require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'render_error_sesion.pl');
 require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'sub_sidebar.pl');
 use utils::pacientes_repo qw(buscar_tenants_por_correo);
+use utils::tenant_vault qw(leer_tabla_para_sesion);
 
 my $session_data = check_session();
 my $q          = $session_data->{q};
@@ -42,12 +43,10 @@ if (@$matches_inbox) {
 
 sub cargar_historial_correos {
     my ($id) = @_; my @h; 
-    my $path = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'historial_correos.dat');
-    open(my $fh, "<:encoding(UTF-8)", $path) or return @h;
-    while(<$fh>){ 
-        chomp; 
-        my @c = split /\|/; 
-        if($c[1] eq $id){ 
+    my $rows_mail = leer_tabla_para_sesion($session_data, 'historial_correos.dat');
+    for my $c_ref (@$rows_mail) {
+        my @c = @$c_ref;
+        if (($c[1] // '') eq $id) {
             push @h, { 
                 id_correo => $c[0], 
                 fecha     => $c[2], 
@@ -58,7 +57,6 @@ sub cargar_historial_correos {
             }; 
         } 
     }
-    close $fh; 
     my @sorted = sort { $b->{fecha} cmp $a->{fecha} } @h;
     return \@sorted;
 }

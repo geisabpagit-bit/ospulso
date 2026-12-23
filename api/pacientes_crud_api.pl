@@ -21,6 +21,7 @@ use utils::pacientes_repo qw(
     guardar_domicilio_tenant
 );
 require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'sync_empleadosmun_utils.pl');
+use utils::tenant_vault qw(resolver_tabla_por_paciente);
 
 # Forzamos STDOUT a utf8
 binmode STDOUT, ":utf8";
@@ -270,7 +271,8 @@ if ($input->{accion} eq 'crear') {
             my ($sec,$min,$hour,$mday,$mon,$year) = localtime(time);
             my $fecha = sprintf("%04d-%02d-%02d %02d:%02d:%02d", $year+1900, $mon+1, $mday, $hour, $min, $sec);
             my $mail_line = join('|', int(rand(999999)), $id_paciente, 'Invitación Portal Paciente', $correo_pac, $status_correo, $fecha);
-            guardar_registro('../dat/historial_correos.dat', $mail_line);
+            my $hist_mail_pac = resolver_tabla_por_paciente($id_paciente, $session_data->{id_empresa} // '0', 'historial_correos.dat', auto_create => 1);
+            guardar_registro($hist_mail_pac, $mail_line);
         }
     }
     # ===============================================

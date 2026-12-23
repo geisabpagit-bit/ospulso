@@ -16,6 +16,7 @@ use File::Spec;
 require File::Spec->catfile($FindBin::Bin, '..', 'auth', 'check_session.pl');
 use utils::db_manager qw(leer_tabla);
 use utils::pacientes_repo qw(buscar_paciente_por_id);
+use utils::tenant_vault qw(resolver_tabla_por_paciente);
 
 my $q = CGI->new;
 my $session_data = check_session();
@@ -28,7 +29,7 @@ if (!$session_data->{session_ok}) {
 
 my $id_target = $q->param('id') || '';
 
-my $ESTUDIOS_FILE  = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'estudios.dat');
+my $ESTUDIOS_FILE  = resolver_tabla_por_paciente($id_target, $session_data->{id_empresa} // '0', 'estudios.dat');
 my $estudios_ref  = leer_tabla($ESTUDIOS_FILE, '\|');
 
 my $paciente_info = {

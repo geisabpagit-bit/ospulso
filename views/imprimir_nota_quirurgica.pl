@@ -17,6 +17,7 @@ use Digest::SHA qw(sha256_hex);
 use Encode qw(encode_utf8);
 use utils::db_manager qw(leer_tabla);
 use utils::pacientes_repo qw(buscar_paciente_por_id);
+use utils::tenant_vault qw(resolver_tabla_tenant);
 
 my $q = CGI->new;
 my $session_data = check_session($q);
@@ -44,9 +45,9 @@ if (-e $dossier_file && open my $fh_d, '<:encoding(UTF-8)', $dossier_file) {
     }
 }
 
-# Fallback si no hay JSON: buscar en quirofano.dat
+# Fallback si no hay JSON: buscar en quirofano.dat (bóveda multitenant)
 if (!%$dossier) {
-    my $q_file = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'quirofano.dat');
+    my $q_file = resolver_tabla_tenant($session_data->{id_empresa} // '0', 'quirofano.dat');
     if (-e $q_file && open my $fh_q, '<:encoding(UTF-8)', $q_file) {
         my $hdr = <$fh_q>;
         while (my $line = <$fh_q>) {

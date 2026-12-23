@@ -9,7 +9,10 @@ use JSON::PP qw(encode_json decode_json);
 use File::Basename;
 use Encode qw(decode_utf8);
 use lib '.';
+use FindBin;
+use lib "$FindBin::Bin/..";
 use File::Path;
+use utils::tenant_vault qw(resolver_tabla_por_paciente);
 
 # Aumentar límite de POST a 50MB para DICOM/NIfTI
 $CGI::POST_MAX = 50 * 1024 * 1024;
@@ -75,7 +78,8 @@ close($out);
 my $id_estudio = time();
 my $fecha_estudio = sprintf("%04d-%02d-%02d", (localtime)[5]+1900, (localtime)[4]+1, (localtime)[3]);
 
-open(my $fh, '>>:encoding(UTF-8)', 'dat/estudios.dat');
+my $estudios_dat_up = resolver_tabla_por_paciente($id_paciente, $session_data->{id_empresa} // '0', 'estudios.dat', auto_create => 1);
+open(my $fh, '>>:encoding(UTF-8)', $estudios_dat_up);
 my $safe_desc = $descripcion; 
 $safe_desc =~ s/\|/ /g; 
 $safe_desc =~ s/\r?\n/ /g;

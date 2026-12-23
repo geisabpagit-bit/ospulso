@@ -15,6 +15,7 @@ use lib "$FindBin::Bin/..";
 require File::Spec->catfile($FindBin::Bin, '..', 'auth', 'check_session.pl');
 require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'permisos_utils.pl');
 use utils::db_manager qw(leer_tabla);
+use utils::tenant_vault qw(resolver_tabla_por_paciente);
 
 binmode STDOUT, ":raw";
 
@@ -116,9 +117,9 @@ my $signos_basales = {
 };
 
 # ----------------------------------------------------------------------
-# 1. PACS / GABINETE / IMAGENOLOGÍA (dat/estudios.dat)
+# 1. PACS / GABINETE / IMAGENOLOGÍA (bóveda multitenant estudios.dat)
 # ----------------------------------------------------------------------
-my $est_file = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'estudios.dat');
+my $est_file = resolver_tabla_por_paciente($id_paciente, $id_empresa, 'estudios.dat');
 if (-e $est_file) {
     my $regs_e = eval { leer_tabla($est_file, '\|') } || [];
     foreach my $e (@$regs_e) {
@@ -196,9 +197,9 @@ if (-e $od_json_file && open(my $fhod, '<:raw', $od_json_file)) {
 }
 
 # ----------------------------------------------------------------------
-# 3. RECETAS MÉDICAS PREVIAS (dat/recetas.dat) -> CLONABLES CON ALERGIA CRUZADA
+# 3. RECETAS MÉDICAS PREVIAS (bóveda multitenant recetas.dat) -> CLONABLES CON ALERGIA CRUZADA
 # ----------------------------------------------------------------------
-my $rec_file = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'recetas.dat');
+my $rec_file = resolver_tabla_por_paciente($id_paciente, $id_empresa, 'recetas.dat');
 if (-e $rec_file && open(my $fhr, '<:encoding(UTF-8)', $rec_file)) {
     my $hdr = <$fhr>;
     while (my $line = <$fhr>) {
@@ -284,9 +285,9 @@ if (-e $cons_json_file && open(my $fh_cj, '<:encoding(UTF-8)', $cons_json_file))
 }
 
 # ----------------------------------------------------------------------
-# 5. CONSULTAS SOAP PREVIAS Y EXTRACCIÓN DE SIGNOS BASALES (dat/consultas_clinicas.dat)
+# 5. CONSULTAS SOAP PREVIAS Y EXTRACCIÓN DE SIGNOS BASALES (bóveda multitenant)
 # ----------------------------------------------------------------------
-my $soap_file = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'consultas_clinicas.dat');
+my $soap_file = resolver_tabla_por_paciente($id_paciente, $id_empresa, 'consultas_clinicas.dat');
 if (-e $soap_file && open(my $fhs, '<:encoding(UTF-8)', $soap_file)) {
     my $hdr = <$fhs>;
     my @filas_pac = ();
@@ -456,8 +457,8 @@ if (!$signos_basales->{tiene_basales}) {
     };
 }
 
-# Indexar Otros Archivos adjuntos del paciente (dat/archivos_pacientes.dat -> Proxy NOM-004)
-my $archivos_meta = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'archivos_pacientes.dat');
+# Indexar Otros Archivos adjuntos del paciente (bóveda multitenant archivos_pacientes.dat -> Proxy NOM-004)
+my $archivos_meta = resolver_tabla_por_paciente($id_paciente, $id_empresa, 'archivos_pacientes.dat');
 if (-e $archivos_meta && open(my $fha, '<:encoding(UTF-8)', $archivos_meta)) {
     my $h_arc = <$fha>;
     while (my $ln = <$fha>) {

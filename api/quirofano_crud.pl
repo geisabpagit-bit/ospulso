@@ -15,6 +15,7 @@ require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'permisos_utils.pl');
 require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'quirofano_purge_utils.pl');
 use utils::db_manager qw(guardar_registro actualizar_archivo);
 use utils::pacientes_repo qw(leer_pacientes_para_sesion);
+use utils::tenant_vault qw(resolver_tabla_tenant);
 
 my $q = CGI->new;
 my $sd = check_session($q);
@@ -26,8 +27,8 @@ unless ($sd->{session_ok}) {
 }
 
 my $action = $q->param('action') || 'read';
-my $file = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'quirofano.dat');
 my $id_org = $sd->{id_empresa} || 'ORG-000';
+my $file = resolver_tabla_tenant($sd->{id_empresa} // '0', 'quirofano.dat', auto_create => 1);
 my $role_sesion = $sd->{role} || '';
 my $id_usuario_sesion = $sd->{id_registro} // $sd->{id_medico} // '';
 

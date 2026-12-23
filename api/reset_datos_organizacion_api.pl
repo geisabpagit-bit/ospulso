@@ -14,6 +14,7 @@ require File::Spec->catfile($FindBin::Bin, '..', 'auth', 'check_session.pl');
 require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'catalogo_org_utils.pl');
 require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'quirofano_purge_utils.pl');
 use utils::pacientes_repo qw(leer_pacientes_tenant);
+use utils::tenant_vault qw(resolver_tabla_tenant);
 
 binmode STDOUT, ':raw';
 
@@ -329,8 +330,8 @@ eval {
         }
     }
 
-    # 6. Purga en citas.dat
-    my $citas_file = File::Spec->catfile($dat_dir, 'citas.dat');
+    # 6. Purga en citas.dat (bóveda multitenant)
+    my $citas_file = resolver_tabla_tenant($id_empresa, 'citas.dat', dat_dir => $dat_dir);
     if (-e $citas_file && open(my $fh_cit, '<:encoding(UTF-8)', $citas_file)) {
         my @lines = <$fh_cit>;
         close $fh_cit;
@@ -353,9 +354,9 @@ eval {
         }
     }
 
-    # 7. Purga en consultas_clinicas.dat, recetas.dat, consentimientos.dat, consulta_draft.dat
+    # 7. Purga en consultas_clinicas.dat, recetas.dat, consentimientos.dat, consulta_draft.dat (bóveda multitenant)
     foreach my $fn_clinica ('consultas_clinicas.dat', 'recetas.dat', 'consentimientos.dat', 'consulta_draft.dat') {
-        my $path_clin = File::Spec->catfile($dat_dir, $fn_clinica);
+        my $path_clin = resolver_tabla_tenant($id_empresa, $fn_clinica, dat_dir => $dat_dir);
         if (-e $path_clin && open(my $fh_cl, '<:encoding(UTF-8)', $path_clin)) {
             my @lines = <$fh_cl>;
             close $fh_cl;
@@ -461,7 +462,7 @@ eval {
         }
     }
 
-    my $trat_file = File::Spec->catfile($dat_dir, 'tratamientos.dat');
+    my $trat_file = resolver_tabla_tenant($id_empresa, 'tratamientos.dat', dat_dir => $dat_dir);
     if (-e $trat_file && open(my $fh_tr, '<:encoding(UTF-8)', $trat_file)) {
         my @lines = <$fh_tr>;
         close $fh_tr;
@@ -496,8 +497,8 @@ eval {
         }
     }
 
-    # 10.1 Purga de Odontogramas Clínicos (tabla odontogramas.dat y JSONs en dat/odontogramas/)
-    my $odonto_file = File::Spec->catfile($dat_dir, 'odontogramas.dat');
+    # 10.1 Purga de Odontogramas Clínicos (tabla odontogramas.dat en bóveda multitenant y JSONs en dat/odontogramas/)
+    my $odonto_file = resolver_tabla_tenant($id_empresa, 'odontogramas.dat', dat_dir => $dat_dir);
     my $odonto_dir  = File::Spec->catdir($dat_dir, 'odontogramas');
     if (-e $odonto_file && open(my $fh_od, '<:encoding(UTF-8)', $odonto_file)) {
         my @lines = <$fh_od>;

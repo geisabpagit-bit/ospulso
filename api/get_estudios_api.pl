@@ -7,9 +7,10 @@ use CGI '-utf8';
 use CGI::Session;
 use CGI::Carp qw(fatalsToBrowser);
 use JSON qw(decode_json encode_json);
-use lib '..';
 use FindBin;
 use File::Spec;
+use lib "$FindBin::Bin/..";
+use utils::tenant_vault qw(resolver_tabla_por_paciente);
 
 require '../auth/check_session.pl';
 
@@ -29,7 +30,7 @@ if (!$id_paciente) {
     exit;
 }
 
-my $estudios_dat = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'estudios.dat');
+my $estudios_dat = resolver_tabla_por_paciente($id_paciente, $session_data->{id_empresa} // '0', 'estudios.dat');
 my @estudios;
 if (-e $estudios_dat) {
     open(my $fh, '<:encoding(UTF-8)', $estudios_dat) or die "No se pudo abrir estudios.dat: $!";

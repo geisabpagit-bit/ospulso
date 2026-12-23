@@ -10,7 +10,8 @@ use File::Spec;
 use File::Path qw(make_path);
 use POSIX qw(strftime);
 use FindBin;
-use lib '..';
+use lib "$FindBin::Bin/..";
+use utils::tenant_vault qw(resolver_tabla_por_paciente);
 
 my $q = CGI->new;
 
@@ -33,7 +34,7 @@ if (!$id_paciente || !$nombre_estudio) {
 }
 
 my $base_dir = File::Spec->catdir($FindBin::Bin, '..', 'dat', 'estudiosRX');
-my $estudios_dat = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'estudios.dat');
+my $estudios_dat = resolver_tabla_por_paciente($id_paciente, $session_data->{id_empresa} // '0', 'estudios.dat', auto_create => 1);
 
 # 1. Determinar ID de estudio
 my $max_id = 0;

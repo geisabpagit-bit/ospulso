@@ -9,7 +9,8 @@ use JSON qw(encode_json);
 use File::Spec;
 use File::Basename;
 use FindBin;
-use lib '..';
+use lib "$FindBin::Bin/..";
+use utils::tenant_vault qw(resolver_tabla_tenant);
 
 my $q = CGI->new;
 print $q->header(-type => 'application/json', -charset => 'UTF-8');
@@ -29,7 +30,7 @@ if (!$id_estudio || !$id_imagen) {
     exit;
 }
 
-my $estudios_dat = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'estudios.dat');
+my $estudios_dat = resolver_tabla_tenant($session_data->{id_empresa} // '0', 'estudios.dat');
 my $id_paciente = '';
 if (-e $estudios_dat) {
     open(my $fh, '<:encoding(UTF-8)', $estudios_dat);

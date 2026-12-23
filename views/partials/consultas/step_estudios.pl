@@ -3,13 +3,15 @@ use warnings;
 use utf8;
 use FindBin;
 use File::Spec;
+use utils::tenant_vault ();
 
 sub render_step_estudios {
     my ($paciente) = @_;
     my $id_paciente = $paciente->{id_paciente} || '';
     
-    # Cargar estudios del paciente
-    my $ESTUDIOS_FILE_PATH = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'estudios.dat');
+    # Cargar estudios del paciente (bóveda multitenant)
+    my ($org_p_est) = split(/:/, $paciente->{tenant} || '');
+    my $ESTUDIOS_FILE_PATH = utils::tenant_vault::resolver_tabla_por_paciente($id_paciente, $org_p_est, 'estudios.dat');
     my $todos_estudios = -f $ESTUDIOS_FILE_PATH ? utils::db_manager::leer_tabla($ESTUDIOS_FILE_PATH, '\|') : [];
     my @estudios_pac = grep { $_->[1] eq $id_paciente } @$todos_estudios;
     

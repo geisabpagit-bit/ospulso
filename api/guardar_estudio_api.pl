@@ -11,7 +11,8 @@ use File::Path qw(make_path);
 use File::Basename;
 use POSIX qw(strftime);
 use FindBin;
-use lib '..';
+use lib "$FindBin::Bin/..";
+use utils::tenant_vault qw(resolver_tabla_por_paciente);
 
 # Evitar límites pequeños en subidas
 $CGI::POST_MAX = 1024 * 1024 * 50; # 50 MB max
@@ -39,7 +40,7 @@ if (!$id_paciente || !$upload_fh) {
 }
 
 my $base_dir = File::Spec->catdir($FindBin::Bin, '..', 'dat', 'estudiosRX');
-my $estudios_dat = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'estudios.dat');
+my $estudios_dat = resolver_tabla_por_paciente($id_paciente, $session_data->{id_empresa} // '0', 'estudios.dat', auto_create => 1);
 
 # 1. Determinar ID de estudio (Nuevo o Existente)
 if (!$id_estudio) {

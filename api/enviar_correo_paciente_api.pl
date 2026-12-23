@@ -9,7 +9,9 @@ use JSON::PP qw(encode_json decode_json);
 use File::Temp qw(tempdir);
 use File::Basename;
 use Encode qw(decode_utf8);
-use lib '..';
+use FindBin;
+use lib "$FindBin::Bin/..";
+use utils::tenant_vault qw(resolver_tabla_por_paciente);
 
 my $has_mime_lite = eval "use MIME::Lite; 1;";
 
@@ -150,7 +152,8 @@ if ($@) {
         $nombres_adjuntos =~ s/\|$//; # Quitar ultimo pipe
         
         # ID_CORREO|ID_PACIENTE|FECHA_ENVIO|ASUNTO|CUERPO|ARCHIVOS_ADJUNTOS
-        open(my $fh, '>>:encoding(UTF-8)', '../dat/historial_correos.dat');
+        my $hist_mail_env = resolver_tabla_por_paciente($id_paciente, $session_data->{id_empresa} // '0', 'historial_correos.dat', auto_create => 1);
+        open(my $fh, '>>:encoding(UTF-8)', $hist_mail_env);
         my $safe_asunto = $asunto; $safe_asunto =~ s/\|/ /g; $safe_asunto =~ s/\r?\n/<br>/g;
         my $safe_cuerpo = $cuerpo; $safe_cuerpo =~ s/\|/ /g; $safe_cuerpo =~ s/\r?\n/<br>/g;
         print $fh "$id_correo|$id_paciente|$fecha_envio|$safe_asunto|$safe_cuerpo|$nombres_adjuntos\n";

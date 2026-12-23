@@ -9,6 +9,7 @@ use JSON::PP;
 use POSIX qw(strftime);
 use FindBin;
 use lib "$FindBin::Bin/..";
+use utils::tenant_vault qw(resolver_tabla_tenant);
 
 require "$FindBin::Bin/../auth/check_session.pl";
 
@@ -34,7 +35,7 @@ if (!$id_campana) {
 
 my $cola_file     = "$FindBin::Bin/../dat/cola_correos_masivos.dat";
 my $campanas_file = "$FindBin::Bin/../dat/campanas_comunicacion.dat";
-my $historial_file = "$FindBin::Bin/../dat/historial_correos.dat";
+my $historial_file = resolver_tabla_tenant($sd->{id_empresa} // '0', 'historial_correos.dat', auto_create => 1);
 
 unless (-f $cola_file) {
     print encode_json({ ok => 0, msg => "No existe la cola de correos masivos" });

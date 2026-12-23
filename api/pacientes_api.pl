@@ -13,6 +13,7 @@ use utils::pacientes_repo qw(
     cargar_domicilio_paciente_tenant
     resolver_tenant_por_id_paciente
 );
+use utils::tenant_vault qw(resolver_tabla_por_paciente);
 use POSIX qw(strftime);
 
 require '../auth/check_session.pl';
@@ -162,8 +163,9 @@ if ($accion eq 'get_perfil') {
         }
         $perfil->{cotizaciones} = $cotizaciones_sum;
 
-        # Obtener Historial Médico
-        my $citas_db = leer_tabla('../dat/citas.dat', '\|');
+        # Obtener Historial Médico (bóveda multitenant)
+        my $citas_pac_path = resolver_tabla_por_paciente($id_paciente, $sd->{id_empresa} // '0', 'citas.dat');
+        my $citas_db = leer_tabla($citas_pac_path, '\|');
         my @historial;
         foreach my $c (@$citas_db) {
             next if @$c < 9;

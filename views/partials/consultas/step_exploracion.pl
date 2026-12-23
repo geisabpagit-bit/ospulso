@@ -5,6 +5,7 @@ use FindBin;
 use File::Spec;
 use JSON qw(decode_json);
 use Encode qw(encode_utf8);
+use utils::tenant_vault ();
 
 sub render_step_exploracion {
     my ($paciente) = @_;
@@ -14,8 +15,9 @@ sub render_step_exploracion {
     my $espe_nombre   = $paciente->{espe_nombre_medico} // 'Medicina General';
     my $is_odontologia = ($id_espe eq '100' || $espe_nombre =~ /Odontolog/i) ? 1 : 0;
 
-    # 1. Cargar estudios PACS previos del paciente (dat/estudios.dat)
-    my $ESTUDIOS_FILE_PATH = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'estudios.dat');
+    # 1. Cargar estudios PACS previos del paciente (bóveda multitenant)
+    my ($org_p_exp) = split(/:/, $paciente->{tenant} || '');
+    my $ESTUDIOS_FILE_PATH = utils::tenant_vault::resolver_tabla_por_paciente($id_paciente, $org_p_exp, 'estudios.dat');
     my $todos_estudios = -f $ESTUDIOS_FILE_PATH ? utils::db_manager::leer_tabla($ESTUDIOS_FILE_PATH, '\|') : [];
     my @estudios_pac = grep { ($_->[1] // '') eq $id_paciente } @$todos_estudios;
 
@@ -76,7 +78,7 @@ sub render_step_exploracion {
     if ($id_paciente) {
         my $dir_json = File::Spec->catdir($FindBin::Bin, '..', 'dat', 'odontogramas');
         my $archivo_json = File::Spec->catfile($dir_json, "paciente_${id_paciente}.json");
-        my $archivo_dat = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'odontogramas.dat');
+        my $archivo_dat = utils::tenant_vault::resolver_tabla_por_paciente($id_paciente, $org_p_exp, 'odontogramas.dat');
 
         if (-e $archivo_json) {
             my $json_raw = '';

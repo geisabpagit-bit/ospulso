@@ -14,6 +14,7 @@ use Fcntl qw(:flock);
 use lib "$FindBin::Bin/..";
 use POSIX qw(strftime);
 use utils::db_manager qw(leer_tabla actualizar_archivo);
+use utils::tenant_vault qw(resolver_tabla_por_paciente);
 
 binmode STDOUT, ':raw';
 
@@ -42,7 +43,7 @@ unless (-d $dir_json) {
     mkdir $dir_json, 0755;
 }
 my $archivo_paciente_json = File::Spec->catfile($dir_json, "paciente_${id_paciente}.json");
-my $archivo_dat = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'odontogramas.dat');
+my $archivo_dat = resolver_tabla_por_paciente($id_paciente, '', 'odontogramas.dat', auto_create => 1);
 
 # Función para sanear cadenas con posible mojibake previo (ej. doble o triple codificación UTF-8)
 sub sanear_texto_mojibake {

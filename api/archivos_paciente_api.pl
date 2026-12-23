@@ -16,6 +16,7 @@ use lib "$FindBin::Bin/..";
 require File::Spec->catfile($FindBin::Bin, '..', 'auth', 'check_session.pl');
 require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'permisos_utils.pl');
 use utils::db_manager qw(actualizar_archivo);
+use utils::tenant_vault qw(resolver_tabla_por_paciente);
 
 # CRÍTICO en Windows/CGI multipart: STDIN y STDOUT en modo binario (:raw)
 # antes de instanciar CGI->new (nunca usar "use open qw(:std :utf8)" en endpoints de upload).
@@ -94,7 +95,7 @@ _json_error('400 Bad Request', 'ID de paciente requerido.') unless $id_paciente;
 my $dat_dir     = File::Spec->catdir($FindBin::Bin, '..', 'dat');
 my $storage_dir = File::Spec->catdir($dat_dir, 'archivos_pacientes');
 my $pac_dir     = File::Spec->catdir($storage_dir, $id_paciente);
-my $meta_file   = File::Spec->catfile($dat_dir, 'archivos_pacientes.dat');
+my $meta_file   = resolver_tabla_por_paciente($id_paciente, $id_empresa_sesion, 'archivos_pacientes.dat', dat_dir => $dat_dir, auto_create => 1);
 my $CABECERA    = 'id_archivo|id_paciente|id_empresa|categoria|nombre_original|nombre_fisico|mime_type|tamano_bytes|descripcion|subido_por|id_medico|fecha_subida|activo';
 
 sub _leer_archivos_dat {

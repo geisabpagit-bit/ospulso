@@ -8,7 +8,8 @@ use CGI::Carp qw(fatalsToBrowser);
 use JSON qw(encode_json);
 use File::Spec;
 use FindBin;
-use lib '..';
+use lib "$FindBin::Bin/..";
+use utils::tenant_vault qw(resolver_tabla_tenant);
 
 my $q = CGI->new;
 
@@ -29,7 +30,7 @@ if (!$id_estudio || !$descripcion) {
     exit;
 }
 
-my $estudios_dat = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'estudios.dat');
+my $estudios_dat = resolver_tabla_tenant($session_data->{id_empresa} // '0', 'estudios.dat', auto_create => 1);
 my @lineas = ();
 my $encontrado = 0;
 

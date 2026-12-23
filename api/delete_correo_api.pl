@@ -9,6 +9,7 @@ use File::Spec;
 
 use lib "$FindBin::Bin/..";
 require File::Spec->catfile($FindBin::Bin, '..', 'auth', 'check_session.pl');
+use utils::tenant_vault qw(resolver_tabla_tenant);
 
 my $q = CGI->new;
 print $q->header(-type => 'application/json', -charset => 'UTF-8');
@@ -20,7 +21,7 @@ if (!$sd->{session_ok}) {
 }
 
 my $action = $q->param('action') || '';
-my $path = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'historial_correos.dat');
+my $path = resolver_tabla_tenant($sd->{id_empresa} // '0', 'historial_correos.dat', auto_create => 1);
 
 if ($action eq 'delete') {
     my $id_correo = $q->param('id_correo') || '';

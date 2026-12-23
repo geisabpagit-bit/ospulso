@@ -24,6 +24,7 @@ use utils::pacientes_repo qw(
     garantizar_id_quemado_paciente
 );
 require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'sync_empleadosmun_utils.pl');
+use utils::tenant_vault qw(%TABLAS_CLINICAS_HEADERS resolver_tabla_tenant);
 
 binmode STDOUT, ":utf8";
 
@@ -110,7 +111,9 @@ my $estatus_act = (defined $paciente_row->[14] && uc($paciente_row->[14]) eq 'IN
 # --- AUDITORÍA PROFUNDA DE ACTIVIDAD CLÍNICA, FINANCIERA Y ARCHIVOS FÍSICOS ---
 sub contar_en_tabla {
     my ($filename, $col_idx, $tiene_cabecera, $incluir_prefijo_pac) = @_;
-    my $path = File::Spec->catfile($dat_dir, $filename);
+    my $path = exists $TABLAS_CLINICAS_HEADERS{$filename}
+        ? resolver_tabla_tenant($mi_org, $filename, dat_dir => $dat_dir)
+        : File::Spec->catfile($dat_dir, $filename);
     return 0 unless -e $path;
     open my $fh, '<:encoding(UTF-8)', $path or return 0;
     flock($fh, LOCK_SH);
@@ -164,6 +167,7 @@ sub auditar_actividad_paciente {
         { key => 'odontogramas',    label => 'Odontogramas',                cnt => contar_en_tabla('odontogramas.dat',            0, 1, 0) },
         { key => 'quirofano',       label => 'Cirugías / Quirófano',        cnt => contar_en_tabla('quirofano.dat',               2, 1, 0) },
         { key => 'estudios',        label => 'Estudios registrados',        cnt => contar_en_tabla('estudios.dat',                1, 1, 0) },
+        { key => 'archivos_pac',    label => 'Archivos en bóveda',          cnt => contar_en_tabla('archivos_pacientes.dat',      1, 1, 0) },
         { key => 'estado_cuenta',   label => 'Movimientos estado de cuenta',cnt => contar_en_tabla('estado_cuenta.dat',           2, 0, 0) },
         { key => 'cotizaciones',    label => 'Cotizaciones',                cnt => contar_en_tabla('cotizaciones.dat',            1, 1, 0) },
         { key => 'recibos_priv',    label => 'Recibos de caja (privados)',  cnt => contar_en_tabla('folios_recibos_privados.dat', 5, 1, 1) },

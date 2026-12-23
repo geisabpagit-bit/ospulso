@@ -16,6 +16,7 @@ use lib "$FindBin::Bin/..";
 require File::Spec->catfile($FindBin::Bin, '..', 'auth', 'check_session.pl');
 use utils::db_manager qw(leer_tabla);
 use utils::pacientes_repo qw(buscar_paciente_por_id);
+use utils::tenant_vault qw(resolver_tabla_por_paciente);
 
 my $q = CGI->new;
 my $session_data = eval { check_session() } || {};
@@ -31,7 +32,7 @@ eval {
     my $id_odonto_req = $q->param('id_odonto') || '';
     my $alias_odonto_req = $q->param('alias') || '';
 
-my $ODONTOGRAMA_FILE = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'odontogramas.dat');
+my $ODONTOGRAMA_FILE = resolver_tabla_por_paciente($id_target, $session_data->{id_empresa} // '0', 'odontogramas.dat');
 my $PACIENTE_JSON_FILE = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'odontogramas', "paciente_${id_target}.json");
 
 my $paciente = {

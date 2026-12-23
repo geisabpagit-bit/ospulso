@@ -288,7 +288,6 @@ HTML
     
         # Rutas de datos
     my $dat_dir = File::Spec->catdir($FindBin::Bin, '..', 'dat');
-    my $citas_file = File::Spec->catfile($dat_dir, 'citas.dat');
     my $fin_file   = File::Spec->catfile($dat_dir, 'estado_cuenta.dat');
     my $menu_file  = File::Spec->catfile($dat_dir, 'menu_cards.dat');
     my $roles_file = File::Spec->catfile($dat_dir, 'roles.dat');

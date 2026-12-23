@@ -6,6 +6,7 @@ use File::Spec;
 use FindBin;
 use JSON qw(decode_json encode_json);
 use Fcntl qw(:flock);
+use utils::tenant_vault qw(resolver_tabla_tenant listar_rutas_tabla_todas_bovedas);
 
 sub obtener_dat_dir {
     return File::Spec->catdir($FindBin::Bin, '..', 'dat');
@@ -91,16 +92,16 @@ sub purgar_trazo_cirugia_individual {
     my $cons_dir   = File::Spec->catdir($dat_dir, 'consentimientos');
     my $firmas_dir = obtener_uploads_firmas_dir();
 
-    my $file_qx       = File::Spec->catfile($dat_dir, 'quirofano.dat');
+    my $file_qx       = resolver_tabla_tenant($id_org || '0', 'quirofano.dat', dat_dir => $dat_dir);
     my $file_dossier  = File::Spec->catfile($qx_dir, "cirugia_${id_cirugia}.json");
     my $file_cons_3nf = File::Spec->catfile($qx_dir, 'consumo_insumos.dat');
     my $file_trm      = File::Spec->catfile($qx_dir, 'tramites_ingreso.dat');
     my $file_rec_alta = File::Spec->catfile($qx_dir, 'recetas_alta.dat');
-    my $file_rentas   = File::Spec->catfile($dat_dir, 'rentas_espacios.dat');
-    my $file_citas    = File::Spec->catfile($dat_dir, 'citas.dat');
+    my $file_rentas   = resolver_tabla_tenant($id_org || '0', 'rentas_espacios.dat', dat_dir => $dat_dir);
+    my $file_citas    = resolver_tabla_tenant($id_org || '0', 'citas.dat', dat_dir => $dat_dir);
     my $file_edo      = File::Spec->catfile($dat_dir, 'estado_cuenta.dat');
     my $file_recibos  = File::Spec->catfile($dat_dir, 'folios_recibos_privados.dat');
-    my $file_cons_dat = File::Spec->catfile($dat_dir, 'consentimientos.dat');
+    my $file_cons_dat = resolver_tabla_tenant($id_org || '0', 'consentimientos.dat', dat_dir => $dat_dir);
 
     my %resumen = (
         id_cirugia               => $id_cirugia,
@@ -465,20 +466,11 @@ sub purgar_trazo_cirugia_individual {
 # 2. DESAMARRE INVERSO 1-A-1 DESDE SLOT DE AGENDA DE ESPACIOS
 # =========================================================================
 sub purgar_citas_abiertas_slot_espacio {
-    my ($fecha, $hi, $hf, $espacio, $id_arrendatario, $id_renta, $id_cita_directa) = @_;
+    my ($fecha, $hi, $hf, $espacio, $id_arrendatario, $id_renta, $id_cita_directa, $id_org_hint) = @_;
     my $dat_dir    = obtener_dat_dir();
-    my $file_citas = File::Spec->catfile($dat_dir, 'citas.dat');
-    return 0 unless -e $file_citas;
-
-    my @lines;
-    if (open(my $fh, '<:encoding(UTF-8)', $file_citas)) {
-        @lines = <$fh>;
-        close($fh);
-    }
-    return 0 unless @lines;
-
-    my $cab = shift @lines;
-    chomp $cab if defined $cab; $cab =~ s/\r//g if defined $cab;
+    my $citas_paths = (defined $id_org_hint && $id_org_hint ne '')
+        ? [ resolver_tabla_tenant($id_org_hint, 'citas.dat', dat_dir => $dat_dir) ]
+        : listar_rutas_tabla_todas_bovedas('citas.dat', dat_dir => $dat_dir);
 
     my $min_ini = a_minutos_local($hi);
     my $min_fin = a_minutos_local($hf);
@@ -487,56 +479,72 @@ sub purgar_citas_abiertas_slot_espacio {
 
     my $eliminadas = 0;
     my @cirugias_a_purgar;
-    my @keep;
 
-    foreach my $l (@lines) {
-        chomp $l; $l =~ s/\r//g;
-        next if $l =~ /^\s*$/;
-        my @c = split(/\|/, $l, -1);
-        my $cit_id   = $c[0] // '';
-        my $cit_med  = $c[1] // '';
-        my $cit_fec  = $c[3] // '';
-        my $cit_hi   = $c[4] // '';
-        my $cit_hf   = $c[5] // '';
-        my $cit_not  = $c[7] // '';
-        my $cit_cons = $c[13] // '';
+    for my $file_citas (@$citas_paths) {
+        next unless -e $file_citas;
+        my @lines;
+        if (open(my $fh, '<:encoding(UTF-8)', $file_citas)) {
+            @lines = <$fh>;
+            close($fh);
+        }
+        next unless @lines;
 
-        my $borrar = 0;
-        if ($id_cita_directa && $cit_id eq $id_cita_directa) {
-            $borrar = 1;
-        } elsif ($id_renta && $cit_not =~ /\b\Q$id_renta\E\b/i) {
-            $borrar = 1;
-        } elsif ($fecha && $cit_fec eq $fecha) {
-            my $c_ini = a_minutos_local($cit_hi);
-            my $c_fin = a_minutos_local($cit_hf);
-            $c_fin = $c_ini + 30 if ($c_fin <= $c_ini);
-            my $traslapa = ($min_ini >= 0 && $min_fin > $min_ini && $c_ini < $min_fin && $c_fin > $min_ini) ? 1 : 0;
+        my $cab = shift @lines;
+        chomp $cab if defined $cab; $cab =~ s/\r//g if defined $cab;
 
-            if ($traslapa) {
-                my $c_esp_norm = lc($cit_cons);
-                $c_esp_norm =~ s/[^a-z0-9]//g;
-                my $mismo_espacio = ($esp_norm ne '' && $c_esp_norm ne '' && ($esp_norm eq $c_esp_norm || index($esp_norm, $c_esp_norm) != -1 || index($c_esp_norm, $esp_norm) != -1)) ? 1 : 0;
-                my $mismo_medico  = ($id_arrendatario && $id_arrendatario ne 'EXTERNO' && $cit_med eq $id_arrendatario) ? 1 : 0;
-                if ($mismo_espacio || $mismo_medico) {
-                    $borrar = 1;
+        my $elim_local = 0;
+        my @keep;
+
+        foreach my $l (@lines) {
+            chomp $l; $l =~ s/\r//g;
+            next if $l =~ /^\s*$/;
+            my @c = split(/\|/, $l, -1);
+            my $cit_id   = $c[0] // '';
+            my $cit_med  = $c[1] // '';
+            my $cit_fec  = $c[3] // '';
+            my $cit_hi   = $c[4] // '';
+            my $cit_hf   = $c[5] // '';
+            my $cit_not  = $c[7] // '';
+            my $cit_cons = $c[13] // '';
+
+            my $borrar = 0;
+            if ($id_cita_directa && $cit_id eq $id_cita_directa) {
+                $borrar = 1;
+            } elsif ($id_renta && $cit_not =~ /\b\Q$id_renta\E\b/i) {
+                $borrar = 1;
+            } elsif ($fecha && $cit_fec eq $fecha) {
+                my $c_ini = a_minutos_local($cit_hi);
+                my $c_fin = a_minutos_local($cit_hf);
+                $c_fin = $c_ini + 30 if ($c_fin <= $c_ini);
+                my $traslapa = ($min_ini >= 0 && $min_fin > $min_ini && $c_ini < $min_fin && $c_fin > $min_ini) ? 1 : 0;
+
+                if ($traslapa) {
+                    my $c_esp_norm = lc($cit_cons);
+                    $c_esp_norm =~ s/[^a-z0-9]//g;
+                    my $mismo_espacio = ($esp_norm ne '' && $c_esp_norm ne '' && ($esp_norm eq $c_esp_norm || index($esp_norm, $c_esp_norm) != -1 || index($c_esp_norm, $esp_norm) != -1)) ? 1 : 0;
+                    my $mismo_medico  = ($id_arrendatario && $id_arrendatario ne 'EXTERNO' && $cit_med eq $id_arrendatario) ? 1 : 0;
+                    if ($mismo_espacio || $mismo_medico) {
+                        $borrar = 1;
+                    }
                 }
             }
+
+            if ($borrar) {
+                $eliminadas++;
+                $elim_local++;
+                if ($cit_not =~ /Folio QX:\s*([0-9A-Za-z\-]+)/i) {
+                    push @cirugias_a_purgar, $1;
+                }
+                next;
+            }
+            push @keep, $l;
         }
 
-        if ($borrar) {
-            $eliminadas++;
-            if ($cit_not =~ /Folio QX:\s*([0-9A-Za-z\-]+)/i) {
-                push @cirugias_a_purgar, $1;
-            }
-            next;
-        }
-        push @keep, $l;
+        escribir_archivo_seguro($file_citas, $cab, \@keep) if $elim_local > 0;
     }
 
-    escribir_archivo_seguro($file_citas, $cab, \@keep);
-
     foreach my $cid (@cirugias_a_purgar) {
-        purgar_trazo_cirugia_individual($cid, '');
+        purgar_trazo_cirugia_individual($cid, $id_org_hint // '');
     }
 
     return $eliminadas;
@@ -587,24 +595,24 @@ sub auditar_y_purgar_huerfanos_org {
     my $odonto_dir = File::Spec->catdir($dat_dir, 'odontogramas');
     my $firmas_dir = obtener_uploads_firmas_dir();
 
-    my $file_qx         = File::Spec->catfile($dat_dir, 'quirofano.dat');
+    my $file_qx         = resolver_tabla_tenant($id_org, 'quirofano.dat', dat_dir => $dat_dir);
     my $file_usr        = File::Spec->catfile($dat_dir, 'usuarios.dat');
     my $file_cons_3nf   = File::Spec->catfile($qx_dir, 'consumo_insumos.dat');
     my $file_trm        = File::Spec->catfile($qx_dir, 'tramites_ingreso.dat');
     my $file_rec_alta   = File::Spec->catfile($qx_dir, 'recetas_alta.dat');
-    my $file_rentas     = File::Spec->catfile($dat_dir, 'rentas_espacios.dat');
-    my $file_citas      = File::Spec->catfile($dat_dir, 'citas.dat');
+    my $file_rentas     = resolver_tabla_tenant($id_org, 'rentas_espacios.dat', dat_dir => $dat_dir);
+    my $file_citas      = resolver_tabla_tenant($id_org, 'citas.dat', dat_dir => $dat_dir);
     my $file_edo        = File::Spec->catfile($dat_dir, 'estado_cuenta.dat');
     my $file_recibos    = File::Spec->catfile($dat_dir, 'folios_recibos_privados.dat');
-    my $file_consultas  = File::Spec->catfile($dat_dir, 'consultas_clinicas.dat');
-    my $file_drafts     = File::Spec->catfile($dat_dir, 'consulta_draft.dat');
-    my $file_recetas    = File::Spec->catfile($dat_dir, 'recetas.dat');
-    my $file_cons_dat   = File::Spec->catfile($dat_dir, 'consentimientos.dat');
+    my $file_consultas  = resolver_tabla_tenant($id_org, 'consultas_clinicas.dat', dat_dir => $dat_dir);
+    my $file_drafts     = resolver_tabla_tenant($id_org, 'consulta_draft.dat', dat_dir => $dat_dir);
+    my $file_recetas    = resolver_tabla_tenant($id_org, 'recetas.dat', dat_dir => $dat_dir);
+    my $file_cons_dat   = resolver_tabla_tenant($id_org, 'consentimientos.dat', dat_dir => $dat_dir);
     my $file_cot        = File::Spec->catfile($dat_dir, 'cotizaciones.dat');
     my $file_cot_items  = File::Spec->catfile($dat_dir, 'cotizaciones_items.dat');
-    my $file_trat       = File::Spec->catfile($dat_dir, 'tratamientos.dat');
-    my $file_odonto     = File::Spec->catfile($dat_dir, 'odontogramas.dat');
-    my $file_estudios   = File::Spec->catfile($dat_dir, 'estudios.dat');
+    my $file_trat       = resolver_tabla_tenant($id_org, 'tratamientos.dat', dat_dir => $dat_dir);
+    my $file_odonto     = resolver_tabla_tenant($id_org, 'odontogramas.dat', dat_dir => $dat_dir);
+    my $file_estudios   = resolver_tabla_tenant($id_org, 'estudios.dat', dat_dir => $dat_dir);
     my $file_ag_cfg     = File::Spec->catfile($dat_dir, 'agenda_config.dat');
 
     my @huerfanos_encontrados;

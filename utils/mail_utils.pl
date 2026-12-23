@@ -9,6 +9,7 @@ use Cwd qw(abs_path);
 use FindBin;
 use Encode qw(encode_utf8 decode_utf8);
 use MIME::Base64 qw(encode_base64 decode_base64);
+use utils::tenant_vault qw(resolver_tabla_por_paciente);
 
 # ==============================================================================
 # OSpulso / SDM 2.0 - Motor Unificado de Envío de Correos Clínicos (MIME::Lite)
@@ -110,7 +111,7 @@ sub guardar_pdf_base64 {
 sub buscar_ultimo_destinatario {
     my ($id_paciente, $folio, $prefijo_asunto) = @_;
     return '' unless defined $folio && $folio ne '';
-    my $hist_file = File::Spec->catfile(_root_dir(), 'dat', 'historial_correos.dat');
+    my $hist_file = resolver_tabla_por_paciente($id_paciente // '', '', 'historial_correos.dat', dat_dir => File::Spec->catdir(_root_dir(), 'dat'));
     return '' unless -e $hist_file;
 
     my $ultimo = '';
@@ -266,7 +267,7 @@ sub enviar_correo_documento {
     $send_err =~ s/[\r\n\|]+/ /g;
 
     if ($send_ok) {
-        my $hist_file = File::Spec->catfile(_root_dir(), 'dat', 'historial_correos.dat');
+        my $hist_file = resolver_tabla_por_paciente($id_paciente // '', '', 'historial_correos.dat', dat_dir => File::Spec->catdir(_root_dir(), 'dat'), auto_create => 1);
         my @lt = localtime();
         my $f_env = sprintf('%04d-%02d-%02d %02d:%02d:%02d', $lt[5]+1900, $lt[4]+1, $lt[3], $lt[2], $lt[1], $lt[0]);
         my $id_cor = time();
