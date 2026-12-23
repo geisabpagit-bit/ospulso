@@ -15,6 +15,7 @@ use lib "$FindBin::Bin/..";
 use JSON;
 use POSIX qw(strftime);
 use utils::db_manager qw(leer_tabla);
+use utils::tenant_vault qw(leer_tabla_para_sesion);
 
 use File::Spec;
 
@@ -68,13 +69,13 @@ sub main {
     );
 
     # Contenido principal del calendario
-    render_vista_mensual($id_medico, $fecha_dia);
+    render_vista_mensual($id_medico, $fecha_dia, $sess_info);
 
     render_footer();
 }
 
 sub render_vista_mensual {
-    my ($id_medico, $fecha_dia) = @_;
+    my ($id_medico, $fecha_dia, $sess_info) = @_;
 
     my $tp = Time::Piece->strptime($fecha_dia, "%Y-%m-%d");
     my $ini_mes = Time::Piece->strptime($tp->strftime("%Y-%m-01"), "%Y-%m-%d");
@@ -88,7 +89,7 @@ sub render_vista_mensual {
     # Cargar citas y pacientes
     my $pacientes = cargar_pacientes_hash(); 
     my %citas_por_dia;
-    my $registros_citas = leer_tabla("../dat/citas.dat", '\|');
+    my $registros_citas = leer_tabla_para_sesion($sess_info, 'citas.dat');
 
     foreach my $f (@$registros_citas) {
         next unless @$f >= 9;

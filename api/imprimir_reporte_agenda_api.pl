@@ -14,6 +14,7 @@ use lib "$FindBin::Bin/..";
 require File::Spec->catfile($FindBin::Bin, '..', 'auth', 'check_session.pl');
 use utils::db_manager qw(leer_tabla);
 use utils::pacientes_repo qw(leer_pacientes_para_sesion);
+use utils::tenant_vault qw(resolver_tabla_tenant);
 
 my $q = CGI->new;
 my $session_data = check_session($q);
@@ -214,7 +215,7 @@ my $cnt_confirmadas = 0;
 my $cnt_en_espera = 0;
 my $cnt_atendidas = 0;
 
-my $citas_file = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'citas.dat');
+my $citas_file = resolver_tabla_tenant($my_org, 'citas.dat');
 if (-e $citas_file && open my $fhc, '<:encoding(UTF-8)', $citas_file) {
     my $cnt = 0;
     while (my $line = <$fhc>) {

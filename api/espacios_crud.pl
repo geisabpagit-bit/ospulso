@@ -11,6 +11,7 @@ use File::Basename;
 use File::Spec;
 use lib "$FindBin::Bin/..";
 use utils::db_manager qw(leer_tabla);
+use utils::tenant_vault qw(resolver_tabla_tenant);
 use Fcntl qw(:flock);
 
 # ==========================================================
@@ -24,8 +25,8 @@ require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'quirofano_purge_utils
 my $session_data = check_session();
 
 my $dirname      = dirname(__FILE__);
-my $ARCHIVO      = "$dirname/../dat/rentas_espacios.dat";
-my $ARCHIVO_CITAS = "$dirname/../dat/citas.dat";
+my $ARCHIVO      = resolver_tabla_tenant($session_data->{id_empresa} // '0', 'rentas_espacios.dat', auto_create => 1);
+my $ARCHIVO_CITAS = resolver_tabla_tenant($session_data->{id_empresa} // '0', 'citas.dat');
 my $CONFIG_FILE  = "$dirname/../dat/agenda_config.dat";
 my $HEADER       = "id_renta|id_arrendatario|nombre_arrendatario|telefono_arrendatario|correo_arrendatario|fecha|hora_ini|hora_fin|sucursal|espacio|tipo_espacio|motivo|notas|estado|monto_renta|pagado|folio_recibo|id_negocio|elaborado_por";
 
@@ -1572,7 +1573,7 @@ sub sincronizar_renta_con_quirofano {
     my $espacio = $renta->{espacio} // '';
     return unless $espacio =~ /Quir[oó]fano/i;
 
-    my $file_qx = "$dirname/../dat/quirofano.dat";
+    my $file_qx = resolver_tabla_tenant($renta->{id_negocio} || $id_empresa_sesion || '0', 'quirofano.dat', auto_create => 1);
     my $header_qx = "ID_CIRUGIA|ID_ORG|ID_PACIENTE|ID_MEDICO|FECHA_PROGRAMADA|HORA_PROGRAMADA|ESTADO|SALA_QUIROFANO|PROCEDIMIENTO|ID_ANESTESIOLOGO|NOTAS|TIPO_CIRUGIA|ID_RENTA_ESPACIO|FOLIO_EXPEDIENTE";
 
     my @lineas_qx;

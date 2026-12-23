@@ -13,6 +13,7 @@ use lib "$FindBin::Bin/..";
 
 require File::Spec->catfile($FindBin::Bin, '..', 'auth', 'check_session.pl');
 use utils::db_manager qw(leer_tabla);
+use utils::tenant_vault qw(resolver_tabla_tenant);
 
 my $q = CGI->new;
 my $session_data = check_session($q);
@@ -184,7 +185,7 @@ my $cnt_confirmadas = 0;
 my $cnt_en_uso = 0;
 my $cnt_finalizadas = 0;
 
-my $rentas_file = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'rentas_espacios.dat');
+my $rentas_file = resolver_tabla_tenant($my_org, 'rentas_espacios.dat');
 if (-e $rentas_file && open my $fhc, '<:encoding(UTF-8)', $rentas_file) {
     my $cnt = 0;
     while (my $line = <$fhc>) {

@@ -10,6 +10,7 @@ use Time::Local;
 use lib "$FindBin::Bin/..";
 require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'sub_sidebar.pl');
 use utils::pacientes_repo qw(leer_pacientes_para_sesion);
+use utils::tenant_vault qw(leer_tabla_para_sesion);
 
 # 1. Formateadores Globales
 sub format_currency {
@@ -573,41 +574,37 @@ HTML
     # --- CÁLCULO DE CITAS (HOY Y PRÓXIMAS) ---
     my $citas_hoy_count = 0;
     my @proximas_citas = ();
-    if (-e $citas_file) {
-        open(my $fh, '<:utf8', $citas_file) or die $!;
-        while(my $line = <$fh>) {
-            chomp($line);
-            next if $line =~ /^id_cita/;
-            my @f = split(/\|/, $line);
-            my $cita_pertenece = 0;
-            if (!defined $id_empresa || $id_empresa eq '' || $role eq 'Administrador Global') {
-                $cita_pertenece = 1;
-            } elsif ($medicos_empresa{$f[1]} || $mis_pacientes_id{$f[2]}) {
-                $cita_pertenece = 1;
-            }
-            next unless $cita_pertenece;
+    my $citas_rows_dash = leer_tabla_para_sesion({ role => $role, id_empresa => $id_empresa, uid => $uid }, 'citas.dat', dat_dir => $dat_dir);
+    for my $f_ref (@$citas_rows_dash) {
+        my @f = @$f_ref;
+        next unless @f >= 9;
+        my $cita_pertenece = 0;
+        if (!defined $id_empresa || $id_empresa eq '' || $role eq 'Administrador Global') {
+            $cita_pertenece = 1;
+        } elsif ($medicos_empresa{$f[1]} || $mis_pacientes_id{$f[2]}) {
+            $cita_pertenece = 1;
+        }
+        next unless $cita_pertenece;
 
-            if ($is_admin || $role eq 'Recepcionista' || $f[1] eq $id_medico || ($role eq 'Paciente' && $mis_pacientes_id{$f[2]})) {
-                my ($cy, $cm, $cd) = split(/-/, $f[3]);
-                if ($cy && $cm && $cd) {
-                    my $time_cita = timelocal(0,0,0,$cd,$cm-1,$cy-1900);
-                    if ($time_cita >= $time_today && $time_cita <= $time_limit) {
-                        $citas_hoy_count++ if $f[3] eq $hoy_str;
-                        my $p_name = $pacientes_map{$f[2]} || "Paciente #$f[2]";
-                        push @proximas_citas, { 
-                            id => $f[0],
-                            id_paciente => $f[2],
-                            nombre_paciente => $p_name, 
-                            hora => $f[4], 
-                            motivo => $f[6], 
-                            estado => $f[8], 
-                            fecha => $f[3] 
-                        };
-                    }
+        if ($is_admin || $role eq 'Recepcionista' || $f[1] eq $id_medico || ($role eq 'Paciente' && $mis_pacientes_id{$f[2]})) {
+            my ($cy, $cm, $cd) = split(/-/, $f[3]);
+            if ($cy && $cm && $cd) {
+                my $time_cita = timelocal(0,0,0,$cd,$cm-1,$cy-1900);
+                if ($time_cita >= $time_today && $time_cita <= $time_limit) {
+                    $citas_hoy_count++ if $f[3] eq $hoy_str;
+                    my $p_name = $pacientes_map{$f[2]} || "Paciente #$f[2]";
+                    push @proximas_citas, { 
+                        id => $f[0],
+                        id_paciente => $f[2],
+                        nombre_paciente => $p_name, 
+                        hora => $f[4], 
+                        motivo => $f[6], 
+                        estado => $f[8], 
+                        fecha => $f[3] 
+                    };
                 }
             }
         }
-        close($fh);
     }
     @proximas_citas = sort { $a->{fecha} cmp $b->{fecha} || $a->{hora} cmp $b->{hora} } @proximas_citas;
 

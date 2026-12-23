@@ -8,6 +8,7 @@ use JSON::PP;
 use lib '..';
 use utils::db_manager qw(leer_tabla);
 use utils::pacientes_repo qw(buscar_tenants_por_correo buscar_paciente_por_id);
+use utils::tenant_vault qw(leer_tabla_para_sesion);
 
 # Forzamos STDOUT a utf8
 binmode STDOUT, ":utf8";
@@ -56,9 +57,9 @@ if ($regs_negocios) {
     }
 }
 
-# 2. Leer citas.dat y filtrar las que correspondan a mis_ids
+# 2. Leer citas.dat desde las bóvedas multitenant del paciente y filtrar las que correspondan a mis_ids
 # ID_CITA|ID_MEDICO|ID_PACIENTE|FECHA|HORA_INICIO|HORA_FIN|MOTIVO|NOTAS|ESTADO|EXTRA
-my $regs_citas = leer_tabla('../dat/citas.dat', '\|');
+my $regs_citas = leer_tabla_para_sesion($session_data, 'citas.dat');
 my @citas = ();
 
 if ($regs_citas) {

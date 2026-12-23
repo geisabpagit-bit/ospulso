@@ -15,6 +15,7 @@ require File::Spec->catfile($FindBin::Bin, '..', 'auth', 'check_session.pl');
 require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'catalogo_org_utils.pl');
 use utils::db_manager qw(leer_tabla);
 use utils::pacientes_repo qw(asegurar_boveda_tenant);
+use utils::tenant_vault qw(asegurar_tablas_clinicas_tenant);
 
 use Encode qw(decode_utf8);
 
@@ -170,8 +171,8 @@ if ($@) {
 # Crear catalogo de servicios y productos para la nueva organizacion
 catalogo_org_utils::crear_catalogo_org_desde_global($id_org);
 
-# Provisionar bóveda multitenant de pacientes (dat/tenants/<ID_ORG>/)
-eval { asegurar_boveda_tenant($id_org); };
+# Provisionar bóveda multitenant de pacientes y tablas clínicas (dat/tenants/<ID_ORG>/)
+eval { asegurar_boveda_tenant($id_org); asegurar_tablas_clinicas_tenant($id_org); };
 
 print encode_json({ status => 'success', id_organizacion => $id_org });
 1;

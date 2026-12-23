@@ -12,6 +12,7 @@ use File::Basename;
 use lib '..';
 use utils::db_manager qw(leer_tabla);
 use utils::pacientes_repo qw(leer_pacientes_para_sesion buscar_paciente_por_id);
+use utils::tenant_vault qw(resolver_tabla_tenant);
 use Fcntl qw(:flock);
 
 # ==========================================================
@@ -23,7 +24,7 @@ require '../auth/check_session.pl';
 my $session_data = check_session();
 
 my $dirname = dirname(__FILE__);
-my $ARCHIVO = "$dirname/../dat/citas.dat";
+my $ARCHIVO = resolver_tabla_tenant($session_data->{id_empresa} // '0', 'citas.dat', auto_create => 1);
 my $CONFIG_FILE = "$dirname/../dat/agenda_config.dat";
 my $HEADER  = "id_cita|id_medico|id_paciente|fecha|hora_ini|hora_fin|motivo|notas|estado|event_id|color|prioridad|sucursal|consultorio|id_negocio|elaborado_por";
 
@@ -387,7 +388,8 @@ sub crear_cita {
         my $mail_line = join('|', int(rand(999999)), $pac_id, 'Confirmación Cita', $correo_paciente, $status_correo, $fecha_envio);
         eval {
             require utils::db_manager;
-            utils::db_manager::guardar_registro('../dat/historial_correos.dat', $mail_line);
+            my $hist_mail_file = resolver_tabla_tenant($session_data->{id_empresa} // '0', 'historial_correos.dat', auto_create => 1);
+            utils::db_manager::guardar_registro($hist_mail_file, $mail_line);
         };
     }
 
@@ -583,7 +585,7 @@ sub detectar_colisiones {
 
     # --- VALIDACIÓN TRANSVERSAL ANTICOLISIÓN CONTRA AGENDA DE RENTA DE ESPACIOS ---
     if ($consultorio && $consultorio ne 'Virtual') {
-        my $file_rentas = "$dirname/../dat/rentas_espacios.dat";
+        my $file_rentas = resolver_tabla_tenant($session_data->{id_empresa} // '0', 'rentas_espacios.dat');
         if (-e $file_rentas && open my $fhr, '<:encoding(UTF-8)', $file_rentas) {
             my $norm_esp = sub {
                 my ($s) = @_;
@@ -1277,7 +1279,7 @@ sub sincronizar_cita_con_quirofano {
     my ($cita, $es_eliminar) = @_;
     return unless $cita;
     
-    my $file_qx = "$dirname/../dat/quirofano.dat";
+    my $file_qx = resolver_tabla_tenant($cita->{id_negocio} || $session_data->{id_empresa} || '0', 'quirofano.dat', auto_create => 1);
     my $header_qx = "ID_CIRUGIA|ID_ORG|ID_PACIENTE|ID_MEDICO|FECHA_PROGRAMADA|HORA_PROGRAMADA|ESTADO|SALA_QUIROFANO|PROCEDIMIENTO|ID_ANESTESIOLOGO|NOTAS";
     
     my @lineas_qx;

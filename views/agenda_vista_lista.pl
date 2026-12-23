@@ -10,11 +10,12 @@ use CGI::Session;
 use CGI::Carp qw(fatalsToBrowser warningsToBrowser);
 use Time::Piece;
 use lib '.';
-use JSON;
+use lib '..';
 use JSON;
 use POSIX qw(strftime);
 use Time::Local qw(timelocal);
 use utils::db_manager qw(leer_tabla);
+use utils::tenant_vault qw(leer_tabla_para_sesion);
 
 require '../auth/check_session.pl';
 require '../utils/sub_header.pl';
@@ -63,13 +64,13 @@ sub main {
     );
 
     # Render listado de citas
-    render_vista_list($vista, $fecha_act, $id_medico);
+    render_vista_list($vista, $fecha_act, $id_medico, $sess_info);
 
     render_footer();
 }
 
 sub render_vista_list {
-    my ($vista, $fecha_act, $id_medico) = @_;
+    my ($vista, $fecha_act, $id_medico, $sess_info) = @_;
 
     my $tp = Time::Piece->strptime($fecha_act, "%Y-%m-%d");
 
@@ -99,7 +100,7 @@ sub render_vista_list {
 
     my $pacientes = cargar_pacientes_hash();
     my %citas_por_dia;
-    my $registros_citas = leer_tabla("../dat/citas.dat", '\|');
+    my $registros_citas = leer_tabla_para_sesion($sess_info, 'citas.dat');
 
     foreach my $c (@$registros_citas) {
         next unless @$c >= 9;

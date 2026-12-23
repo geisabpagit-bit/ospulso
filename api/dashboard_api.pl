@@ -19,13 +19,13 @@ use POSIX qw(strftime);
 use lib "$FindBin::Bin/..";
 use utils::db_manager qw(leer_tabla);
 use utils::pacientes_repo qw(leer_todos_pacientes);
+use utils::tenant_vault qw(leer_tabla_todos_tenants);
 
 my $q = CGI->new;
 my $accion = $q->param('accion') // 'all';
 my $id_med_f = $q->param('id_medico') // '';
 $id_med_f = '' if $id_med_f eq 'undefined' || $id_med_f eq 'null';
 
-my $archivo_citas     = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'citas.dat');
 my $archivo_finanzas  = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'estado_cuenta.dat');
 
 # --- Lógica de Fechas (Rango: Ayer <-> Hoy + 7) ---
@@ -48,8 +48,8 @@ if ($accion eq 'all') {
         }
     }
 
-    # 2. Cargar y Filtrar Citas (Ayer <-> Hoy + 7)
-    my $citas_data = leer_tabla($archivo_citas, '\|');
+    # 2. Cargar y Filtrar Citas (Ayer <-> Hoy + 7) desde bóvedas multitenant
+    my $citas_data = leer_tabla_todos_tenants('citas.dat');
     my $citas_hoy = 0;
     my @proximas_citas;
     if ($citas_data && ref $citas_data eq 'ARRAY') {
