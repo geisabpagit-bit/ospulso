@@ -20,6 +20,7 @@ require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'org_branding_utils.pl
 require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'mail_utils.pl');
 use utils::db_manager qw(leer_tabla);
 use utils::pacientes_repo qw(buscar_paciente_por_id);
+use utils::tenant_vault qw(resolver_tabla_por_paciente listar_rutas_tabla_todas_bovedas);
 
 my $q = CGI->new;
 my $session_data = eval { check_session($q) } || {};
@@ -280,30 +281,41 @@ $id_consulta     =~ s/[^\w\-]//g;
 $id_paciente_req =~ s/[^\w\-]//g;
 
 # -------------------------------------------------------------------
-# 2. CARGAR RECETA DESDE dat/recetas.dat Y CONSULTA DESDE dat/consultas_clinicas.dat
+# 2. CARGAR RECETA DESDE bóveda multitenant (recetas.dat) Y CONSULTA (consultas_clinicas.dat)
 # -------------------------------------------------------------------
-my $receta_file = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'recetas.dat');
+my $_rec_emp = $session_data->{id_empresa} // '0';
+my $_rec_rol = $session_data->{role} // '';
+my $receta_paths = ($_rec_rol eq 'Paciente' || $_rec_rol eq 'Administrador Global' || !$_rec_emp || $_rec_emp eq '0')
+    ? listar_rutas_tabla_todas_bovedas('recetas.dat')
+    : [ resolver_tabla_por_paciente($id_paciente_req, $_rec_emp, 'recetas.dat') ];
 my $receta_row;
 
-if (!$is_preview && -e $receta_file && open(my $fh, '<:encoding(UTF-8)', $receta_file)) {
-    my $header = <$fh>;
-    while (my $line = <$fh>) {
-        chomp $line;
-        next if $line =~ /^\s*$/;
-        my @c = split /\|/, $line, -1;
-        if (($id_receta ne '' && $c[0] eq $id_receta) || ($id_consulta ne '' && $c[1] eq $id_consulta)) {
-            $receta_row = \@c;
-            last;
+if (!$is_preview) {
+    REC_SEARCH: for my $receta_file (@$receta_paths) {
+        next unless -e $receta_file && open(my $fh, '<:encoding(UTF-8)', $receta_file);
+        my $header = <$fh>;
+        while (my $line = <$fh>) {
+            chomp $line;
+            next if $line =~ /^\s*$/;
+            my @c = split /\|/, $line, -1;
+            if (($id_receta ne '' && $c[0] eq $id_receta) || ($id_consulta ne '' && $c[1] eq $id_consulta)) {
+                $receta_row = \@c;
+                close($fh);
+                last REC_SEARCH;
+            }
         }
+        close($fh);
     }
-    close($fh);
 }
 
-my $cons_file = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'consultas_clinicas.dat');
+my $cons_paths = ($_rec_rol eq 'Paciente' || $_rec_rol eq 'Administrador Global' || !$_rec_emp || $_rec_emp eq '0')
+    ? listar_rutas_tabla_todas_bovedas('consultas_clinicas.dat')
+    : [ resolver_tabla_por_paciente($id_paciente_req || ($receta_row ? $receta_row->[2] : ''), $_rec_emp, 'consultas_clinicas.dat') ];
 my $consulta_raw = {};
 
 if (!$is_preview && ($id_consulta ne '' || $receta_row)) {
-    if (-e $cons_file && open(my $fhc, '<:encoding(UTF-8)', $cons_file)) {
+    CONS_SEARCH: for my $cons_file (@$cons_paths) {
+        next unless -e $cons_file && open(my $fhc, '<:encoding(UTF-8)', $cons_file);
         my $h = <$fhc>;
         while (my $line = <$fhc>) {
             chomp $line;
@@ -342,7 +354,8 @@ if (!$is_preview && ($id_consulta ne '' || $receta_row)) {
                         $meds_str
                     ];
                 }
-                last;
+                close($fhc);
+                last CONS_SEARCH;
             }
         }
         close($fhc);

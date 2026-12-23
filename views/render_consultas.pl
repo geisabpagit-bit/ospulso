@@ -15,6 +15,7 @@ require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'sub_header.pl');
 require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'sub_footer.pl');
 use utils::db_manager qw(leer_tabla);
 use utils::pacientes_repo qw(leer_pacientes_para_sesion cargar_antecedentes_paciente_tenant);
+use utils::tenant_vault qw(resolver_tabla_por_paciente);
 
 # Cargar Componentes (Partials)
 require File::Spec->catfile($FindBin::Bin, 'partials', 'consultas', 'step_registro.pl');
@@ -74,7 +75,7 @@ $paciente->{hora_consulta}  = $hoy_hora;
 $paciente->{motivo_precargado} = '';
 
 if ($id_cita) {
-    my $citas_file = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'citas.dat');
+    my $citas_file = resolver_tabla_por_paciente($id_paciente, $id_negocio, 'citas.dat', auto_create => 1);
     if (-e $citas_file && open my $fh_in, '<:encoding(UTF-8)', $citas_file) {
         my @lineas = <$fh_in>;
         close $fh_in;
@@ -131,7 +132,7 @@ if ($id_cita) {
 # Recuperación de Autosave (Draft)
 my $draft_json = '{}';
 my $draft_step = 0;
-my $draft_file = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'consulta_draft.dat');
+my $draft_file = resolver_tabla_por_paciente($id_paciente, $id_negocio, 'consulta_draft.dat', auto_create => 1);
 if (-e $draft_file) {
     if (open my $fh, '<:encoding(UTF-8)', $draft_file) {
         my $head = <$fh>;

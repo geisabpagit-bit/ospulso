@@ -17,6 +17,7 @@ use Encode qw(decode encode);
 require File::Spec->catfile($FindBin::Bin, '..', 'auth', 'check_session.pl');
 require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'catalogo_org_utils.pl');
 use utils::db_manager qw(guardar_registro actualizar_archivo);
+use utils::tenant_vault qw(resolver_tabla_por_paciente);
 
 # Rutina Canónica de Saneamiento y Desenredo Multi-Capa UTF-8
 sub fix_utf8 {
@@ -88,7 +89,8 @@ if (!$id_paciente) {
 }
 
 my $id_consulta = '';
-my $consultas_file = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'consultas_clinicas.dat');
+my $org_sess_priv = $session_data->{id_empresa} // '0';
+my $consultas_file = resolver_tabla_por_paciente($id_paciente, $org_sess_priv, 'consultas_clinicas.dat', auto_create => 1);
 
 if ($id_cita && $id_cita ne '') {
     if (-e $consultas_file && open my $fh_search, '<:encoding(UTF-8)', $consultas_file) {
@@ -136,7 +138,7 @@ if ($requiere_receta eq '1' && $receta_json && $receta_json ne '[]' && $receta_j
     };
 }
 
-my $recetas_file = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'recetas.dat');
+my $recetas_file = resolver_tabla_por_paciente($id_paciente, $org_sess_priv, 'recetas.dat', auto_create => 1);
 my $recetas_cabecera = "id_receta|id_consulta|id_paciente|id_medico|fecha|folio|diagnostico|payload_json";
 
 if ($requiere_receta eq '1' && @meds_list > 0) {
@@ -211,7 +213,7 @@ if ($requiere_receta eq '1' && @meds_list > 0) {
 
 # --- 1.1 GESTIÓN Y AISLAMIENTO ESTRICTO DE CONSENTIMIENTO INFORMADO ---
 my $requiere_consentimiento = $q->param('requiere_consentimiento') || $payload{requiere_consentimiento} || '0';
-my $cons_file = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'consentimientos.dat');
+my $cons_file = resolver_tabla_por_paciente($id_paciente, $org_sess_priv, 'consentimientos.dat', auto_create => 1);
 my $cons_cabecera = "id_consentimiento|id_consulta|id_paciente|id_medico|fecha|procedimiento|payload_json";
 
 if ($requiere_consentimiento eq '1') {
@@ -546,7 +548,7 @@ if (-e $consultas_file) {
 }
 
 # 2. Sincronizar estado en citas.dat
-my $citas_file = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'citas.dat');
+my $citas_file = resolver_tabla_por_paciente($id_paciente, $org_sess_priv, 'citas.dat', auto_create => 1);
 
 # Lógica de redondeo a bloques de 30 mins para evitar fracciones
 my $min_start = ($min < 30) ? 0 : 30;
@@ -770,7 +772,7 @@ if ($es_cobro_recepcion) {
 # --- DETECCIÓN DE TRATAMIENTO ACTIVO Y ANTECEDENTES DE SALDO ---
 my $cot_file  = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'cotizaciones.dat');
 my $items_file = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'cotizaciones_items.dat');
-my $trat_file = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'tratamientos.dat');
+my $trat_file = resolver_tabla_por_paciente($id_paciente, $org_sess_priv, 'tratamientos.dat', auto_create => 1);
 my $fin_file  = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'estado_cuenta.dat');
 
 my $tiene_tratamiento_activo = 0;
@@ -1207,7 +1209,7 @@ if ($odonto_sel && ($odonto_finalizar eq '1' || $es_odontologia)) {
     if (keys %targets) {
         my $odonto_dir = File::Spec->catdir($FindBin::Bin, '..', 'dat', 'odontogramas');
         my $json_file  = File::Spec->catfile($odonto_dir, "paciente_${id_paciente}.json");
-        my $dat_file   = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'odontogramas.dat');
+        my $dat_file   = resolver_tabla_por_paciente($id_paciente, $org_sess_priv, 'odontogramas.dat', auto_create => 1);
         
         my $modificado = 0;
         my $perfil = undef;
@@ -1264,7 +1266,7 @@ if ($odonto_sel && ($odonto_finalizar eq '1' || $es_odontologia)) {
 }
 
 # 4. Limpiar borrador de autosave
-my $draft_file = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'consulta_draft.dat');
+my $draft_file = resolver_tabla_por_paciente($id_paciente, $org_sess_priv, 'consulta_draft.dat', auto_create => 1);
 my $id_draft = "DRAFT-$id_paciente"; 
 if (-e $draft_file) {
     if (open my $fh_d, '<:encoding(UTF-8)', $draft_file) {

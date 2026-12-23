@@ -1,6 +1,7 @@
 use strict;
 use warnings;
 use utf8;
+use utils::tenant_vault ();
 
 sub render_step_registro_privado {
     my ($paciente) = @_;
@@ -56,7 +57,8 @@ sub render_step_registro_privado {
     my $alergias_val    = $pp->{alergias_especificar} || ($pp->{alergias} && $pp->{alergias} =~ /S[ií]/i ? 'Alergia registrada en expediente' : '');
 
     # 2. Tratamiento Activo y Cotizaciones
-    my $trat_file = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'tratamientos.dat');
+    my ($org_p_reg) = split(/:/, $paciente->{tenant} || '');
+    my $trat_file = utils::tenant_vault::resolver_tabla_por_paciente($id_p, $org_p_reg, 'tratamientos.dat');
     my $tiene_tratamiento = 0;
     my $id_tratamiento_activo = '';
     my $id_cotizacion_activa = '';

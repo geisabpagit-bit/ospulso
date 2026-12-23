@@ -18,6 +18,7 @@ require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'org_branding_utils.pl
 require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'mail_utils.pl');
 use utils::db_manager qw(leer_tabla);
 use utils::pacientes_repo qw(buscar_paciente_por_id);
+use utils::tenant_vault qw(resolver_tabla_por_paciente listar_rutas_tabla_todas_bovedas);
 
 $CGI::POST_MAX = 12 * 1024 * 1024;
 
@@ -82,8 +83,11 @@ $id_paciente_req   =~ s/[^\w\-]//g;
 # 1. Si se buscó por id_consulta, verificar primero si la consulta tiene un id_consentimiento_vinculado real
 my $consulta_payload_fb;
 if ($id_consulta ne '' && $id_consentimiento eq '') {
-    my $consultas_file = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'consultas_clinicas.dat');
-    if (-e $consultas_file && open(my $fhc, '<:encoding(UTF-8)', $consultas_file)) {
+    my $c_paths = ($sess_role eq 'Paciente' || $sess_role eq 'Administrador Global' || !$sess_emp || $sess_emp eq '0')
+        ? listar_rutas_tabla_todas_bovedas('consultas_clinicas.dat')
+        : [ resolver_tabla_por_paciente($id_paciente_req, $sess_emp, 'consultas_clinicas.dat') ];
+    CONS_VINC: for my $consultas_file (@$c_paths) {
+        next unless -e $consultas_file && open(my $fhc, '<:encoding(UTF-8)', $consultas_file);
         <$fhc>;
         while (my $line = <$fhc>) {
             chomp $line;
@@ -96,7 +100,8 @@ if ($id_consulta ne '' && $id_consentimiento eq '') {
                     $id_consentimiento = $p->{id_consentimiento_vinculado};
                 }
                 $consulta_payload_fb = { row => \@c, data => $p };
-                last;
+                close($fhc);
+                last CONS_VINC;
             }
         }
         close($fhc);
@@ -142,8 +147,11 @@ if ($id_paciente_req ne '') {
 }
 
 if (!$doc) {
-    my $cons_file = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'consentimientos.dat');
-    if (-e $cons_file && open(my $fh, '<:encoding(UTF-8)', $cons_file)) {
+    my $cn_paths = ($sess_role eq 'Paciente' || $sess_role eq 'Administrador Global' || !$sess_emp || $sess_emp eq '0')
+        ? listar_rutas_tabla_todas_bovedas('consentimientos.dat')
+        : [ resolver_tabla_por_paciente($id_paciente_req, $sess_emp, 'consentimientos.dat') ];
+    CN_SEARCH: for my $cons_file (@$cn_paths) {
+        next unless -e $cons_file && open(my $fh, '<:encoding(UTF-8)', $cons_file);
         <$fh>;
         while (my $line = <$fh>) {
             chomp $line;
@@ -170,7 +178,8 @@ if (!$doc) {
                     firma_medico      => $cd->{firma_medico_data} || '',
                     estado            => 'Firmado',
                 };
-                last;
+                close($fh);
+                last CN_SEARCH;
             }
         }
         close($fh);

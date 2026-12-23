@@ -14,6 +14,7 @@ require File::Spec->catfile($FindBin::Bin, '..', 'auth', 'check_session.pl');
 require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'org_branding_utils.pl');
 use utils::db_manager qw(leer_tabla);
 use utils::pacientes_repo qw(buscar_paciente_por_id resolver_rutas_pacientes cargar_antecedentes_paciente_tenant);
+use utils::tenant_vault qw(resolver_tabla_por_paciente);
 
 my $q = CGI->new;
 my $session_data = check_session($q);
@@ -205,7 +206,7 @@ if (-e $esp_file && open(my $fhe, '<:encoding(UTF-8)', $esp_file)) {
 
 # 4. Cargar Citas para vincular fecha y horario
 my %citas_map;
-my $citas_file = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'citas.dat');
+my $citas_file = resolver_tabla_por_paciente($id_paciente, $id_emp_exp, 'citas.dat');
 if (-e $citas_file && open(my $fhc, '<:encoding(UTF-8)', $citas_file)) {
     <$fhc>;
     while (my $lc = <$fhc>) {
@@ -224,7 +225,7 @@ if (-e $citas_file && open(my $fhc, '<:encoding(UTF-8)', $citas_file)) {
 
 # 5. Cargar Historial de Consultas Médicas
 my @consultas;
-my $cons_file = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'consultas_clinicas.dat');
+my $cons_file = resolver_tabla_por_paciente($id_paciente, $id_emp_exp, 'consultas_clinicas.dat');
 if (-e $cons_file && open(my $fh_cons, '<:encoding(UTF-8)', $cons_file)) {
     my $header = <$fh_cons>;
     while (my $l = <$fh_cons>) {

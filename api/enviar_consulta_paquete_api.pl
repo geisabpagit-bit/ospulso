@@ -17,6 +17,7 @@ require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'permisos_utils.pl');
 require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'org_branding_utils.pl');
 require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'mail_utils.pl');
 use utils::pacientes_repo qw(buscar_paciente_por_id);
+use utils::tenant_vault qw(resolver_tabla_por_paciente listar_rutas_tabla_todas_bovedas);
 
 my $q = CGI->new;
 my $session_data = eval { check_session($q) } || {};
@@ -87,11 +88,14 @@ unless ($para =~ /^[^\s\@,;<>]+\@[^\s\@,;<>]+\.[^\s\@,;<>]{2,}$/) {
     _json_out({ ok => JSON::PP::false, msg => "Correo destinatario no válido ($para)." }, '400 Bad Request');
 }
 
-# 1. Cargar Consulta Real desde dat/consultas_clinicas.dat
+# 1. Cargar Consulta Real desde bóveda multitenant (consultas_clinicas.dat)
 my $dat_dir = File::Spec->catdir($FindBin::Bin, '..', 'dat');
-my $cons_file = File::Spec->catfile($dat_dir, 'consultas_clinicas.dat');
+my $cons_paths = ($sess_role eq 'Paciente' || $sess_role eq 'Administrador Global' || !$sess_emp || $sess_emp eq '0')
+    ? listar_rutas_tabla_todas_bovedas('consultas_clinicas.dat', dat_dir => $dat_dir)
+    : [ resolver_tabla_por_paciente($id_paciente, $sess_emp, 'consultas_clinicas.dat', dat_dir => $dat_dir) ];
 my $consulta = {};
-if (-e $cons_file && open(my $fh, '<:encoding(UTF-8)', $cons_file)) {
+PAQ_CONS: for my $cons_file (@$cons_paths) {
+    next unless -e $cons_file && open(my $fh, '<:encoding(UTF-8)', $cons_file);
     <$fh>;
     while (my $l = <$fh>) {
         chomp $l;
@@ -109,7 +113,8 @@ if (-e $cons_file && open(my $fh, '<:encoding(UTF-8)', $cons_file)) {
                 data        => (_dec_json($c[5] // '{}') || {}),
             };
             $id_paciente ||= $consulta->{id_paciente};
-            last;
+            close($fh);
+            last PAQ_CONS;
         }
     }
     close($fh);

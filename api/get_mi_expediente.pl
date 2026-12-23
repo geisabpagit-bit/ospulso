@@ -10,6 +10,7 @@ use File::Spec;
 use lib "$FindBin::Bin/..";
 use utils::db_manager qw(leer_tabla);
 use utils::pacientes_repo qw(buscar_tenants_por_correo);
+use utils::tenant_vault qw(leer_tabla_para_sesion);
 
 # Forzamos STDOUT a utf8
 binmode STDOUT, ":utf8";
@@ -37,68 +38,59 @@ for my $m (@{ buscar_tenants_por_correo($correo_paciente) }) {
     $mis_ids{$m->{id_paciente}} = 1 if $m->{id_paciente};
 }
 
-# 2. Recetas
+# 2. Recetas (bóvedas multitenant del paciente)
 my @recetas = ();
 my %seen_recetas = ();
-my $recetas_file = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'recetas.dat');
-if (-e $recetas_file) {
-    my $regs = leer_tabla($recetas_file, '\|');
-    if ($regs) {
-        foreach my $r (@$regs) {
-            next if @$r < 7;
-            if (exists $mis_ids{$r->[2]} && !$seen_recetas{$r->[0]}) {
-                $seen_recetas{$r->[0]} = 1;
-                push @recetas, {
-                    id_receta => $r->[0],
-                    id_consulta => $r->[1],
-                    fecha => $r->[4],
-                    folio => $r->[5],
-                    diagnostico => $r->[6]
-                };
-            }
+my $regs_rec = leer_tabla_para_sesion($session_data, 'recetas.dat');
+if ($regs_rec) {
+    foreach my $r (@$regs_rec) {
+        next if @$r < 7;
+        if (exists $mis_ids{$r->[2]} && !$seen_recetas{$r->[0]}) {
+            $seen_recetas{$r->[0]} = 1;
+            push @recetas, {
+                id_receta => $r->[0],
+                id_consulta => $r->[1],
+                fecha => $r->[4],
+                folio => $r->[5],
+                diagnostico => $r->[6]
+            };
         }
     }
 }
 
-# 3. Estudios
+# 3. Estudios (bóvedas multitenant del paciente)
 my @estudios = ();
 my %seen_estudios = ();
-my $estudios_file = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'estudios.dat');
-if (-e $estudios_file) {
-    my $regs = leer_tabla($estudios_file, '\|');
-    if ($regs) {
-        foreach my $e (@$regs) {
-            next if @$e < 6;
-            if (exists $mis_ids{$e->[1]} && !$seen_estudios{$e->[0]}) {
-                $seen_estudios{$e->[0]} = 1;
-                push @estudios, {
-                    id_estudio => $e->[0],
-                    fecha => $e->[2],
-                    modalidad => $e->[3],
-                    descripcion => $e->[4],
-                    ruta => $e->[5]
-                };
-            }
+my $regs_est = leer_tabla_para_sesion($session_data, 'estudios.dat');
+if ($regs_est) {
+    foreach my $e (@$regs_est) {
+        next if @$e < 6;
+        if (exists $mis_ids{$e->[1]} && !$seen_estudios{$e->[0]}) {
+            $seen_estudios{$e->[0]} = 1;
+            push @estudios, {
+                id_estudio => $e->[0],
+                fecha => $e->[2],
+                modalidad => $e->[3],
+                descripcion => $e->[4],
+                ruta => $e->[5]
+            };
         }
     }
 }
 
-# 4. Consultas (Solo metadatos)
+# 4. Consultas (Solo metadatos, bóvedas multitenant del paciente)
 my @consultas = ();
 my %seen_consultas = ();
-my $consultas_file = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'consultas_clinicas.dat');
-if (-e $consultas_file) {
-    my $regs = leer_tabla($consultas_file, '\|');
-    if ($regs) {
-        foreach my $c (@$regs) {
-            next if @$c < 5;
-            if (exists $mis_ids{$c->[1]} && !$seen_consultas{$c->[0]}) {
-                $seen_consultas{$c->[0]} = 1;
-                push @consultas, {
-                    id_consulta => $c->[0],
-                    fecha_ts => $c->[4]
-                };
-            }
+my $regs_cons = leer_tabla_para_sesion($session_data, 'consultas_clinicas.dat');
+if ($regs_cons) {
+    foreach my $c (@$regs_cons) {
+        next if @$c < 5;
+        if (exists $mis_ids{$c->[1]} && !$seen_consultas{$c->[0]}) {
+            $seen_consultas{$c->[0]} = 1;
+            push @consultas, {
+                id_consulta => $c->[0],
+                fecha_ts => $c->[4]
+            };
         }
     }
 }

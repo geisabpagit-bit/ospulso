@@ -18,6 +18,7 @@ require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'org_branding_utils.pl
 require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'mail_utils.pl');
 use utils::db_manager qw(leer_tabla);
 use utils::pacientes_repo qw(buscar_paciente_por_id);
+use utils::tenant_vault qw(leer_tabla_para_sesion);
 
 $CGI::POST_MAX = 12 * 1024 * 1024;
 
@@ -120,9 +121,8 @@ $id_consulta     =~ s/[^\w\-]//g;
 $id_cita         =~ s/[^\w\-]//g;
 $id_paciente_req =~ s/[^\w\-]//g;
 
-# 1. Cargar Consulta Real desde dat/consultas_clinicas.dat (CERO DEMO FALSO)
-my $path_consultas = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'consultas_clinicas.dat');
-my $res_consultas  = -f $path_consultas ? (eval { leer_tabla($path_consultas, '\|') } || []) : [];
+# 1. Cargar Consulta Real desde bóveda multitenant (consultas_clinicas.dat)
+my $res_consultas  = eval { leer_tabla_para_sesion($session_data, 'consultas_clinicas.dat') } || [];
 my $consulta = {};
 
 foreach my $c (@$res_consultas) {

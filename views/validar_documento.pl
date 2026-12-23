@@ -16,6 +16,7 @@ use lib "$FindBin::Bin/..";
 require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'org_branding_utils.pl');
 use utils::db_manager qw(leer_tabla);
 use utils::pacientes_repo qw(buscar_paciente_por_id);
+use utils::tenant_vault qw(listar_rutas_tabla_todas_bovedas);
 
 # ==============================================================================
 # OSpulso - Validador Público Aislado de Documentos Clínicos por Código QR
@@ -84,9 +85,9 @@ if ($tipos_permitidos{$tipo} && $folio ne '' && length($token) == 16) {
     # 1. RECETA MÉDICA DIGITAL (Vigencia + Org + Médico + Fármacos SIN Dx)
     # ------------------------------------------------------------------
     if ($tipo eq 'RECETA') {
-        my $rec_file = File::Spec->catfile($dat_dir, 'recetas.dat');
         my $row;
-        if (-e $rec_file && open(my $fh, '<:encoding(UTF-8)', $rec_file)) {
+        REC_QR: for my $rec_file (@{ listar_rutas_tabla_todas_bovedas('recetas.dat', dat_dir => $dat_dir) }) {
+            next unless -e $rec_file && open(my $fh, '<:encoding(UTF-8)', $rec_file);
             <$fh>;
             while (my $l = <$fh>) {
                 chomp $l;
@@ -94,7 +95,8 @@ if ($tipos_permitidos{$tipo} && $folio ne '' && length($token) == 16) {
                 my @c = split /\|/, $l, -1;
                 if (($c[5] // '') eq $folio || ($c[0] // '') eq $folio) {
                     $row = \@c;
-                    last;
+                    close($fh);
+                    last REC_QR;
                 }
             }
             close($fh);
@@ -107,21 +109,24 @@ if ($tipos_permitidos{$tipo} && $folio ne '' && length($token) == 16) {
             my ($pac_org) = split(/:/, $pac->{tenant} || '');
             $org = utils::org_branding_utils::cargar_branding_org($med->{id_negocio} || $pac_org || '', '', '../');
 
-            # Buscar hash_nom151 si existe en consultas_clinicas.dat
+            # Buscar hash_nom151 si existe en consultas_clinicas.dat (bóvedas multitenant)
             my $hash_cand = '';
-            my $cons_file = File::Spec->catfile($dat_dir, 'consultas_clinicas.dat');
-            if ($id_cons && -e $cons_file && open(my $fhc, '<:encoding(UTF-8)', $cons_file)) {
-                <$fhc>;
-                while (my $lc = <$fhc>) {
-                    chomp $lc;
-                    my @cc = split /\|/, $lc, -1;
-                    if (($cc[0] // '') eq $id_cons) {
-                        my $cd = _json_decode_safe($cc[5] // '{}') || {};
-                        $hash_cand = uc($cd->{hash_nom151}) if ($cd->{hash_nom151} // '') =~ /^[A-Fa-f0-9]{16,64}$/;
-                        last;
+            if ($id_cons) {
+                CONS_QR_H: for my $cons_file (@{ listar_rutas_tabla_todas_bovedas('consultas_clinicas.dat', dat_dir => $dat_dir) }) {
+                    next unless -e $cons_file && open(my $fhc, '<:encoding(UTF-8)', $cons_file);
+                    <$fhc>;
+                    while (my $lc = <$fhc>) {
+                        chomp $lc;
+                        my @cc = split /\|/, $lc, -1;
+                        if (($cc[0] // '') eq $id_cons) {
+                            my $cd = _json_decode_safe($cc[5] // '{}') || {};
+                            $hash_cand = uc($cd->{hash_nom151}) if ($cd->{hash_nom151} // '') =~ /^[A-Fa-f0-9]{16,64}$/;
+                            close($fhc);
+                            last CONS_QR_H;
+                        }
                     }
+                    close($fhc);
                 }
-                close($fhc);
             }
 
             my $anio_doc = ($fecha_em =~ /^(\d{4})/) ? $1 : ((localtime())[5] + 1900);
@@ -179,8 +184,8 @@ if ($tipos_permitidos{$tipo} && $folio ne '' && length($token) == 16) {
     # 2. NOTA MÉDICA SOAP (Solo Constancia de Autenticidad NOM-151, CERO PHI)
     # ------------------------------------------------------------------
     elsif ($tipo eq 'NOTA_SOAP') {
-        my $cons_file = File::Spec->catfile($dat_dir, 'consultas_clinicas.dat');
-        if (-e $cons_file && open(my $fh, '<:encoding(UTF-8)', $cons_file)) {
+        SOAP_QR: for my $cons_file (@{ listar_rutas_tabla_todas_bovedas('consultas_clinicas.dat', dat_dir => $dat_dir) }) {
+            next unless -e $cons_file && open(my $fh, '<:encoding(UTF-8)', $cons_file);
             <$fh>;
             while (my $l = <$fh>) {
                 chomp $l;
@@ -218,7 +223,8 @@ if ($tipos_permitidos{$tipo} && $folio ne '' && length($token) == 16) {
                         last;
                     }
                 }
-                last;
+                close($fh);
+                last SOAP_QR;
             }
             close($fh);
         }
@@ -228,8 +234,8 @@ if ($tipos_permitidos{$tipo} && $folio ne '' && length($token) == 16) {
     # 3. CONSENTIMIENTO INFORMADO (Solo Constancia Legal NOM-004, CERO PHI/Firmas)
     # ------------------------------------------------------------------
     elsif ($tipo eq 'CONSENTIMIENTO') {
-        my $cons_file = File::Spec->catfile($dat_dir, 'consentimientos.dat');
-        if (-e $cons_file && open(my $fh, '<:encoding(UTF-8)', $cons_file)) {
+        CONSENT_QR: for my $cons_file (@{ listar_rutas_tabla_todas_bovedas('consentimientos.dat', dat_dir => $dat_dir) }) {
+            next unless -e $cons_file && open(my $fh, '<:encoding(UTF-8)', $cons_file);
             <$fh>;
             while (my $l = <$fh>) {
                 chomp $l;
@@ -261,7 +267,8 @@ if ($tipos_permitidos{$tipo} && $folio ne '' && length($token) == 16) {
                         { lbl => 'Paciente (LFPDPPP)', val => utils::org_branding_utils::enmascarar_nombre_paciente($pac->{nombre}) . ' · ' . utils::org_branding_utils::enmascarar_curp($pac->{curp}) },
                     ];
                 }
-                last;
+                close($fh);
+                last CONSENT_QR;
             }
             close($fh);
         }

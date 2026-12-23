@@ -1,6 +1,7 @@
 use strict;
 use warnings;
 use utf8;
+use utils::tenant_vault ();
 
 sub render_step_caja_privado {
     my ($paciente, $id_cita) = @_;
@@ -64,7 +65,8 @@ sub render_step_caja_privado {
     my $json_cots = JSON::PP->new->ascii(1)->encode(\%cot_data);
     
     # 3. Buscar si tiene tratamiento abierto
-    my $trat_file = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'tratamientos.dat');
+    my ($org_p_caja) = split(/:/, $paciente->{tenant} || '');
+    my $trat_file = utils::tenant_vault::resolver_tabla_por_paciente($id_p, $org_p_caja, 'tratamientos.dat');
     my $tiene_tratamiento = 0;
     my $id_tratamiento_activo = '';
     my $id_cotizacion_activa = '';
@@ -171,7 +173,7 @@ sub render_step_caja_privado {
 
     # Detección de Antecedentes de Consultas Previas y Citas Atendidas
     my $consultas_previas_count = 0;
-    my $cons_file = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'consultas_clinicas.dat');
+    my $cons_file = utils::tenant_vault::resolver_tabla_por_paciente($id_p, $org_p_caja, 'consultas_clinicas.dat');
     if (-e $cons_file && open(my $fh_cp, '<:encoding(UTF-8)', $cons_file)) {
         <$fh_cp>;
         while (my $l = <$fh_cp>) {
@@ -186,7 +188,7 @@ sub render_step_caja_privado {
     }
 
     my $citas_previas_count = 0;
-    my $citas_file = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'citas.dat');
+    my $citas_file = utils::tenant_vault::resolver_tabla_por_paciente($id_p, $org_p_caja, 'citas.dat');
     if (-e $citas_file && open(my $fh_cit, '<:encoding(UTF-8)', $citas_file)) {
         <$fh_cit>;
         while (my $l = <$fh_cit>) {

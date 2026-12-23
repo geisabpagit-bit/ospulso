@@ -11,6 +11,7 @@ use lib "$FindBin::Bin/..";
 use File::Spec;
 use Encode qw(decode encode);
 use utils::pacientes_repo qw(leer_pacientes_para_sesion leer_antecedentes_tenant cargar_antecedentes_paciente_tenant);
+use utils::tenant_vault qw(resolver_tabla_por_paciente);
 
 # Rutina Canónica de Saneamiento y Desenredo Multi-Capa UTF-8 (Anti-Mojibake)
 sub fix_utf8 {
@@ -71,7 +72,7 @@ my $id_cita         = $q->param('id_cita') || '';
 my $origen_consulta = $q->param('origen') || '';
 
 if (!$id_paciente && $id_cita) {
-    my $citas_path = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'citas.dat');
+    my $citas_path = resolver_tabla_por_paciente('', $session_data->{id_empresa} // '0', 'citas.dat');
     if (open my $fh_c, '<:encoding(UTF-8)', $citas_path) {
         my $hdr = <$fh_c>;
         while (<$fh_c>) {
@@ -290,7 +291,7 @@ my $es_consultorio_ind = ($tipo_organizacion eq 'Consultorio Individual') ? 1 : 
 my $es_consultorio     = ($tipo_organizacion =~ /Consultorio/i) ? 1 : 0;
 
 # 1. Bloqueo de Seguridad: Verificar si el médico ya tiene una consulta activa en curso
-my $citas_file = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'citas.dat');
+my $citas_file = resolver_tabla_por_paciente($id_paciente, $session_data->{id_empresa} // '0', 'citas.dat', auto_create => 1);
 my $cita_activa_medico = undef;
 
 if (-e $citas_file && open my $fh_chk, '<:encoding(UTF-8)', $citas_file) {
@@ -532,7 +533,7 @@ if ($id_cita) {
 # Recuperación de Autosave (Draft) - Aislado estrictamente por Paciente y Cita Activa
 my $draft_json = '{}';
 my $draft_step = 0;
-my $draft_file = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'consulta_draft.dat');
+my $draft_file = resolver_tabla_por_paciente($id_paciente, $session_data->{id_empresa} // '0', 'consulta_draft.dat');
 if (-e $draft_file && $id_cita) {
     if (open my $fh, '<:encoding(UTF-8)', $draft_file) {
         my $head = <$fh>;

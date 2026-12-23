@@ -10,6 +10,7 @@ use File::Spec;
 use lib "$FindBin::Bin/..";
 use utils::db_manager qw(leer_tabla);
 use utils::pacientes_repo qw(buscar_tenants_por_correo);
+use utils::tenant_vault qw(leer_tabla_para_sesion);
 
 # Forzamos STDOUT a utf8
 binmode STDOUT, ":utf8";
@@ -52,75 +53,53 @@ sub obtener_nombre_medico {
     return $id; 
 }
 
-# 2. Mapear recetas y consentimientos existentes
-my $recetas_path = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'recetas.dat');
+# 2. Mapear recetas y consentimientos existentes desde bóvedas multitenant del paciente
 my %recetas_map = ();
-if (-e $recetas_path && open(my $fhref, "<:encoding(UTF-8)", $recetas_path)) {
-    <$fhref>;
-    while(my $lr = <$fhref>) {
-        chomp $lr;
-        next if $lr =~ /^\s*$/;
-        my @fr = split /\|/, $lr, -1;
-        $recetas_map{$fr[1]} = 1 if defined $fr[1] && $fr[1] ne '';
-    }
-    close $fhref;
+for my $fr (@{ leer_tabla_para_sesion($session_data, 'recetas.dat') }) {
+    $recetas_map{$fr->[1]} = 1 if defined $fr->[1] && $fr->[1] ne '';
 }
 
-my $consent_path = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'consentimientos.dat');
 my %consent_map = ();
-if (-e $consent_path && open(my $fhcs, "<:encoding(UTF-8)", $consent_path)) {
-    <$fhcs>;
-    while(my $lc = <$fhcs>) {
-        chomp $lc;
-        next if $lc =~ /^\s*$/;
-        my @fc = split /\|/, $lc, -1;
-        $consent_map{$fc[1]} = 1 if defined $fc[1] && $fc[1] ne '';
-    }
-    close $fhcs;
+for my $fc (@{ leer_tabla_para_sesion($session_data, 'consentimientos.dat') }) {
+    $consent_map{$fc->[1]} = 1 if defined $fc->[1] && $fc->[1] ne '';
 }
 
-# 3. Leer consultas_clinicas.dat y filtrar las que correspondan a mis_ids
-my $path = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'consultas_clinicas.dat');
+# 3. Leer consultas_clinicas.dat desde bóvedas multitenant del paciente y filtrar las que correspondan a mis_ids
 my @consultas = ();
-if (open(my $fh, "<:encoding(UTF-8)", $path)) {
-    my $cabecera = <$fh>;
-    while(<$fh>){ 
-        chomp; 
-        my @c = split /\|/, $_, -1; 
-        if(exists $mis_ids{$c[1]}){ 
-            my $json_str = $c[5];
-            $json_str =~ s/\\n/\n/g if defined $json_str;
-            my $data = {};
-            eval { $data = decode_json($json_str); };
-            
-            my ($sec,$min,$hour,$mday,$mon,$year) = localtime($c[4]);
-            my $fecha_str = sprintf("%04d-%02d-%02d %02d:%02d", $year+1900, $mon+1, $mday, $hour, $min);
-            
-            my $meds_count = 0;
-            if ($data->{medicamentos} && ref($data->{medicamentos}) eq 'ARRAY') {
-                $meds_count = scalar @{$data->{medicamentos}};
-            }
+for my $c_ref (@{ leer_tabla_para_sesion($session_data, 'consultas_clinicas.dat') }) {
+    my @c = @$c_ref;
+    if (exists $mis_ids{$c[1]}) {
+        my $json_str = $c[5];
+        $json_str =~ s/\\n/\n/g if defined $json_str;
+        my $data = {};
+        eval { $data = decode_json($json_str); };
+        
+        my ($sec,$min,$hour,$mday,$mon,$year) = localtime($c[4]);
+        my $fecha_str = sprintf("%04d-%02d-%02d %02d:%02d", $year+1900, $mon+1, $mday, $hour, $min);
+        
+        my $meds_count = 0;
+        if ($data->{medicamentos} && ref($data->{medicamentos}) eq 'ARRAY') {
+            $meds_count = scalar @{$data->{medicamentos}};
+        }
 
-            my $id_cons = $c[0];
-            my $tiene_receta = (exists $recetas_map{$id_cons} || ($data->{requiere_receta} && $data->{requiere_receta} eq '1' && $meds_count > 0)) ? 1 : 0;
-            my $tiene_consentimiento = (exists $consent_map{$id_cons} || ($data->{requiere_consentimiento} && $data->{requiere_consentimiento} eq '1')) ? 1 : 0;
+        my $id_cons = $c[0];
+        my $tiene_receta = (exists $recetas_map{$id_cons} || ($data->{requiere_receta} && $data->{requiere_receta} eq '1' && $meds_count > 0)) ? 1 : 0;
+        my $tiene_consentimiento = (exists $consent_map{$id_cons} || ($data->{requiere_consentimiento} && $data->{requiere_consentimiento} eq '1')) ? 1 : 0;
 
-            push @consultas, { 
-                id_consulta          => $c[0], 
-                id_cita              => $c[2],
-                id_medico            => $c[3],
-                nombre_medico        => obtener_nombre_medico($c[3]),
-                timestamp            => $c[4],
-                fecha                => $fecha_str,
-                diagnostico          => $data->{diagnostico_principal} || $data->{diagnostico} || 'Sin diagnóstico registrado',
-                motivo               => $data->{motivo} || 'Consulta general',
-                meds_count           => $meds_count,
-                tiene_receta         => $tiene_receta,
-                tiene_consentimiento => $tiene_consentimiento
-            }; 
-        } 
-    }
-    close $fh;
+        push @consultas, { 
+            id_consulta          => $c[0], 
+            id_cita              => $c[2],
+            id_medico            => $c[3],
+            nombre_medico        => obtener_nombre_medico($c[3]),
+            timestamp            => $c[4],
+            fecha                => $fecha_str,
+            diagnostico          => $data->{diagnostico_principal} || $data->{diagnostico} || 'Sin diagnóstico registrado',
+            motivo               => $data->{motivo} || 'Consulta general',
+            meds_count           => $meds_count,
+            tiene_receta         => $tiene_receta,
+            tiene_consentimiento => $tiene_consentimiento
+        }; 
+    } 
 }
 
 # Ordenar por fecha desc (las más recientes primero)

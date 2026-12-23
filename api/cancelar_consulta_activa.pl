@@ -10,6 +10,7 @@ use lib "$FindBin::Bin/..";
 
 require File::Spec->catfile($FindBin::Bin, '..', 'auth', 'check_session.pl');
 use utils::db_manager qw(actualizar_archivo);
+use utils::tenant_vault qw(resolver_tabla_por_paciente);
 use JSON::PP;
 
 my $q = CGI->new;
@@ -37,9 +38,10 @@ unless ($id_paciente || $id_cita) {
 
 eval {
     my $dat_dir      = File::Spec->catfile($FindBin::Bin, '..', 'dat');
-    my $draft_file   = File::Spec->catfile($dat_dir, 'consulta_draft.dat');
-    my $citas_file   = File::Spec->catfile($dat_dir, 'citas.dat');
-    my $consent_file = File::Spec->catfile($dat_dir, 'consentimientos.dat');
+    my $org_sess     = $session_data->{id_empresa} // '0';
+    my $draft_file   = resolver_tabla_por_paciente($id_paciente, $org_sess, 'consulta_draft.dat', dat_dir => $dat_dir, auto_create => 1);
+    my $citas_file   = resolver_tabla_por_paciente($id_paciente, $org_sess, 'citas.dat', dat_dir => $dat_dir, auto_create => 1);
+    my $consent_file = resolver_tabla_por_paciente($id_paciente, $org_sess, 'consentimientos.dat', dat_dir => $dat_dir, auto_create => 1);
     my $cotiz_file   = File::Spec->catfile($dat_dir, 'cotizaciones.dat');
 
     my $payload = {};

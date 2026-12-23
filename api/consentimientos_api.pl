@@ -15,6 +15,7 @@ use lib "$FindBin::Bin/..";
 require File::Spec->catfile($FindBin::Bin, '..', 'auth', 'check_session.pl');
 require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'permisos_utils.pl');
 use utils::db_manager qw(leer_tabla actualizar_archivo);
+use utils::tenant_vault qw(resolver_tabla_por_paciente);
 
 binmode STDOUT, ':raw';
 
@@ -76,7 +77,7 @@ unless (-d $dir_json) {
     mkdir $dir_json, 0755;
 }
 my $archivo_paciente_json = File::Spec->catfile($dir_json, "paciente_${id_paciente}.json");
-my $archivo_dat = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'consentimientos.dat');
+my $archivo_dat = resolver_tabla_por_paciente($id_paciente, $id_empresa_sesion, 'consentimientos.dat', auto_create => 1);
 my $firmas_dir = File::Spec->catdir($FindBin::Bin, '..', 'uploads', 'firmas');
 unless (-d $firmas_dir) {
     mkdir $firmas_dir, 0755;

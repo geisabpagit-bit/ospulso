@@ -11,6 +11,7 @@ use lib "$FindBin::Bin/..";
 
 require File::Spec->catfile($FindBin::Bin, '..', 'auth', 'check_session.pl');
 use utils::db_manager qw(guardar_registro actualizar_archivo);
+use utils::tenant_vault qw(resolver_tabla_por_paciente);
 
 my $q = CGI->new;
 my $session_data = check_session($q);
@@ -45,7 +46,8 @@ my $id_consulta = 'CONS-' . time() . '-' . int(rand(1000));
 $payload{id_consulta} = $id_consulta;
 
 # 1. Guardar la consulta
-my $consultas_file = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'consultas_clinicas.dat');
+my $org_sess = $session_data->{id_empresa} // '0';
+my $consultas_file = resolver_tabla_por_paciente($id_paciente, $org_sess, 'consultas_clinicas.dat', auto_create => 1);
 unless (-e $consultas_file) {
     open my $fh_new, '>:encoding(UTF-8)', $consultas_file;
     print $fh_new "id_consulta|id_paciente|id_cita|id_medico|timestamp|payload_json\n";
@@ -57,7 +59,7 @@ my $linea = join('|', $id_consulta, $id_paciente, $id_cita, $id_medico, time(), 
 utils::db_manager::guardar_registro($consultas_file, $linea);
 
 # 2. Sincronizar estado en agenda.dat (citas.dat)
-my $citas_file = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'citas.dat');
+my $citas_file = resolver_tabla_por_paciente($id_paciente, $org_sess, 'citas.dat', auto_create => 1);
 if (-e $citas_file && open my $fh_in, '<:encoding(UTF-8)', $citas_file) {
     my @lineas = <$fh_in>;
     close $fh_in;
@@ -102,7 +104,7 @@ if (-e $citas_file && open my $fh_in, '<:encoding(UTF-8)', $citas_file) {
 }
 
 # 3. Limpiar draft de autosave
-my $draft_file = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'consulta_draft.dat');
+my $draft_file = resolver_tabla_por_paciente($id_paciente, $org_sess, 'consulta_draft.dat', auto_create => 1);
 my $id_draft = "DRAFT-$id_paciente"; 
 if (-e $draft_file) {
     if (open my $fh_d, '<:encoding(UTF-8)', $draft_file) {

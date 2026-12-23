@@ -22,6 +22,7 @@ require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'sub_sidebar.pl');
 require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'permisos_utils.pl');
 use utils::db_manager qw(leer_tabla);
 use utils::pacientes_repo qw(leer_pacientes_para_sesion cargar_antecedentes_paciente_tenant cargar_domicilio_paciente_tenant);
+use utils::tenant_vault qw(resolver_tabla_por_paciente);
 
 my $q = CGI->new;
 my $session_data = check_session();
@@ -477,7 +478,7 @@ JS
 HTML
 
     # --- PROCESAMIENTO DEL HUB MULTI-ODONTOGRAMA ---
-    my $ODONTO_FILE_PATH = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'odontogramas.dat');
+    my $ODONTO_FILE_PATH = resolver_tabla_por_paciente($d->{id_paciente}, $session_data->{id_empresa}, 'odontogramas.dat');
     my $ODONTO_JSON_PATH = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'odontogramas', "paciente_$d->{id_paciente}.json");
 
     my %PRECIOS_MAP = (
@@ -1808,7 +1809,7 @@ HTML
                                     </thead>
                                     <tbody>
 HTML
-    my $ESTUDIOS_FILE_PATH = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'estudios.dat');
+    my $ESTUDIOS_FILE_PATH = resolver_tabla_por_paciente($d->{id_paciente}, $session_data->{id_empresa}, 'estudios.dat');
     my $todos_estudios = leer_tabla($ESTUDIOS_FILE_PATH, '\|');
     my @estudios_pac = grep { $_->[1] eq $d->{id_paciente} } @$todos_estudios;
     @estudios_pac = reverse @estudios_pac;
@@ -5089,7 +5090,7 @@ sub cargar_datos_paciente {
 }
 
 sub cargar_citas_paciente {
-    my ($id) = @_; my @h; my $res = leer_tabla(File::Spec->catfile($FindBin::Bin, '..', 'dat', 'citas.dat'), '\|');
+    my ($id) = @_; my @h; my $res = leer_tabla(resolver_tabla_por_paciente($id, $session_data->{id_empresa}, 'citas.dat'), '\|');
     foreach my $c (@$res) {
         if ($c->[2] eq $id) {
             my $estado = $c->[8] // 'Programada';
@@ -5107,12 +5108,12 @@ sub cargar_citas_paciente {
 
 sub cargar_historial_consultas {
     my ($id) = @_; my @h; 
-    my $path = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'consultas_clinicas.dat');
+    my $path = resolver_tabla_por_paciente($id, $session_data->{id_empresa}, 'consultas_clinicas.dat');
     open(my $fh, "<:encoding(UTF-8)", $path) or return \@h;
     my $cabecera = <$fh>;
 
     # Mapeo de citas para asociar fecha y hora exactas
-    my $citas_path = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'citas.dat');
+    my $citas_path = resolver_tabla_por_paciente($id, $session_data->{id_empresa}, 'citas.dat');
     my %citas_map;
     if (-e $citas_path && open(my $fhc, "<:encoding(UTF-8)", $citas_path)) {
         <$fhc>;
@@ -5173,7 +5174,7 @@ sub cargar_historial_consultas {
     };
 
     # Mapeo de recetas en recetas.dat (incluye conteo y nombres reales de fármacos)
-    my $recetas_path = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'recetas.dat');
+    my $recetas_path = resolver_tabla_por_paciente($id, $session_data->{id_empresa}, 'recetas.dat');
     my %recetas_map;
     my %recetas_items_map;
     if (-e $recetas_path && open(my $fhref, "<:encoding(UTF-8)", $recetas_path)) {
@@ -5194,7 +5195,7 @@ sub cargar_historial_consultas {
     }
 
     # Mapeo de consentimientos en consentimientos.dat
-    my $consent_path = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'consentimientos.dat');
+    my $consent_path = resolver_tabla_por_paciente($id, $session_data->{id_empresa}, 'consentimientos.dat');
     my %consent_map;
     if (-e $consent_path && open(my $fhcs, "<:encoding(UTF-8)", $consent_path)) {
         <$fhcs>;
@@ -5288,7 +5289,7 @@ sub cargar_historial_consultas {
 
 sub cargar_historial_correos {
     my ($id) = @_; my @h; 
-    my $path = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'historial_correos.dat');
+    my $path = resolver_tabla_por_paciente($id, $session_data->{id_empresa}, 'historial_correos.dat');
     open(my $fh, "<:encoding(UTF-8)", $path) or return @h;
     while(<$fh>){ 
         chomp; 

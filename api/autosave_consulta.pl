@@ -12,6 +12,7 @@ use lib "$FindBin::Bin/..";
 use Encode qw(decode encode);
 require File::Spec->catfile($FindBin::Bin, '..', 'auth', 'check_session.pl');
 use utils::db_manager qw(actualizar_archivo);
+use utils::tenant_vault qw(resolver_tabla_por_paciente);
 
 # Rutina Canónica de Saneamiento y Desenredo Multi-Capa UTF-8
 sub fix_utf8 {
@@ -83,7 +84,7 @@ if ($payload{medicamentos_json}) {
     eval { $payload{medicamentos} = JSON::PP->new->utf8(0)->decode($payload{medicamentos_json}); };
 }
 
-my $draft_file = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'consulta_draft.dat');
+my $draft_file = resolver_tabla_por_paciente($id_paciente, $session_data->{id_empresa}, 'consulta_draft.dat', auto_create => 1);
 
 # Estructura del draft: id_draft|id_paciente|id_cita|id_medico|current_step|payload_json|timestamp
 # NOTA: utf8(0) produce caracteres; al escribirse en un filehandle con :encoding(UTF-8) evita la doble codificación

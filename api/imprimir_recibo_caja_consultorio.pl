@@ -15,6 +15,7 @@ require File::Spec->catfile($FindBin::Bin, '..', 'auth', 'check_session.pl');
 require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'org_branding_utils.pl');
 require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'mail_utils.pl');
 use utils::pacientes_repo qw(buscar_paciente_por_id);
+use utils::tenant_vault qw(resolver_tabla_por_paciente);
 use Digest::SHA qw(sha256_hex);
 use Encode qw(encode_utf8 decode_utf8);
 use JSON::PP ();
@@ -115,9 +116,9 @@ if (-e $recibos_file && open(my $fh, '<:encoding(UTF-8)', $recibos_file)) {
     close $fh;
 }
 
-# 1.1 Si no se encontró directo, intentar asociar por dat/consultas_clinicas.dat (ej. id_consulta tipo CONS-...)
+# 1.1 Si no se encontró directo, intentar asociar por consultas_clinicas.dat (bóveda multitenant)
 if (!keys %$recibo) {
-    my $cons_file = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'consultas_clinicas.dat');
+    my $cons_file = resolver_tabla_por_paciente('', $session_data->{id_empresa} // '0', 'consultas_clinicas.dat');
     if (-e $cons_file && open(my $fhc, '<:encoding(UTF-8)', $cons_file)) {
         my $hc = <$fhc>;
         while (my $lc = <$fhc>) {

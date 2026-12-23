@@ -12,6 +12,7 @@ use lib "$FindBin::Bin/..";
 
 require File::Spec->catfile($FindBin::Bin, '..', 'auth', 'check_session.pl');
 use utils::pacientes_repo qw(buscar_paciente_por_id);
+use utils::tenant_vault qw(resolver_tabla_por_paciente);
 
 binmode STDOUT, ':utf8';
 
@@ -453,7 +454,7 @@ if ($recibo->{items_json} && $recibo->{items_json} ne '[]') {
 
 # Si falló leer de ITEMS_JSON, intentar de consultas_clinicas (Fallback para recibos antiguos)
 if (!@cargos) {
-    my $cons_file = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'consultas_clinicas.dat');
+    my $cons_file = resolver_tabla_por_paciente($recibo->{id_paciente} // '', $session_data->{id_empresa} // '0', 'consultas_clinicas.dat');
     if (-e $cons_file && open(my $fhc, '<:encoding(UTF-8)', $cons_file)) {
         my $hc = <$fhc>;
         while (my $lc = <$fhc>) {
