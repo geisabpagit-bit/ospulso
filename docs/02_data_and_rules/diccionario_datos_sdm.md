@@ -461,3 +461,31 @@ Para organizaciones institucionales o gubernamentales registradas con clave CLUE
   * Formatos permitidos: `pdf`, `jpg`, `jpeg`, `png`, `webp`, `doc`, `docx` (máximo **10 MB por archivo**, soporte de **carga múltiple**).
   * **Subir (`upload`) y Eliminar (`delete`):** exclusivos para el rol **`Medico`** con permisos `C`/`D` en módulo `pacientes`.
   * **Indexación cero duplicidad:** `api/boveda_paciente_api.pl` indexa los registros activos bajo `OTROS`/`LAB`/`PACS`/`LEGAL`, visibles tanto en `#tab13` (*Archivos*) del Expediente como en el Drawer de Bóveda del Wizard SOAP.
+
+---
+
+## 11. Horizonte 2 — Fase 2A: Bóvedas Clínicas y de Agenda Multitenant (`dat/tenants/<ID_ORG>/`)
+
+A partir de **Horizonte 2 — Fase 2A** (tag previo de restauración: `v3.6.0-estable-20261223-horizonte1-validado`), las **12 tablas transaccionales clínicas y de agenda** se aíslan físicamente por organización raíz (`ID_MATRIZ` resuelto vía `resolver_id_raiz_tenant`) dentro de `dat/tenants/<ID_ORG>/`, centralizadas por el módulo **`utils/tenant_vault.pm`** y particionadas de forma idempotente mediante **`utils/migrar_clinico_a_multitenant.pl`**:
+
+| # | Tabla aislada en `dat/tenants/<ID_ORG>/` | Propósito operativo |
+| :--- | :--- | :--- |
+| 1 | `citas.dat` | Agenda médica, estados de consulta y anticolisión |
+| 2 | `rentas_espacios.dat` | Reservas y renta de consultorios / quirófanos |
+| 3 | `consultas_clinicas.dat` | Notas clínicas SOAP cerradas (`payload_json`) |
+| 4 | `consulta_draft.dat` | Borradores de autoguardado por paciente/cita |
+| 5 | `recetas.dat` | Recetas COFEPRIS emitidas |
+| 6 | `consentimientos.dat` | Cartas de consentimiento informado NOM-004 |
+| 7 | `tratamientos.dat` | Tratamientos activos / cerrados |
+| 8 | `odontogramas.dat` | Registro histórico tabular de odontogramas |
+| 9 | `estudios.dat` | Metadatos PACS / DICOM e imagenología |
+| 10 | `archivos_pacientes.dat` | Índice de archivos adjuntos del expediente |
+| 11 | `quirofano.dat` | Cirugías programadas / urgencias y vínculo de sala |
+| 12 | `historial_correos.dat` | Bitácora de envíos clínicos y recibos por correo |
+
+### 11.1 Reglas de Operación y Frontera Financiera (Fase 2A vs. Fase 2B)
+- **Fallback Transparente (Zero-Downtime):** `resolver_tabla_tenant` y `resolver_tabla_por_paciente` operan contra `dat/tenants/<ID_RAIZ>/<table>`, con fallback automático de lectura hacia `dat/<table>` si una bóveda aún no existe en disco.
+- **Aprovisionamiento Automático:** `api/crud_organizaciones_api.pl` y `api/alta_organizacion_api.pl` invocan `asegurar_tablas_clinicas_tenant($id_org)` al dar de alta una organización, dejando listas las 15 tablas (3 de pacientes + 12 clínicas/agenda).
+- **Portal Paciente y Validador QR Público:** Los endpoints del paciente (`get_mis_citas.pl`, `get_mis_consultas.pl`, `get_mi_expediente.pl`, `inbox_paciente.pl`) utilizan `leer_tabla_para_sesion`, mientras que el validador QR sin sesión (`views/validar_documento.pl`) consulta `listar_rutas_tabla_todas_bovedas` para mantener 100% compatibilidad retroactiva con todos los QR emitidos.
+- **Offboarding O(1):** `utils/org_offboarding_utils.pl` (`purgar_boveda_tenant`) respalda en custodia NOM-004 y elimina la carpeta completa `dat/tenants/<ID_ORG>/`, erradicando en una sola operación las 15 tablas del tenant.
+- **Frontera Intocable de Finanzas (Reservada para Fase 2B):** Las 6 tablas financieras maestras (`folios_recibos_privados.dat`, `folios_recibos_publicos.dat`, `estado_cuenta.dat`, `gastos.dat`, `cotizaciones.dat`, `cotizaciones_items.dat`) permanecen intactas en `dat/` durante la Fase 2A hasta validar estabilidad clínica en producción y ejecutar la Fase 2B con auditoría forense dedicada.

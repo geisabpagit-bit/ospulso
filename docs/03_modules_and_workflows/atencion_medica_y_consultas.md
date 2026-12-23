@@ -469,3 +469,11 @@ graph LR
   - Aplica política **Privacy-by-Design (LFPDPPP / NOM-004)**:
     - `RECETA`: vigencia de 30 días, organización, médico + cédula, paciente enmascarado y listado de fármacos prescritos (**sin** diagnóstico CIE-10 ni alergias).
     - `NOTA_SOAP`, `CONSENTIMIENTO`, `NOTA_QX`, `ALTA_QX`, `RECIBO_CONS`: constancia criptográfica de autenticidad con paciente enmascarado (**cero** exposición de PHI clínico ni firmas autógrafas).
+
+---
+
+## 8. Aislamiento Físico Multitenant Clínico y de Agenda (Horizonte 2 — Fase 2A)
+
+- **Repositorio Unificado (`utils/tenant_vault.pm`):** Todos los endpoints y vistas del flujo de **Agenda/Espacios** (Sub-oleada 2A-1), **Wizard SOAP, Recetas, Consentimientos, Expediente y Validador QR** (Sub-oleada 2A-2), así como **Odontogramas, PACS/Estudios, Bóveda Clínica, Quirófano, Correos y Purga NOM-004** (Sub-oleada 2A-3) leen y escriben sus 12 tablas clínicas exclusivamente dentro de `dat/tenants/<ID_ORG>/` mediante `resolver_tabla_tenant`, `resolver_tabla_por_paciente`, `leer_tabla_para_sesion` y `listar_rutas_tabla_todas_bovedas`.
+- **Auditoría de Eliminación NOM-004 (`api/eliminar_paciente_api.pl`):** `contar_en_tabla` discrimina automáticamente tablas clínicas (resueltas en `dat/tenants/<ID_ORG>/`) frente a tablas financieras compartidas (`dat/`), preservando intacto el candado NOM-004 que impide borrados físicos cuando existe actividad clínica o financiera.
+- **Integridad Financiera Preserva 100%:** Ninguna lógica de cobranza ni tabla financiera (`folios_recibos_*`, `estado_cuenta`, `gastos`, `cotizaciones*`) fue particionada ni alterada en Fase 2A; dicha transición queda reservada para **Fase 2B** tras validar Fase 2A en producción.
