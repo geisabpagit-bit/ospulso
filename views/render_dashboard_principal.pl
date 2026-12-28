@@ -843,7 +843,7 @@ HTML
                                 <tfoot class="bg-light fw-bold" style="font-size: 11px !important;">
                                     <tr>
                                         <th colspan="5" class="text-end">Total Ingresos Privados:</th>
-                                        <th class="text-end text-success" id="tfootTotalPrivados">$0.00</th>
+                                        <th class="text-end text-success" id="tfootTotalPrivados">\$0.00</th>
                                         <th></th>
                                     </tr>
                                 </tfoot>

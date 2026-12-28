@@ -511,6 +511,35 @@ elsif ($action eq 'save_gasto') {
     }
 
     if ($es_hon_cat && @folios_sel) {
+        # Validar que cada folio exista como recibo activo del tenant actual (integridad referencial)
+        my %recibos_activos_hon = ();
+        my $rf_hon = "$dat_dir_api/folios_recibos_privados.dat";
+        if (-e $rf_hon && open(my $frh, '<:encoding(UTF-8)', $rf_hon)) {
+            <$frh>;
+            while (my $ln = <$frh>) {
+                chomp $ln;
+                next if $ln =~ /^\s*$/;
+                my @r = split /\|/, $ln, -1;
+                next if @r < 15;
+                my $r_neg = $r[2] // '0'; $r_neg =~ s/^\s+|\s+$//g;
+                if (defined $target_org && $target_org ne '' && !$es_admin_global) {
+                    next if ($r_neg ne $target_org);
+                }
+                next if (($r[14] // '') =~ /Cancelado/i);
+                my $fc = normalizar_folio_corto($r[1] // '');
+                $recibos_activos_hon{$fc} = 1 if $fc ne '';
+            }
+            close $frh;
+        }
+        my @folios_inexistentes = grep { !$recibos_activos_hon{$_} } @folios_sel;
+        if (@folios_inexistentes) {
+            print encode_json({
+                success => 0,
+                message => 'Operación bloqueada: los siguientes folios no corresponden a recibos activos de esta organización: ' . join(', ', map { "#$_" } @folios_inexistentes)
+            });
+            exit;
+        }
+
         my $idx_liq = construir_indice_recibos_liquidados_honorarios(
             dat_dir          => $dat_dir_api,
             id_empresa       => $target_org,
@@ -622,60 +651,142 @@ elsif ($action eq 'save_gasto') {
         );
         guardar_registro("$FindBin::Bin/../dat/gastos.dat", $linea);
     } else {
-        # Update existente
+        # Update existente con blindaje multi-tenant y propiedad para Recepcionista
         my $archivo = "$FindBin::Bin/../dat/gastos.dat";
-        if (-e $archivo) {
-            open(my $fh_in, '<:encoding(UTF-8)', $archivo);
-            my @lineas = <$fh_in>;
-            close $fh_in;
-            
-            open(my $fh_out, '>:encoding(UTF-8)', $archivo);
+        my $actualizado_ok = 0;
+        my $encontrado_sin_permiso = 0;
+        my $mi_user_u = $session_data->{usuario} // '';
+        my $mi_uid_u  = $session_data->{uid} // '';
+
+        if (-e $archivo && open(my $fh_rw, '+<:encoding(UTF-8)', $archivo)) {
+            flock($fh_rw, LOCK_EX);
+            seek($fh_rw, 0, 0);
+            my @lineas = <$fh_rw>;
+            my @out = ();
             foreach my $l (@lineas) {
                 chomp $l;
                 my @campos = split(/\|/, $l, -1);
-                my $g_neg = $campos[11] // '0';
-                $g_neg =~ s/^\s+|\s+$//g;
-                if ($campos[0] eq $id_gasto && ($es_admin_global || $g_neg eq $target_org)) {
-                    # Conservar factura antigua si no se subió una nueva
-                    my $final_factura = $factura_path ne "" ? $factura_path : ($campos[8] || '');
-                    my $final_espe = defined $q->param('id_especialidad') ? $id_espe : ($campos[12] || '');
-                    my $final_med  = defined $q->param('id_medico') ? $id_med : ($campos[13] || '');
-                    my $final_rec  = defined $q->param('recibos_asociados') ? $rec_asc : ($campos[14] || '');
-                    my $final_concepto  = defined $q->param('concepto')  ? reparar_utf8($q->param('concepto'))  : $campos[5];
-                    my $final_proveedor = defined $q->param('proveedor') ? reparar_utf8($q->param('proveedor')) : $campos[7];
-                    
-                    $l = join("|", 
-                        $id_gasto,
-                        $q->param('fecha') || $campos[1],
-                        $q->param('id_cat') || $campos[2],
-                        $q->param('id_subcat') || '',
-                        $q->param('id_subcat3') || '',
-                        $final_concepto,
-                        $q->param('monto') || $campos[6],
-                        $final_proveedor,
-                        $final_factura,
-                        $q->param('id_origen') || $campos[9],
-                        $campos[10] || $session_data->{usuario} || '',
-                        $campos[11] // $target_org,
-                        $final_espe,
-                        $final_med,
-                        $final_rec
-                    );
+                if (@campos && ($campos[0] // '') eq $id_gasto) {
+                    my $g_neg = $campos[11] // '0';
+                    $g_neg =~ s/^\s+|\s+$//g;
+                    my $g_crea = $campos[10] // '';
+                    my $tenant_ok = ($es_admin_global || $g_neg eq $target_org) ? 1 : 0;
+                    my $owner_ok  = ($role eq 'Recepcionista')
+                        ? (($g_crea eq $mi_user_u || $g_crea eq $mi_uid_u) ? 1 : 0)
+                        : 1;
+
+                    if ($tenant_ok && $owner_ok) {
+                        my $final_factura = $factura_path ne "" ? $factura_path : ($campos[8] || '');
+                        my $final_espe = defined $q->param('id_especialidad') ? $id_espe : ($campos[12] || '');
+                        my $final_med  = defined $q->param('id_medico') ? $id_med : ($campos[13] || '');
+                        my $final_rec  = defined $q->param('recibos_asociados') ? $rec_asc : ($campos[14] || '');
+                        my $final_concepto  = defined $q->param('concepto')  ? reparar_utf8($q->param('concepto'))  : $campos[5];
+                        my $final_proveedor = defined $q->param('proveedor') ? reparar_utf8($q->param('proveedor')) : $campos[7];
+
+                        $l = join("|",
+                            $id_gasto,
+                            $q->param('fecha') || $campos[1],
+                            $q->param('id_cat') || $campos[2],
+                            $q->param('id_subcat') || '',
+                            $q->param('id_subcat3') || '',
+                            $final_concepto,
+                            $q->param('monto') || $campos[6],
+                            $final_proveedor,
+                            $final_factura,
+                            $q->param('id_origen') || $campos[9],
+                            $campos[10] || $session_data->{usuario} || '',
+                            $campos[11] // $target_org,
+                            $final_espe,
+                            $final_med,
+                            $final_rec
+                        );
+                        $actualizado_ok = 1;
+                    } else {
+                        $encontrado_sin_permiso = 1;
+                    }
                 }
-                print $fh_out "$l\n";
+                push @out, $l;
             }
-            close $fh_out;
+            if ($actualizado_ok) {
+                seek($fh_rw, 0, 0);
+                truncate($fh_rw, 0);
+                print $fh_rw "$_\n" for @out;
+            }
+            flock($fh_rw, LOCK_UN);
+            close $fh_rw;
+        }
+        if ($encontrado_sin_permiso || !$actualizado_ok) {
+            print encode_json({
+                success => 0,
+                message => $encontrado_sin_permiso
+                    ? 'Acceso denegado: no tiene permisos para editar este registro de egreso.'
+                    : 'No se encontró el registro de egreso especificado.'
+            });
+            exit;
         }
     }
     print encode_json({ success => 1, message => "Gasto guardado correctamente" });
 }
 elsif ($action eq 'delete_gasto') {
     my $id_gasto = $q->param('id_gasto') || '';
-    if ($id_gasto) {
-        eliminar_registro("$FindBin::Bin/../dat/gastos.dat", $id_gasto);
-        print encode_json({ success => 1, message => "Gasto eliminado" });
-    } else {
+    $id_gasto =~ s/^\s+|\s+$//g;
+    if (!$id_gasto) {
         print encode_json({ success => 0, message => "ID no especificado" });
+        exit;
+    }
+
+    my $target_org_del = (defined $id_empresa && $id_empresa ne '') ? $id_empresa : '0';
+    my $mi_user_del = $session_data->{usuario} // '';
+    my $mi_uid_del  = $session_data->{uid} // '';
+    my $archivo_del = "$FindBin::Bin/../dat/gastos.dat";
+    my $borrado_ok = 0;
+    my $denegado_del = 0;
+
+    if (-e $archivo_del && open(my $fh_del, '+<:encoding(UTF-8)', $archivo_del)) {
+        flock($fh_del, LOCK_EX);
+        seek($fh_del, 0, 0);
+        my @lines_del = <$fh_del>;
+        my @out_del = ();
+        my $is_hdr = 1;
+        foreach my $ln (@lines_del) {
+            chomp $ln;
+            if ($is_hdr) {
+                $is_hdr = 0;
+                push @out_del, $ln;
+                next;
+            }
+            my @c = split(/\|/, $ln, -1);
+            if (@c && ($c[0] // '') eq $id_gasto) {
+                my $g_neg = $c[11] // '0'; $g_neg =~ s/^\s+|\s+$//g;
+                my $g_crea = $c[10] // '';
+                my $tenant_ok = ($es_admin_global || $g_neg eq $target_org_del) ? 1 : 0;
+                my $owner_ok  = ($role eq 'Recepcionista')
+                    ? (($g_crea eq $mi_user_del || $g_crea eq $mi_uid_del) ? 1 : 0)
+                    : 1;
+                if ($tenant_ok && $owner_ok) {
+                    $borrado_ok = 1;
+                    next; # Omitir fila eliminada
+                } else {
+                    $denegado_del = 1;
+                }
+            }
+            push @out_del, $ln;
+        }
+        if ($borrado_ok) {
+            seek($fh_del, 0, 0);
+            truncate($fh_del, 0);
+            print $fh_del "$_\n" for @out_del;
+        }
+        flock($fh_del, LOCK_UN);
+        close $fh_del;
+    }
+
+    if ($borrado_ok) {
+        print encode_json({ success => 1, message => "Gasto eliminado" });
+    } elsif ($denegado_del) {
+        print encode_json({ success => 0, message => "Acceso denegado: no tiene permisos para eliminar este egreso." });
+    } else {
+        print encode_json({ success => 0, message => "Registro de egreso no encontrado." });
     }
 }
 elsif ($action eq 'get_medicos_especialidades') {

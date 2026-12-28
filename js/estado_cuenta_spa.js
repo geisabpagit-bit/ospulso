@@ -1434,7 +1434,7 @@ window.alCambiarFiltroCategoriaGasto = function() {
     renderGastos();
 };
 
-window.filtrarSubcategorias = function() {
+window.filtrarSubcategorias = function(skipModalidadCheck) {
     const idCat = document.getElementById('cat_gasto').value;
     const subcatSelect = document.getElementById('subcat_gasto');
     const subcat3Select = document.getElementById('subcat3_gasto');
@@ -1462,7 +1462,7 @@ window.filtrarSubcategorias = function() {
         subcatSelect.value = '';
     }
     colSub3.style.display = 'none';
-    verificarCategoriaHonorarios();
+    if (!skipModalidadCheck) verificarCategoriaHonorarios();
 }
 
 let catalogoMedicosCache = [];
@@ -2130,7 +2130,10 @@ window.cargarRecibosDepositoControl = async function(preselectedRecibos, exclude
 };
 
 window.seleccionarTodosRecibosControl = function(marcar) {
-    document.querySelectorAll('#menuRecibosControlCheckboxes .chk-recibo-control:not(:disabled)').forEach(cb => {
+    const selector = marcar
+        ? '#menuRecibosControlCheckboxes .gasto-recibo-item:not(.d-none) .chk-recibo-control:not(:disabled)'
+        : '#menuRecibosControlCheckboxes .chk-recibo-control:not(:disabled)';
+    document.querySelectorAll(selector).forEach(cb => {
         cb.checked = !!marcar;
     });
     onToggleReciboControl();
@@ -2139,30 +2142,24 @@ window.seleccionarTodosRecibosControl = function(marcar) {
 function renderListaRecibosControl(preSet) {
     const menu = document.getElementById('menuRecibosControlCheckboxes');
     if (!menu) return;
-    const q = (document.getElementById('iptFiltroRecibosControl')?.value || '').trim().toLowerCase();
 
-    const filtrados = recibosControlDisponiblesCache.filter(r => {
-        if (!q) return true;
-        const hay = `${r.folio} ${r.paciente} ${r.habitacion} ${r.concepto} ${r.fecha}`.toLowerCase();
-        return hay.includes(q);
-    });
-
-    if (filtrados.length === 0) {
-        menu.innerHTML = '<div class="text-muted text-center py-2 small">Sin recibos de Depósito de Control pendientes para este filtro.</div>';
+    if (!recibosControlDisponiblesCache || recibosControlDisponiblesCache.length === 0) {
+        menu.innerHTML = '<div class="text-muted text-center py-2 small">Sin recibos de Depósito de Control pendientes.</div>';
         return;
     }
 
     let html = `
     <div class="gasto-recibo-toolbar">
-        <span>${filtrados.length} depósito(s) mostrado(s)</span>
+        <span id="lblCountRecibosControlVisibles">${recibosControlDisponiblesCache.length} depósito(s) mostrado(s)</span>
         <span>
             <button type="button" class="text-success" onclick="seleccionarTodosRecibosControl(true)">Todos</button>
             <span class="text-muted">|</span>
             <button type="button" class="text-danger" onclick="seleccionarTodosRecibosControl(false)">Ninguno</button>
         </span>
-    </div>`;
+    </div>
+    <div id="msgSinResultadosFiltroCtrl" class="text-muted text-center py-2 small d-none">Sin recibos de Depósito de Control que coincidan con la búsqueda.</div>`;
 
-    filtrados.forEach(r => {
+    recibosControlDisponiblesCache.forEach(r => {
         const isChecked = preSet && preSet.has(String(r.folio));
         const isComp = (r.estatus_custodia === 'COMPENSADO') && !isChecked;
         const depFmt = formatter.format(r.monto_deposito || 0);
@@ -2174,9 +2171,10 @@ function renderListaRecibosControl(preSet) {
         } else if (r.estatus_custodia === 'PARCIAL') {
             badgeEst = `<span class="gasto-pill-soft gasto-pill-info ms-1">PARCIAL (Saldo: ${salFmt})</span>`;
         }
+        const searchHay = `${r.folio || ''} ${r.paciente || ''} ${r.habitacion || ''} ${r.concepto || ''} ${r.fecha || ''}`.toLowerCase().replace(/"/g, '&quot;');
 
         html += `
-        <div class="gasto-recibo-item ${isComp ? 'is-disabled' : ''}">
+        <div class="gasto-recibo-item ${isComp ? 'is-disabled' : ''}" data-search="${searchHay}">
             <input class="form-check-input gasto-recibo-check chk-recibo-control" type="checkbox"
                 value="${r.folio}" id="chk_ctrl_${r.id_recibo}"
                 data-folio="${r.folio}"
@@ -2206,13 +2204,24 @@ function renderListaRecibosControl(preSet) {
         </div>`;
     });
     menu.innerHTML = html;
+    filtrarListaRecibosControl();
     if (preSet && preSet.size > 0) onToggleReciboControl(true);
 }
 
 window.filtrarListaRecibosControl = function() {
-    const checkedNow = new Set();
-    document.querySelectorAll('#menuRecibosControlCheckboxes .chk-recibo-control:checked').forEach(cb => checkedNow.add(cb.getAttribute('data-folio')));
-    renderListaRecibosControl(checkedNow);
+    const q = (document.getElementById('iptFiltroRecibosControl')?.value || '').trim().toLowerCase();
+    const items = document.querySelectorAll('#menuRecibosControlCheckboxes .gasto-recibo-item');
+    let visibles = 0;
+    items.forEach(item => {
+        const hay = item.getAttribute('data-search') || '';
+        const match = (!q || hay.includes(q));
+        item.classList.toggle('d-none', !match);
+        if (match) visibles++;
+    });
+    const lblCount = document.getElementById('lblCountRecibosControlVisibles');
+    if (lblCount) lblCount.textContent = `${visibles} depósito(s) mostrado(s)`;
+    const msgEmpty = document.getElementById('msgSinResultadosFiltroCtrl');
+    if (msgEmpty) msgEmpty.classList.toggle('d-none', visibles > 0);
 };
 
 window.onToggleReciboControl = function(isInitialLoad) {
@@ -2269,11 +2278,29 @@ window.onToggleReciboControl = function(isInitialLoad) {
     if (count > 1) {
         restaurarCampoProveedorGasto(false);
         if (txtVarDet) txtVarDet.textContent = `${count} recibos — se imprimen todos en el comprobante`;
-        if (iptProv && beneficiariosTexto) iptProv.value = beneficiariosTexto;
+        if (iptProv && beneficiariosTexto) {
+            iptProv.value = beneficiariosTexto;
+            iptProv.dataset.autoFilled = 'true';
+        }
     } else {
         restaurarCampoProveedorGasto(true);
         if (count === 1 && !isInitialLoad && iptProv && beneficiariosTexto) {
             iptProv.value = beneficiariosTexto;
+            iptProv.dataset.autoFilled = 'true';
+        } else if (count === 0 && !isInitialLoad) {
+            if (iptProv && (iptProv.dataset.autoFilled === 'true' || iptProv.value.includes(' / '))) {
+                iptProv.value = '';
+                iptProv.dataset.autoFilled = 'false';
+            }
+            const iptMontoZero = document.getElementById('monto_gasto');
+            if (iptMontoZero && iptMontoZero.dataset.autoFilled === 'true') {
+                iptMontoZero.value = '';
+                iptMontoZero.dataset.autoFilled = 'false';
+            }
+            const iptConcZero = document.getElementById('concepto_gasto');
+            if (iptConcZero && iptConcZero.value.startsWith('REEMBOLSO DEPOSITO CONTROL')) {
+                iptConcZero.value = '';
+            }
         }
     }
 
@@ -2573,7 +2600,7 @@ window.editarGastoUi = async function(id) {
     onOrigenGastoChange();
     if (g.id_cat) {
         document.getElementById('cat_gasto').value = g.id_cat;
-        filtrarSubcategorias();
+        filtrarSubcategorias(true);
         if (g.id_subcat) {
             document.getElementById('subcat_gasto').value = g.id_subcat;
             filtrarSubcategorias3();
@@ -2696,8 +2723,11 @@ function attachFinanzasListeners() {
                 if (data.success) {
                     bootstrap.Modal.getInstance(document.getElementById('modalGasto')).hide();
                     renderGastos();
-                    if (typeof window.cargarDashboardKPIs === 'function') window.cargarDashboardKPIs();
-                    if (typeof window.cargarCorteCaja === 'function') window.cargarCorteCaja();
+                    const dashIni = document.getElementById('dashFechaInicio')?.value || '';
+                    const dashFin = document.getElementById('dashFechaFin')?.value || '';
+                    if (typeof window.cargarDashboardKPIs === 'function') window.cargarDashboardKPIs(dashIni, dashFin);
+                    const tabCcEl = document.getElementById('tab_corte_caja');
+                    if (typeof window.cargarCorteCaja === 'function' && tabCcEl && !tabCcEl.classList.contains('d-none')) window.cargarCorteCaja();
                     Swal.fire({icon: 'success', title: 'Éxito', text: data.message, timer: 1500, showConfirmButton: false});
                 } else {
                     Swal.fire({icon: 'error', title: 'Validación / Error', text: data.message});
@@ -2735,7 +2765,11 @@ window.eliminarGasto = function(id) {
                 const data = await res.json();
                 if (data.success) {
                     renderGastos();
-                    if (typeof window.cargarDashboardKPIs === 'function') window.cargarDashboardKPIs();
+                    const dashIniDel = document.getElementById('dashFechaInicio')?.value || '';
+                    const dashFinDel = document.getElementById('dashFechaFin')?.value || '';
+                    if (typeof window.cargarDashboardKPIs === 'function') window.cargarDashboardKPIs(dashIniDel, dashFinDel);
+                    const tabCcDel = document.getElementById('tab_corte_caja');
+                    if (typeof window.cargarCorteCaja === 'function' && tabCcDel && !tabCcDel.classList.contains('d-none')) window.cargarCorteCaja();
                     Swal.fire({icon: 'success', title: 'Eliminado', text: data.message, timer: 1500, showConfirmButton: false});
                 } else {
                     Swal.fire({icon: 'error', title: 'Error', text: data.message});

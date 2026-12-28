@@ -506,3 +506,11 @@ Para garantizar la máxima integridad contable y apego al control de acceso basa
   - Icono de bote de basura (`bi-trash3`) junto al engrane de *Categoría Principal* para restablecer el formulario en un clic (`limpiarFormularioGasto()`).
   - En **Honorarios Médicos**, `#wrapSelectorRecibosHonorarios` permanece oculto cuando el médico seleccionado tiene `0` recibos automáticos y se muestra automáticamente cuando existen resultados o se adjunta un folio manual (`Enter` seguro en `#iptBuscarFolioHon`).
   - En **Reembolso de Control**, al seleccionar `2+` recibos se oculta el input `#proveedor_gasto` y se exhibe la etiqueta limpia **`Varios`** (`#badgeProveedorVarios`), conservando internamente todos los beneficiarios únicos para su impresión íntegra en el comprobante.
+
+### 18.5 Endurecimiento RBAC e Integridad Operativa (Auditoría QA `Recepcionista`)
+- **Integridad Referencial en Honorarios (`api/finanzas_api.pl`):** `action=save_gasto` valida obligatoriamente que todo folio vinculado en `recibos_asociados` exista como recibo **activo** (`estatus != Cancelado`) dentro de `folios_recibos_privados.dat` del tenant actual antes del chequeo anti-doble pago.
+- **Propiedad y Aislamiento Multi-Tenant en Edición/Borrado (`api/finanzas_api.pl`):** Tanto la actualización (`save_gasto` con `id_gasto`) como la eliminación (`delete_gasto`) operan con bloqueo exclusivo (`LOCK_EX`), validan pertenencia al tenant (`id_negocio`) y, para el rol `Recepcionista`, restringen edición y borrado estrictamente a los egresos creados por la propia usuaria (`ID_CREADOR`).
+- **Estabilidad Frontend en `#modalGasto` (`js/estado_cuenta_spa.js`):**
+  - El buscador `#iptFiltroRecibosControl` filtra por visibilidad CSS (`d-none` sobre `.gasto-recibo-item`) sin destruir el DOM, preservando siempre selecciones múltiples acumuladas al buscar varios folios.
+  - `editarGastoUi()` suprime el disparo redundante de modalidad en `filtrarSubcategorias(true)` evitando condiciones de carrera con `exclude_id_gasto`.
+  - Al guardar o eliminar un egreso se preservan las fechas activas del tablero (`#dashFechaInicio`/`#dashFechaFin`) y solo se recarga Corte de Caja cuando `#tab_corte_caja` está visible; al desmarcar `Ninguno` en Reembolso de Control se limpian los campos auto-llenados.
