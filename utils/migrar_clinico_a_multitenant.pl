@@ -32,10 +32,11 @@ $dry_run = 1 if !$dry_run && !$apply;
 
 my $dat_dir = resolver_dat_dir();
 
-# 1. Construir mapas de pertenencia: orgs raíz, usuarios -> org raíz, pacientes -> org raíz
+# 1. Construir mapas de pertenencia: orgs raíz, usuarios -> org raíz, pacientes -> org raíz, campañas -> org raíz
 my %orgs_raiz  = ();
 my %org_by_uid = ();
 my %org_by_pid = ();
+my %org_by_cmp = ();
 
 my $neg_file = File::Spec->catfile($dat_dir, 'negocios.dat');
 if (-e $neg_file && open(my $nf, '<:encoding(UTF-8)', $neg_file)) {
@@ -68,6 +69,22 @@ if (-e $usr_file && open(my $uf, '<:encoding(UTF-8)', $usr_file)) {
         $org_by_uid{$uid} = $raiz if $uid ne '' && $raiz ne '0';
     }
     close($uf);
+}
+
+my $cmp_file = File::Spec->catfile($dat_dir, 'campanas_comunicacion.dat');
+if (-e $cmp_file && open(my $cf, '<:encoding(UTF-8)', $cmp_file)) {
+    <$cf>;
+    while (my $ln = <$cf>) {
+        $ln =~ s/\r?\n$//;
+        next if $ln =~ /^\s*$/;
+        my @f = split /\|/, $ln, -1;
+        next unless @f >= 7;
+        my $cid   = $f[0] // '';
+        my $c_org = $f[6] // '0';
+        my $raiz  = resolver_id_raiz_tenant($c_org, $dat_dir);
+        $org_by_cmp{$cid} = $raiz if $cid ne '' && $raiz ne '0';
+    }
+    close($cf);
 }
 
 # Cargar mapa de pacientes desde bóvedas existentes + índice + legado
@@ -137,7 +154,14 @@ my %resolvers = (
     'estudios.dat'           => sub { my $c = shift; resolve_org_clean('', $c->[1], '') },
     'archivos_pacientes.dat' => sub { my $c = shift; resolve_org_clean($c->[2], $c->[1], $c->[10]) },
     'quirofano.dat'          => sub { my $c = shift; resolve_org_clean($c->[1], $c->[2], $c->[3]) },
-    'historial_correos.dat'  => sub { my $c = shift; resolve_org_clean('', $c->[1], '') },
+    'historial_correos.dat'  => sub {
+        my $c = shift;
+        my $p1 = $c->[1] // '';
+        if ($p1 =~ /^(CMP_\d+_\d+)/ && exists $org_by_cmp{$1}) {
+            return $org_by_cmp{$1};
+        }
+        return resolve_org_clean('', $p1, '');
+    },
 );
 
 my @tablas = sort keys %TABLAS_CLINICAS_HEADERS;
@@ -161,12 +185,22 @@ for my $tbl (@tablas) {
         while (my $ln = <$fh>) {
             $ln =~ s/\r?\n$//;
             if ($first) {
-                $plan_hdr{$tbl} = $ln if $ln ne '';
+                if ($ln ne '') {
+                    my $c_src = scalar(split /\|/, $ln, -1);
+                    my $c_can = scalar(split /\|/, $plan_hdr{$tbl}, -1);
+                    $plan_hdr{$tbl} = $ln if $c_src >= $c_can;
+                }
                 $first = 0;
                 next;
             }
             next if $ln =~ /^\s*$/;
             my @cols = split /\|/, $ln, -1;
+            # Normalizar fila recorrida histórica en citas.dat (estado duplicado en col 9)
+            if ($tbl eq 'citas.dat' && @cols == 16 && ($cols[9] // '') =~ /^Consulta en proceso$/i && ($cols[14] // '') !~ /^\d+$/ && ($cols[15] // '') =~ /^\d+$/) {
+                splice(@cols, 9, 1); # quita estado duplicado en col 9
+                push @cols, '';      # restaura col 15 (elaborado_por)
+                $ln = join('|', @cols);
+            }
             my $org  = $resolvers{$tbl}->(\@cols);
             $orgs_raiz{$org} = 1 if $org ne '0';
             push @{ $plan_data{$tbl}{$org} }, $ln;
