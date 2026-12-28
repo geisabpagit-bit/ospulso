@@ -14,6 +14,7 @@ use open qw(:std :utf8);
 
 use lib "$FindBin::Bin/..";
 require File::Spec->catfile($FindBin::Bin, '..', 'auth', 'check_session.pl');
+use utils::finanzas_control_utils qw(clasificar_recibo_deposito_control);
 
 my $sd = check_session();
 my $q  = $sd->{q};
@@ -131,7 +132,24 @@ sub leer_recibos_archivo {
     return @rows;
 }
 
-my @recibos_priv = leer_recibos_archivo($priv_file, \%sucursales_ids);
+my @recibos_priv_raw = leer_recibos_archivo($priv_file, \%sucursales_ids);
+my @recibos_priv     = ();
+my @depositos_ctrl_priv = ();
+for my $rp (@recibos_priv_raw) {
+    my $cls_rp = clasificar_recibo_deposito_control($rp->{CONCEPTO} // '', $rp->{ITEMS_JSON} // '', $rp->{TOTAL_ABONOS} || 0);
+    if ($cls_rp->{es_deposito_control}) {
+        my %dep_copy = %$rp;
+        $dep_copy{MONTO_CONTROL} = $cls_rp->{monto_control};
+        push @depositos_ctrl_priv, \%dep_copy;
+        if ($cls_rp->{es_mixto} && $cls_rp->{monto_operativo} > 0) {
+            $rp->{TOTAL_ABONOS} = $cls_rp->{monto_operativo};
+            $rp->{TOTAL_CARGOS} = $cls_rp->{monto_operativo};
+            push @recibos_priv, $rp;
+        }
+    } else {
+        push @recibos_priv, $rp;
+    }
+}
 my @recibos_pub  = leer_recibos_archivo($pub_file, \%sucursales_ids);
 
 
@@ -141,7 +159,7 @@ my %semanas_map = ();
 my %meses_map   = ();
 my %anos_map    = ();
 
-for my $r (@recibos_priv, @recibos_pub) {
+for my $r (@recibos_priv, @recibos_pub, @depositos_ctrl_priv) {
     my $fecha = $r->{FECHA} // '';
     next unless ($fecha =~ /^(\d{4})-(\d{2})-(\d{2})$/);
     my ($anio, $mes, $dia) = ($1, $2, $3);
@@ -258,6 +276,12 @@ sub coincide_periodo {
 
 my @priv_activa = grep { coincide_periodo($_, $tipo_periodo, $periodo_activo) } @recibos_priv;
 my @pub_activa  = grep { coincide_periodo($_, $tipo_periodo, $periodo_activo) } @recibos_pub;
+my @dep_ctrl_activa = grep { coincide_periodo($_, $tipo_periodo, $periodo_activo) } @depositos_ctrl_priv;
+my $tot_depositos_control_periodo = 0;
+for (@dep_ctrl_activa) {
+    next if (($_->{ESTATUS} // '') =~ /Cancelado/i);
+    $tot_depositos_control_periodo += ($_->{MONTO_CONTROL} || 0);
+}
 
 my @priv_previa = grep { coincide_periodo($_, $tipo_periodo, $periodo_previo) } @recibos_priv;
 my @pub_previa  = grep { coincide_periodo($_, $tipo_periodo, $periodo_previo) } @recibos_pub;
@@ -721,8 +745,9 @@ print encode_json({
     meses_disponibles    => \@meses_disponibles,
     anos_disponibles     => \@anos_disponibles,
     kpis => {
-        flujo_privado       => $tot_priv_abonos,
-        cargos_publicos     => $tot_pub_cargos,
+        flujo_privado             => $tot_priv_abonos,
+        depositos_control_periodo => sprintf("%.2f", $tot_depositos_control_periodo) + 0,
+        cargos_publicos           => $tot_pub_cargos,
         valor_bruto_total   => $valor_bruto_total,
         total_recibos       => $total_recibos_activa,
         recibos_privados    => scalar(@priv_activa),

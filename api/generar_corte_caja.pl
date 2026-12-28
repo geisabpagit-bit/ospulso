@@ -11,6 +11,14 @@ use lib $FindBin::Bin . '/..';
 require "$FindBin::Bin/../auth/check_session.pl";
 use utils::db_manager qw(leer_tabla);
 use utils::pacientes_repo qw(leer_pacientes_para_sesion);
+use utils::finanzas_control_utils qw(
+    reparar_utf8
+    es_categoria_reembolso_control
+    es_origen_caja_fisica
+    clasificar_recibo_deposito_control
+    construir_indice_reembolsos_control
+    normalizar_folio_corto
+);
 
 my $q = CGI->new;
 print $q->header(-type => 'application/json', -charset => 'UTF-8');
@@ -357,17 +365,47 @@ sub resolver_concepto_recibo {
     return $res || 'Servicio General';
 }
 
-# 4. Procesar Ingresos (Recibos Privados)
+# 4. Procesar Ingresos (Recibos Privados) segregando Depósitos de Control (Ingresos Temporales Aislados)
 my $archivo_ingresos = File::Spec->catfile($dat_dir, 'folios_recibos_privados.dat');
 my @ingresos_filtrados = ();
+my @depositos_control_filtrados = ();
 my $total_ingresos = 0;
+my $total_depositos_control = 0;
+my $total_depositos_efectivo = 0;
+my $total_depositos_tarjeta = 0;
+my $total_depositos_otros = 0;
+my %monto_deposito_rec_map = ();
+
+my $es_admin_global_cc = (($session_data->{role} // '') eq 'Administrador Global') ? 1 : 0;
+my $target_org_cc = (defined $id_empresa && $id_empresa ne '') ? $id_empresa : '0';
 
 if (-e $archivo_ingresos) {
     my $ing_data = leer_tabla($archivo_ingresos);
+    # Pre-mapa de montos de depósitos de control históricos para índice de compensación exacto
+    foreach my $f (@$ing_data) {
+        my $id_neg = $f->[2] // ''; $id_neg =~ s/^\s+|\s+$//g;
+        if (defined $id_empresa && $id_empresa ne '' && !$es_admin_global_cc) {
+            next if $id_neg ne $id_empresa;
+        }
+        next if (($f->[14] // '') =~ /Cancelado/i);
+        my $cls_pre = clasificar_recibo_deposito_control($f->[12] // '', $f->[13] // '', $f->[9] || 0);
+        if ($cls_pre->{es_deposito_control} && $cls_pre->{monto_control} > 0) {
+            my $fc = normalizar_folio_corto($f->[1] // '');
+            $monto_deposito_rec_map{$fc} = $cls_pre->{monto_control} if $fc ne '';
+        }
+    }
+
+    my $idx_reemb_cc = construir_indice_reembolsos_control(
+        dat_dir          => $dat_dir,
+        id_empresa       => $target_org_cc,
+        es_admin_global  => $es_admin_global_cc,
+        monto_recibo_map => \%monto_deposito_rec_map
+    );
+
     foreach my $f (@$ing_data) {
         my $id_negocio = $f->[2] // '';
         $id_negocio =~ s/^\s+|\s+$//g;
-        if (defined $id_empresa && $id_empresa ne '' && $session_data->{role} ne 'Administrador Global') {
+        if (defined $id_empresa && $id_empresa ne '' && !$es_admin_global_cc) {
             next if $id_negocio ne $id_empresa;
         }
 
@@ -393,11 +431,8 @@ if (-e $archivo_ingresos) {
         if ($fecha ge $f_inicio && $fecha le $f_fin) {
             my $abono = $f->[9] || 0;
             $abono =~ s/[^\d\.]//g; # limpiar
-            
-            if (!$is_cancelado) {
-                $total_ingresos += $abono;
-            }
-            
+            $abono = ($abono eq '') ? 0 : ($abono + 0);
+
             # Resolver nombre del médico
             my $id_med = $f->[15] || '';
             my $items_raw = $f->[13] || '';
@@ -405,11 +440,7 @@ if (-e $archivo_ingresos) {
 
             # Simplificar Folio (Extraer el último segmento)
             my $folio_raw = $f->[1] || '';
-            my $folio_corto = $folio_raw;
-            if ($folio_raw =~ /([^-]+)$/) {
-                $folio_corto = $1;
-                $folio_corto =~ s/^0+//;
-            }
+            my $folio_corto = normalizar_folio_corto($folio_raw) || $folio_raw;
 
             # Resolver nombre del paciente
             my $id_pac = $f->[5] || '';
@@ -435,23 +466,74 @@ if (-e $archivo_ingresos) {
             } else {
                 $nom_recep = 'Recepción General';
             }
+            my $forma_pago_rec = $f->[10] || 'Efectivo';
 
-            push @ingresos_filtrados, {
-                folio              => $folio_corto || $folio_raw,
-                folio_raw          => $folio_raw,
-                fecha              => $fecha . ' ' . $hora_reg,
-                hora               => $hora_reg,
-                origen             => $origen,
-                paciente           => $nombre_pac,
-                medico             => $nombre_med,
-                concepto           => $concepto_rec,
-                forma_pago         => $f->[10] || 'Efectivo',
-                monto              => $abono,
-                estatus            => $is_cancelado ? 'Cancelado' : 'Activo',
-                motivo             => $is_cancelado ? ($f->[16] || $f->[15] || 'Sin motivo registrado') : '',
-                recepcionista      => $nom_recep,
-                recepcionista_user => $elaborado_por
-            };
+            # Clasificación Canónica: Ingreso Operativo vs Depósito de Control (Custodia Temporal)
+            my $cls_ctrl = clasificar_recibo_deposito_control($f->[12] || '', $items_raw, $abono);
+
+            if ($cls_ctrl->{es_deposito_control}) {
+                my $m_ctrl = $cls_ctrl->{monto_control};
+                if (!$is_cancelado) {
+                    $total_depositos_control += $m_ctrl;
+                    my $fp_l = lc($forma_pago_rec);
+                    if ($fp_l =~ /efectivo/) {
+                        $total_depositos_efectivo += $m_ctrl;
+                    } elsif ($fp_l =~ /tarjeta/) {
+                        $total_depositos_tarjeta += $m_ctrl;
+                    } else {
+                        $total_depositos_otros += $m_ctrl;
+                    }
+                }
+                my $r_info = $idx_reemb_cc->{$folio_corto};
+                my $ya_dev = $r_info ? ($r_info->{monto_reembolsado} + 0) : 0;
+                my $saldo_p = $m_ctrl - $ya_dev;
+                $saldo_p = 0 if $saldo_p < 0.005;
+                my $est_custodia = $is_cancelado ? 'CANCELADO' : ($saldo_p <= 0.009 ? 'COMPENSADO' : ($ya_dev > 0.009 ? 'PARCIAL' : 'PENDIENTE'));
+
+                push @depositos_control_filtrados, {
+                    folio              => $folio_corto,
+                    folio_raw          => $folio_raw,
+                    fecha              => $fecha . ' ' . $hora_reg,
+                    hora               => $hora_reg,
+                    paciente           => $nombre_pac,
+                    habitacion         => $cls_ctrl->{habitacion},
+                    concepto           => $cls_ctrl->{detalle} || $concepto_rec,
+                    forma_pago         => $forma_pago_rec,
+                    monto              => $m_ctrl,
+                    monto_reembolsado  => sprintf("%.2f", $ya_dev) + 0,
+                    saldo_pendiente    => sprintf("%.2f", $saldo_p) + 0,
+                    estatus            => $is_cancelado ? 'Cancelado' : 'Activo',
+                    estatus_custodia   => $est_custodia,
+                    gastos_vinculados  => $r_info ? $r_info->{gastos} : [],
+                    recepcionista      => $nom_recep,
+                    recepcionista_user => $elaborado_por,
+                    es_mixto           => $cls_ctrl->{es_mixto}
+                };
+            }
+
+            # Incluir en Ingresos Operativos si NO es depósito de control puro (o su porción operativa si es mixto)
+            if (!$cls_ctrl->{es_deposito_control} || $cls_ctrl->{es_mixto}) {
+                my $m_op = $cls_ctrl->{es_deposito_control} ? $cls_ctrl->{monto_operativo} : $abono;
+                if (!$is_cancelado) {
+                    $total_ingresos += $m_op;
+                }
+                push @ingresos_filtrados, {
+                    folio              => $folio_corto,
+                    folio_raw          => $folio_raw,
+                    fecha              => $fecha . ' ' . $hora_reg,
+                    hora               => $hora_reg,
+                    origen             => $origen,
+                    paciente           => $nombre_pac,
+                    medico             => $nombre_med,
+                    concepto           => $concepto_rec,
+                    forma_pago         => $forma_pago_rec,
+                    monto              => $m_op,
+                    estatus            => $is_cancelado ? 'Cancelado' : 'Activo',
+                    motivo             => $is_cancelado ? ($f->[16] || $f->[15] || 'Sin motivo registrado') : '',
+                    recepcionista      => $nom_recep,
+                    recepcionista_user => $elaborado_por
+                };
+            }
         }
     }
 }
@@ -742,20 +824,37 @@ if (-e $archivo_publicos) {
     }
 }
 
-# 5. Procesar Egresos (Gastos)
+# 5. Procesar Egresos (Gastos Operativos vs Reembolsos de Control + Segregación Caja Física vs Administración)
 my $archivo_egresos = File::Spec->catfile($dat_dir, 'gastos.dat');
 my @egresos_filtrados = ();
+my @reembolsos_control_filtrados = ();
 my $total_egresos = 0;
+my $total_egresos_caja_fisica = 0;
+my $total_egresos_administracion = 0;
+my $total_reembolsos_control = 0;
+my $total_reembolsos_caja_fisica = 0;
+my $total_reembolsos_administracion = 0;
 
 if (-e $archivo_egresos) {
     my @cat = @{ leer_tabla(File::Spec->catfile($dat_dir, 'categorias.dat')) };
-    my %c_map = map { $_->[0] => $_->[1] } @cat;
+    my (%c_map, %c_fb);
+    for my $c (@cat) {
+        my $biz = $c->[3] // '0'; $biz =~ s/^\s+|\s+$//g;
+        $c_fb{$c->[0]} ||= reparar_utf8($c->[1] // '');
+        $c_map{$c->[0]} = reparar_utf8($c->[1] // '') if ($es_admin_global_cc || $biz eq $target_org_cc);
+    }
+    for my $k (keys %c_fb) { $c_map{$k} = $c_fb{$k} unless exists $c_map{$k}; }
 
     my $od_file = File::Spec->catfile($dat_dir, 'origen_dinero.dat');
-    my %o_map = ();
+    my (%o_map, %o_fb);
     if (-e $od_file) {
         my $od_data = leer_tabla($od_file);
-        %o_map = map { $_->[0] => $_->[1] } @$od_data;
+        for my $o (@$od_data) {
+            my $biz = $o->[3] // '0'; $biz =~ s/^\s+|\s+$//g;
+            $o_fb{$o->[0]} ||= reparar_utf8($o->[1] // '');
+            $o_map{$o->[0]} = reparar_utf8($o->[1] // '') if ($es_admin_global_cc || $biz eq $target_org_cc);
+        }
+        for my $k (keys %o_fb) { $o_map{$k} = $o_fb{$k} unless exists $o_map{$k}; }
     }
 
     my $egr_data = leer_tabla($archivo_egresos);
@@ -769,7 +868,7 @@ if (-e $archivo_egresos) {
             my $g_negocio = $f->[11] // '0';
             $g_negocio =~ s/^\s+|\s+$//g;
             my $creador = $f->[10] // '';
-            if (defined $id_empresa && $id_empresa ne '' && $session_data->{role} ne 'Administrador Global') {
+            if (defined $id_empresa && $id_empresa ne '' && !$es_admin_global_cc) {
                 next if ($g_negocio ne $id_empresa);
             }
 
@@ -779,45 +878,79 @@ if (-e $archivo_egresos) {
 
             my $monto = $f->[6] || 0;
             $monto =~ s/[^\d\.]//g; # limpiar
-            
-            $total_egresos += $monto;
-            
+            $monto = ($monto eq '') ? 0 : ($monto + 0);
+
             my $id_cat = $f->[2] || '';
-            my $concepto = $f->[5] || '';
-            my $proveedor = $f->[7] || '';
+            my $cat_nombre = $c_map{$id_cat} || 'Gasto Operativo';
+            my $concepto = reparar_utf8($f->[5] || '');
+            my $proveedor = reparar_utf8($f->[7] || '');
             my $id_origen = $f->[9] // '';
             $id_origen =~ s/^\s+|\s+$//g;
             my $origen_nombre = $id_origen ? ($o_map{$id_origen} || 'Desconocido') : 'No Especificado';
-          
-            push @egresos_filtrados, {
-                folio         => $f->[0],
-                fecha         => $fecha,
-                categoria     => $c_map{$id_cat} || 'Gasto Operativo',
-                responsable   => $proveedor || 'N/A',
-                concepto      => $concepto,
-                monto         => $monto,
-                id_origen     => $id_origen,
-                origen_nombre => $origen_nombre
+            my $es_caja = es_origen_caja_fisica($origen_nombre);
+            my $rec_asc = $f->[14] // '';
+
+            my $row_obj = {
+                folio             => $f->[0],
+                folio_egr         => ($f->[0] =~ /^\d+$/) ? sprintf("EGR-%05d", $f->[0]) : "EGR-$f->[0]",
+                fecha             => $fecha,
+                categoria         => $cat_nombre,
+                responsable       => $proveedor || 'N/A',
+                concepto          => $concepto,
+                monto             => $monto,
+                id_origen         => $id_origen,
+                origen_nombre     => $origen_nombre,
+                es_caja_fisica    => $es_caja,
+                recibos_asociados => $rec_asc
             };
+
+            if (es_categoria_reembolso_control($cat_nombre)) {
+                $total_reembolsos_control += $monto;
+                if ($es_caja) {
+                    $total_reembolsos_caja_fisica += $monto;
+                } else {
+                    $total_reembolsos_administracion += $monto;
+                }
+                push @reembolsos_control_filtrados, $row_obj;
+            } else {
+                $total_egresos += $monto;
+                if ($es_caja) {
+                    $total_egresos_caja_fisica += $monto;
+                } else {
+                    $total_egresos_administracion += $monto;
+                }
+                push @egresos_filtrados, $row_obj;
+            }
         }
     }
 }
 
 # 6. Responder JSON
 print encode_json({
-    ok                 => JSON::true,
-    ingresos           => \@ingresos_filtrados,
-    egresos            => \@egresos_filtrados,
-    cxc                => \@cxc_filtrados,
-    total_ingresos     => $total_ingresos,
-    total_egresos      => $total_egresos,
-    total_cxc          => $total_cxc,
-    responsable_login  => $responsable_login,
-    es_admin           => ($session_data->{role} =~ /Administrador/i) ? 1 : 0,
-    role               => $session_data->{role} || '',
-    logo_url           => $negocio_logo_url,
-    negocio_nombre     => $negocio_nombre,
-    direccion_sucursal => $direccion_sucursal,
-    fecha_hora_larga   => $fecha_hora_larga
+    ok                              => JSON::true,
+    ingresos                        => \@ingresos_filtrados,
+    egresos                         => \@egresos_filtrados,
+    cxc                             => \@cxc_filtrados,
+    depositos_control               => \@depositos_control_filtrados,
+    reembolsos_control              => \@reembolsos_control_filtrados,
+    total_ingresos                  => $total_ingresos,
+    total_egresos                   => $total_egresos,
+    total_egresos_caja_fisica       => $total_egresos_caja_fisica,
+    total_egresos_administracion    => $total_egresos_administracion,
+    total_depositos_control         => $total_depositos_control,
+    total_depositos_efectivo        => $total_depositos_efectivo,
+    total_depositos_tarjeta         => $total_depositos_tarjeta,
+    total_depositos_otros           => $total_depositos_otros,
+    total_reembolsos_control        => $total_reembolsos_control,
+    total_reembolsos_caja_fisica    => $total_reembolsos_caja_fisica,
+    total_reembolsos_administracion => $total_reembolsos_administracion,
+    total_cxc                       => $total_cxc,
+    responsable_login               => $responsable_login,
+    es_admin                        => ($session_data->{role} =~ /Administrador/i) ? 1 : 0,
+    role                            => $session_data->{role} || '',
+    logo_url                        => $negocio_logo_url,
+    negocio_nombre                  => $negocio_nombre,
+    direccion_sucursal              => $direccion_sucursal,
+    fecha_hora_larga                => $fecha_hora_larga
 });
 1;

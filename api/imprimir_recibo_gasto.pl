@@ -9,6 +9,13 @@ use FindBin;
 use JSON qw(decode_json);
 use MIME::Base64 qw(encode_base64);
 use lib "$FindBin::Bin/..";
+use utils::finanzas_control_utils qw(
+    es_categoria_reembolso_control
+    es_categoria_honorarios
+    es_origen_caja_fisica
+    extraer_folios_de_texto
+    normalizar_folio_corto
+);
 
 my $script_dir = $FindBin::Bin;
 require File::Spec->catfile($FindBin::Bin, '..', 'auth', 'check_session.pl');
@@ -455,11 +462,9 @@ $gasto->{concepto} = reparar_utf8($gasto->{concepto});
 $elaborado_por = reparar_utf8($elaborado_por);
 
 # Inferencia de Recibos Asociados desde el Concepto si no se guardaron en la columna
-if (!$gasto->{recibos_asociados} && $gasto->{concepto} =~ /Recibos:\s*#?([0-9,\s#]+)\)/i) {
-    my $f_str = $1;
-    $f_str =~ s/#//g;
-    $f_str =~ s/\s+//g;
-    $gasto->{recibos_asociados} = $f_str;
+if (!$gasto->{recibos_asociados}) {
+    my @fol_inf = extraer_folios_de_texto($gasto->{concepto});
+    $gasto->{recibos_asociados} = join(',', @fol_inf) if @fol_inf;
 }
 
 # Breadcrumb jerárquico de categorías
@@ -588,14 +593,232 @@ if (!$medico_nombre_res && ($gasto->{proveedor} =~ /^(DR|DRA|M[EÉ]DICO|LIC)/i |
     }
 }
 
-# Preparar bloque HTML para honorarios si existen datos
+# Preparar bloque HTML unificado estilo Imagen 4 (Reembolso de Control vs Honorarios Médicos)
 my $bloque_honorarios_html = '';
-my $es_cat_honorarios = ($cat_nombre =~ /honorarios/i || $cat_nombre =~ /consultas?\s*especialidad/i || $cat_nombre =~ /consultas?\s*generales?/i) ? 1 : 0;
+my $es_cat_reembolso_control = es_categoria_reembolso_control($cat_nombre);
+my $es_cat_honorarios        = (!$es_cat_reembolso_control && es_categoria_honorarios($cat_nombre)) ? 1 : 0;
+my $es_origen_fisico         = es_origen_caja_fisica($origen_nombre);
 
-my $proveedor_label = 'Proveedor / Beneficiario :';
+my $subtitulo_comprobante = $es_cat_reembolso_control
+    ? 'COMPROBANTE DE DEVOLUCIÓN DE DEPÓSITO EN GARANTÍA'
+    : 'COMPROBANTE DE EGRESO Y GASTO OPERATIVO';
+
+my $badge_estado_html = $es_cat_reembolso_control
+    ? ($es_origen_fisico
+        ? '<span style="margin-top: 4px; display: inline-block; font-size: 8.5px; color: #059669; font-weight: bold; background: #ecfdf5; border: 1px solid #a7f3d0; padding: 1px 6px; border-radius: 3px;">DEVUELTO / COMPENSADO</span>'
+        : '<span style="margin-top: 4px; display: inline-block; font-size: 8.5px; color: #0369a1; font-weight: bold; background: #e0f2fe; border: 1px solid #bae6fd; padding: 1px 6px; border-radius: 3px;">COMPENSADO / ADMINISTRACIÓN</span>')
+    : ($es_origen_fisico
+        ? '<span style="margin-top: 4px; display: inline-block; font-size: 8.5px; color: #059669; font-weight: bold; background: #ecfdf5; border: 1px solid #a7f3d0; padding: 1px 6px; border-radius: 3px;">APLICADO / PAGADO</span>'
+        : '<span style="margin-top: 4px; display: inline-block; font-size: 8.5px; color: #0369a1; font-weight: bold; background: #e0f2fe; border: 1px solid #bae6fd; padding: 1px 6px; border-radius: 3px;">AUTORIZADO / PAGO ADMINISTRACIÓN</span>');
+
+my $etiqueta_total_box = $es_cat_reembolso_control ? 'TOTAL DEVUELTO' : 'TOTAL PAGADO';
+my $tipo_transaccion_txt = $es_cat_reembolso_control
+    ? ($es_origen_fisico
+        ? 'Devolución de Depósito en Garantía (Custodia - Caja Física)'
+        : "Devolución de Depósito en Garantía (Cubierto por $origen_nombre)")
+    : ($es_origen_fisico
+        ? 'Salida Operativa de Caja'
+        : "Egreso Operativo (Cubierto por $origen_nombre — No descuenta Caja Física)");
+
+my $firma_recibe_rol = $es_cat_reembolso_control
+    ? 'Recibe Conforme (Paciente / Beneficiario)'
+    : 'Recibe Conforme (Beneficiario)';
+
+my $proveedor_label = $es_cat_reembolso_control ? 'Paciente / Beneficiario :' : 'Proveedor / Beneficiario :';
 my $es_mismo_medico = 0;
 
-if ($es_cat_honorarios || $medico_nombre_res || $especialidad_nombre_res || $gasto->{recibos_asociados}) {
+# Helper para construir la tabla de Recibos Amparados (Estándar Imagen 4)
+my $construir_tabla_recibos = sub {
+    my ($modo) = @_; # 'reembolso' o 'honorarios'
+    return '' unless $gasto->{recibos_asociados};
+
+    my @fol_arr = grep { $_ ne '' } map { normalizar_folio_corto($_) } split(/\s*,\s*/, $gasto->{recibos_asociados});
+    return '' unless @fol_arr;
+    my %fol_lookup = map { $_ => 1 } @fol_arr;
+
+    # 1. Cargar Mapa de Pacientes Privados de la Organización
+    my %pac_map = ();
+    my $cat_clues = $negocio->{clues} || 'QTSMP000116';
+    my $pac_file = File::Spec->catfile($script_dir, '..', 'dat', 'catalogos_CLUE', $cat_clues, "pacientes_privados_${cat_clues}.dat");
+    if (-e $pac_file && open(my $fp, '<:encoding(UTF-8)', $pac_file)) {
+        <$fp>;
+        while (my $lp = <$fp>) {
+            chomp $lp;
+            my @f = split /\|/, $lp, -1;
+            $pac_map{$f[0]} = $f[1] if @f >= 2 && $f[0];
+        }
+        close $fp;
+    }
+
+    # 2. Cargar Fallback desde estado_cuenta.dat
+    my %edo_pac = ();
+    my $edo_file = File::Spec->catfile($script_dir, '..', 'dat', 'estado_cuenta.dat');
+    if (-e $edo_file && open(my $fe_edo, '<:encoding(UTF-8)', $edo_file)) {
+        <$fe_edo>;
+        while (my $le = <$fe_edo>) {
+            chomp $le;
+            my @f = split /\|/, $le, -1;
+            my $f_key = normalizar_folio_corto($f[0] // '');
+            if ($f_key && $f[11] && !$edo_pac{$f_key}) {
+                $edo_pac{$f_key} = $f[11];
+            } elsif ($f_key && $f[10] && $f[10] =~ /Paciente:\s*([^\|]+)/i && !$edo_pac{$f_key}) {
+                my $np = $1;
+                $np =~ s/^\s+|\s+$//g;
+                $edo_pac{$f_key} = $np;
+            }
+        }
+        close $fe_edo;
+    }
+
+    # 3. Consultar folios_recibos_privados.dat (aislado por negocio)
+    my %recibos_data = ();
+    my $rf_file = File::Spec->catfile($script_dir, '..', 'dat', 'folios_recibos_privados.dat');
+    if (-e $rf_file && open(my $frf, '<:encoding(UTF-8)', $rf_file)) {
+        <$frf>;
+        while (my $lrf = <$frf>) {
+            chomp $lrf;
+            my @r = split /\|/, $lrf, -1;
+            my $r_neg = $r[2] // '0'; $r_neg =~ s/^\s+|\s+$//g;
+            if ($target_negocio_id ne '' && $r_neg ne $target_negocio_id && !($target_negocio_id eq '0' && $r_neg eq '')) {
+                next;
+            }
+            my $fol = normalizar_folio_corto($r[1] // '');
+            if ($fol_lookup{$fol}) {
+                my $id_pac = $r[5] // '';
+                my $pac_nom = $pac_map{$id_pac} || $edo_pac{$fol} || $id_pac || 'PACIENTE GENERAL';
+                my $conc = '';
+                if ($r[13]) {
+                    eval {
+                        my $items = JSON::decode_json($r[13]);
+                        if (ref($items) eq 'ARRAY' && @$items) {
+                            my @noms = grep { $_ ne '' } map { $_->{nombre} || $_->{concepto} || '' } @$items;
+                            $conc = join(' / ', @noms) if @noms;
+                        }
+                    };
+                }
+                $conc ||= $r[12] || ($modo eq 'reembolso' ? 'Depósito de Control' : 'Consulta Médica');
+                $conc =~ s/^\s+|\s+$//g;
+                my $monto_rec = $r[9] // $r[8] // 0;
+                $monto_rec =~ s/[^\d\.]//g;
+                $monto_rec = ($monto_rec eq '') ? 0 : ($monto_rec + 0);
+                $recibos_data{$fol} = {
+                    folio    => $fol,
+                    fecha    => $r[6] // '',
+                    hora     => $r[7] // '',
+                    paciente => uc(reparar_utf8($pac_nom)),
+                    concepto => reparar_utf8($conc),
+                    monto    => $monto_rec
+                };
+            }
+        }
+        close $frf;
+    }
+
+    my $filas_html = '';
+    my $suma_recibos = 0;
+    for my $fol (@fol_arr) {
+        my $info = $recibos_data{$fol};
+        if ($info) {
+            $suma_recibos += $info->{monto};
+            my $monto_rec_fmt = formato_moneda($info->{monto});
+            $filas_html .= qq{
+                <tr style="border-bottom: 1px solid #e2e8f0;">
+                    <td style="padding: 5px 8px; font-weight: 700; color: #0A2A66; white-space: nowrap;">#$info->{folio}</td>
+                    <td style="padding: 5px 8px; color: #475569; white-space: nowrap;">$info->{fecha}</td>
+                    <td style="padding: 5px 8px; font-weight: 600; text-transform: uppercase; color: #1e293b;">$info->{paciente}</td>
+                    <td style="padding: 5px 8px; color: #334155;">$info->{concepto}</td>
+                    <td style="padding: 5px 8px; text-align: right; font-weight: 700; color: #059669; white-space: nowrap;">$monto_rec_fmt</td>
+                </tr>
+            };
+        } else {
+            my $lbl_fb = ($modo eq 'reembolso') ? 'Comprobante de depósito compensado' : 'Comprobante de ingreso liquidado';
+            $filas_html .= qq{
+                <tr style="border-bottom: 1px solid #e2e8f0;">
+                    <td style="padding: 5px 8px; font-weight: 700; color: #0A2A66;">#$fol</td>
+                    <td colspan="4" style="padding: 5px 8px; color: #64748b; font-style: italic;">$lbl_fb</td>
+                </tr>
+            };
+        }
+    }
+
+    my $suma_fmt = formato_moneda($suma_recibos);
+    my $lbl_tot_rec = ($modo eq 'reembolso') ? 'Total Depósito(s) Recibido(s):' : 'Total Recibos Cobrados:';
+    my $lbl_ret     = ($modo eq 'reembolso') ? 'Retención por Daño / Extravío:' : 'Comisión / Retención Clínica:';
+    my $lbl_neto    = ($modo eq 'reembolso') ? 'Neto Devuelto al Paciente:' : 'Neto Liquidado al Médico:';
+    my $col_conc    = ($modo eq 'reembolso') ? 'Control / Habitación' : 'Servicio / Concepto';
+    my $nota_pie    = ($modo eq 'reembolso')
+        ? 'Comprobantes de depósito en garantía compensados y devueltos en este egreso de custodia.'
+        : 'Comprobantes de ingreso liquidados correspondientes a los honorarios médicos amparados en este egreso.';
+
+    my $pie_recibos_html = qq{
+        <tr style="background: #f8fafc; font-weight: bold; border-top: 1px solid #cbd5e1;">
+            <td colspan="4" style="padding: 5px 8px; text-align: right; color: #475569; font-size: 10px;">$lbl_tot_rec</td>
+            <td style="padding: 5px 8px; text-align: right; color: #047857; font-size: 10.5px;">$suma_fmt</td>
+        </tr>
+    };
+
+    if ($suma_recibos > 0 && $monto_num > 0) {
+        my $dif = $suma_recibos - $monto_num;
+        if ($dif > 0.01) {
+            my $dif_fmt = formato_moneda($dif);
+            $pie_recibos_html .= qq{
+                <tr style="background: #fff; font-size: 9.5px; color: #b91c1c;">
+                    <td colspan="4" style="padding: 4px 8px; text-align: right;">$lbl_ret</td>
+                    <td style="padding: 4px 8px; text-align: right;">-$dif_fmt</td>
+                </tr>
+                <tr style="background: #ecfdf5; font-weight: bold; color: #065f46;">
+                    <td colspan="4" style="padding: 5px 8px; text-align: right; font-size: 10px;">$lbl_neto</td>
+                    <td style="padding: 5px 8px; text-align: right; font-size: 11px;">$monto_formateado</td>
+                </tr>
+            };
+        } else {
+            my $sin_ret_txt = ($modo eq 'reembolso') ? '$0.00 (Devolución íntegra)' : '$0.00 (Sin retención)';
+            $pie_recibos_html .= qq{
+                <tr style="background: #fff; font-size: 9.5px; color: #64748b;">
+                    <td colspan="4" style="padding: 4px 8px; text-align: right;">$lbl_ret</td>
+                    <td style="padding: 4px 8px; text-align: right;">$sin_ret_txt</td>
+                </tr>
+                <tr style="background: #ecfdf5; font-weight: bold; color: #065f46;">
+                    <td colspan="4" style="padding: 5px 8px; text-align: right; font-size: 10px;">$lbl_neto</td>
+                    <td style="padding: 5px 8px; text-align: right; font-size: 11px;">$monto_formateado</td>
+                </tr>
+            };
+        }
+    }
+
+    my $lbl_rec_celda = ($modo eq 'reembolso') ? 'Depósitos Compensados :' : 'Recibos Amparados :';
+    return qq{
+        <tr>
+            <td class="info-label-cell" style="vertical-align: top;">$lbl_rec_celda</td>
+            <td colspan="2" style="padding: 6px 8px; background: #fff;">
+                <table style="width: 100%; border-collapse: collapse; font-size: 9.5px; background: #fff; border: 1px solid #cbd5e1; border-radius: 4px; overflow: hidden;">
+                    <thead>
+                        <tr style="background: #f1f5f9; color: #0A2A66; font-weight: bold; border-bottom: 1px solid #cbd5e1; font-size: 9px; text-transform: uppercase;">
+                            <th style="padding: 5px 8px; text-align: left; width: 14%;">Folio</th>
+                            <th style="padding: 5px 8px; text-align: left; width: 14%;">Fecha</th>
+                            <th style="padding: 5px 8px; text-align: left; width: 34%;">Paciente</th>
+                            <th style="padding: 5px 8px; text-align: left; width: 24%;">$col_conc</th>
+                            <th style="padding: 5px 8px; text-align: right; width: 14%;">Importe</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        $filas_html
+                    </tbody>
+                    <tfoot>
+                        $pie_recibos_html
+                    </tfoot>
+                </table>
+                <div style="margin-top: 4px; font-size: 8.5px; color: #64748b;">
+                    $nota_pie
+                </div>
+            </td>
+        </tr>
+    };
+};
+
+if ($es_cat_reembolso_control) {
+    $bloque_honorarios_html = $construir_tabla_recibos->('reembolso');
+} elsif ($es_cat_honorarios || $medico_nombre_res || $especialidad_nombre_res || $gasto->{recibos_asociados}) {
     my $med_display = uc(reparar_utf8($medico_nombre_res || $gasto->{proveedor} || 'NO ESPECIFICADO'));
     my $esp_display = uc(reparar_utf8($especialidad_nombre_res || 'CONSULTA MÉDICA'));
     
@@ -611,161 +834,7 @@ if ($es_cat_honorarios || $medico_nombre_res || $especialidad_nombre_res || $gas
         $proveedor_label = 'Médico / Beneficiario :';
     }
     
-    my $rec_row = '';
-    if ($gasto->{recibos_asociados}) {
-        my @fol_arr = grep { $_ ne '' } split(/\s*,\s*/, $gasto->{recibos_asociados});
-        my %fol_lookup = map { $_ => 1 } @fol_arr;
-        
-        # 1. Cargar Mapa de Pacientes Privados de la Organización
-        my %pac_map = ();
-        my $cat_clues = $negocio->{clues} || 'QTSMP000116';
-        my $pac_file = File::Spec->catfile($script_dir, '..', 'dat', 'catalogos_CLUE', $cat_clues, "pacientes_privados_${cat_clues}.dat");
-        if (-e $pac_file && open(my $fp, '<:encoding(UTF-8)', $pac_file)) {
-            <$fp>;
-            while (my $lp = <$fp>) {
-                chomp $lp;
-                my @f = split /\|/, $lp, -1;
-                $pac_map{$f[0]} = $f[1] if @f >= 2 && $f[0];
-            }
-            close $fp;
-        }
-        
-        # 2. Cargar Fallback desde estado_cuenta.dat
-        my %edo_pac = ();
-        my $edo_file = File::Spec->catfile($script_dir, '..', 'dat', 'estado_cuenta.dat');
-        if (-e $edo_file && open(my $fe_edo, '<:encoding(UTF-8)', $edo_file)) {
-            <$fe_edo>;
-            while (my $le = <$fe_edo>) {
-                chomp $le;
-                my @f = split /\|/, $le, -1;
-                if ($f[0] && $f[11] && !$edo_pac{$f[0]}) {
-                    $edo_pac{$f[0]} = $f[11];
-                } elsif ($f[0] && $f[10] && $f[10] =~ /Paciente:\s*([^\|]+)/i && !$edo_pac{$f[0]}) {
-                    my $np = $1;
-                    $np =~ s/^\s+|\s+$//g;
-                    $edo_pac{$f[0]} = $np;
-                }
-            }
-            close $fe_edo;
-        }
-        
-        # 3. Consultar folios_recibos_privados.dat
-        my %recibos_data = ();
-        my $rf_file = File::Spec->catfile($script_dir, '..', 'dat', 'folios_recibos_privados.dat');
-        if (-e $rf_file && open(my $frf, '<:encoding(UTF-8)', $rf_file)) {
-            <$frf>;
-            while (my $lrf = <$frf>) {
-                chomp $lrf;
-                my @r = split /\|/, $lrf, -1;
-                my $fol = $r[1] // '';
-                if ($fol_lookup{$fol}) {
-                    my $id_pac = $r[5] // '';
-                    my $pac_nom = $pac_map{$id_pac} || $edo_pac{$fol} || $id_pac || 'PACIENTE GENERAL';
-                    my $conc = '';
-                    if ($r[13]) {
-                        eval {
-                            my $items = JSON::decode_json($r[13]);
-                            if (ref($items) eq 'ARRAY' && @$items) {
-                                $conc = $items->[0]{nombre} || $items->[0]{concepto} || '';
-                            }
-                        };
-                    }
-                    $conc ||= $r[12] || 'Consulta Médica';
-                    $conc =~ s/^\s+|\s+$//g;
-                    my $monto_rec = $r[9] // $r[8] // 0;
-                    $recibos_data{$fol} = {
-                        folio    => $fol,
-                        fecha    => $r[6] // '',
-                        hora     => $r[7] // '',
-                        paciente => uc(reparar_utf8($pac_nom)),
-                        concepto => reparar_utf8($conc),
-                        monto    => $monto_rec
-                    };
-                }
-            }
-            close $frf;
-        }
-        
-        my $filas_html = '';
-        my $suma_recibos = 0;
-        for my $fol (@fol_arr) {
-            my $info = $recibos_data{$fol};
-            if ($info) {
-                $suma_recibos += $info->{monto};
-                my $monto_rec_fmt = formato_moneda($info->{monto});
-                $filas_html .= qq{
-                    <tr style="border-bottom: 1px solid #e2e8f0;">
-                        <td style="padding: 5px 8px; font-weight: 700; color: #0A2A66; white-space: nowrap;">#$info->{folio}</td>
-                        <td style="padding: 5px 8px; color: #475569; white-space: nowrap;">$info->{fecha}</td>
-                        <td style="padding: 5px 8px; font-weight: 600; text-transform: uppercase; color: #1e293b;">$info->{paciente}</td>
-                        <td style="padding: 5px 8px; color: #334155;">$info->{concepto}</td>
-                        <td style="padding: 5px 8px; text-align: right; font-weight: 700; color: #059669; white-space: nowrap;">$monto_rec_fmt</td>
-                    </tr>
-                };
-            } else {
-                $filas_html .= qq{
-                    <tr style="border-bottom: 1px solid #e2e8f0;">
-                        <td style="padding: 5px 8px; font-weight: 700; color: #0A2A66;">#$fol</td>
-                        <td colspan="4" style="padding: 5px 8px; color: #64748b; font-style: italic;">Comprobante de ingreso liquidado</td>
-                    </tr>
-                };
-            }
-        }
-        
-        my $suma_fmt = formato_moneda($suma_recibos);
-        my $pie_recibos_html = qq{
-            <tr style="background: #f8fafc; font-weight: bold; border-top: 1px solid #cbd5e1;">
-                <td colspan="4" style="padding: 5px 8px; text-align: right; color: #475569; font-size: 10px;">Total Recibos Cobrados:</td>
-                <td style="padding: 5px 8px; text-align: right; color: #047857; font-size: 10.5px;">$suma_fmt</td>
-            </tr>
-        };
-        
-        if ($monto_num > 0 && abs($suma_recibos - $monto_num) > 0.01) {
-            my $dif = $suma_recibos - $monto_num;
-            if ($dif > 0) {
-                my $dif_fmt = formato_moneda($dif);
-                $pie_recibos_html .= qq{
-                    <tr style="background: #fff; font-size: 9.5px; color: #b91c1c;">
-                        <td colspan="4" style="padding: 4px 8px; text-align: right;">Comisión / Retención Clínica:</td>
-                        <td style="padding: 4px 8px; text-align: right;">-$dif_fmt</td>
-                    </tr>
-                    <tr style="background: #ecfdf5; font-weight: bold; color: #065f46;">
-                        <td colspan="4" style="padding: 5px 8px; text-align: right; font-size: 10px;">Neto Liquidado al Médico:</td>
-                        <td style="padding: 5px 8px; text-align: right; font-size: 11px;">$monto_formateado</td>
-                    </tr>
-                };
-            }
-        }
-        
-        $rec_row = qq{
-            <tr>
-                <td class="info-label-cell" style="vertical-align: top;">Recibos Amparados :</td>
-                <td colspan="2" style="padding: 6px 8px; background: #fff;">
-                    <table style="width: 100%; border-collapse: collapse; font-size: 9.5px; background: #fff; border: 1px solid #cbd5e1; border-radius: 4px; overflow: hidden;">
-                        <thead>
-                            <tr style="background: #f1f5f9; color: #0A2A66; font-weight: bold; border-bottom: 1px solid #cbd5e1; font-size: 9px; text-transform: uppercase;">
-                                <th style="padding: 5px 8px; text-align: left; width: 14%;">Folio</th>
-                                <th style="padding: 5px 8px; text-align: left; width: 14%;">Fecha</th>
-                                <th style="padding: 5px 8px; text-align: left; width: 34%;">Paciente</th>
-                                <th style="padding: 5px 8px; text-align: left; width: 24%;">Servicio / Concepto</th>
-                                <th style="padding: 5px 8px; text-align: right; width: 14%;">Importe</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            $filas_html
-                        </tbody>
-                        <tfoot>
-                            $pie_recibos_html
-                        </tfoot>
-                    </table>
-                    <div style="margin-top: 4px; font-size: 8.5px; color: #64748b;">
-                        Comprobantes de ingreso liquidados correspondientes a los honorarios médicos amparados en este egreso.
-                    </div>
-                </td>
-            </tr>
-        };
-    }
-    
+    my $rec_row = $construir_tabla_recibos->('honorarios');
     my $fila_medico_tratante = '';
     if (!$es_mismo_medico) {
         $fila_medico_tratante = qq{
@@ -1037,13 +1106,13 @@ print <<HTML;
                 </td>
                 <td class="col-clinic">
                     $negocio->{nombre}<br>
-                    <span style="font-size: 10px; font-weight: bold; color: #475569; letter-spacing: 0.5px;">COMPROBANTE DE EGRESO Y GASTO OPERATIVO</span>
+                    <span style="font-size: 10px; font-weight: bold; color: #475569; letter-spacing: 0.5px;">$subtitulo_comprobante</span>
                 </td>
                 <td class="col-folio" style="font-size: 9px; white-space: nowrap; text-align: center;">
                     Fecha: <b>$gasto->{fecha}</b><br>
                     <span style="margin-top: 4px; display:inline-block; font-weight: bold; color: #64748b;">Folio de Egreso</span><br>
                     <span style="font-size: 12px; font-weight: bold; color: #0A2A66;">$folio_egreso</span><br>
-                    <span style="margin-top: 4px; display: inline-block; font-size: 8.5px; color: #059669; font-weight: bold; background: #ecfdf5; border: 1px solid #a7f3d0; padding: 1px 6px; border-radius: 3px;">APLICADO / PAGADO</span>
+                    $badge_estado_html
                 </td>
             </tr>
 
@@ -1087,10 +1156,10 @@ print <<HTML;
             <!-- 6. Total e Importe con Letra -->
             <tr>
                 <td colspan="3" class="monto-total-box">
-                    <div class="monto-total-val">TOTAL PAGADO : $monto_formateado</div>
+                    <div class="monto-total-val">$etiqueta_total_box : $monto_formateado</div>
                     <div class="monto-letras-val">$monto_en_letras</div>
                     <div style="display: flex; justify-content: space-between; align-items: center; border-top: 1px dashed #cbd5e1; padding-top: 6px; margin-top: 4px;">
-                        <span style="font-size: 9.5px; color: #64748b;">Tipo de Transacción: Salida Operativa de Caja</span>
+                        <span style="font-size: 9.5px; color: #64748b;">Tipo de Transacción: $tipo_transaccion_txt</span>
                         <span style="font-size: 10px; font-weight: normal; color: #334155; white-space: nowrap;">Registró : <b>$elaborado_por</b></span>
                     </div>
                 </td>
@@ -1112,7 +1181,7 @@ print <<HTML;
                                 <div style="height: 38px;"></div>
                                 <div class="signature-line">
                                     <b>$proveedor_display</b><br>
-                                    <span class="signature-role">Recibe Conforme (Beneficiario)</span>
+                                    <span class="signature-role">$firma_recibe_rol</span>
                                 </div>
                             </td>
                         </tr>

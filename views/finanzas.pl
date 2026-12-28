@@ -499,6 +499,40 @@ PAGE_HTML
     }
 
     print <<'PAGE_HTML';
+                <!-- Cinta Ejecutiva Condicional: Custodia de Controles (Visible solo si el tenant opera depósitos en garantía) -->
+                <div id="cardCustodiaControlesResumen" class="card card-mobile-flush border-0 shadow-sm rounded-4 mb-3 d-none" style="background: #fffbeb; border: 1.5px solid #f59e0b !important;">
+                    <div class="card-body p-2.5 p-md-3">
+                        <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-2">
+                            <div class="d-flex align-items-center gap-2">
+                                <div class="rounded-circle d-flex align-items-center justify-content-center flex-shrink-0" style="width: 36px; height: 36px; background: rgba(245, 158, 11, 0.16);">
+                                    <i class="bi bi-shield-lock-fill text-warning fs-5"></i>
+                                </div>
+                                <div>
+                                    <h6 class="fw-bold plus-jakarta m-0" style="color: #92400e; font-size: 0.9rem;">Cuenta Puente — Custodia de Controles (TV / A/C)</h6>
+                                    <p class="text-muted small m-0" style="font-size: 0.72rem;">Ingresos temporales aislados: no inflan Ingresos Reales, Gastos Operativos ni Utilidad Neta.</p>
+                                </div>
+                            </div>
+                            <div class="d-flex flex-wrap align-items-center gap-3">
+                                <div class="text-center px-2">
+                                    <div class="text-muted text-uppercase fw-bold" style="font-size: 0.65rem;">Depósitos (Periodo)</div>
+                                    <div class="fw-bold text-success plus-jakarta" id="kpiCustodiaDepositos" style="font-size: 1rem;">$0.00</div>
+                                </div>
+                                <div class="text-center px-2 border-start">
+                                    <div class="text-muted text-uppercase fw-bold" style="font-size: 0.65rem;">Reembolsos (Periodo)</div>
+                                    <div class="fw-bold text-danger plus-jakarta" id="kpiCustodiaReembolsos" style="font-size: 1rem;">$0.00</div>
+                                </div>
+                                <div class="text-center px-2 border-start">
+                                    <div class="text-muted text-uppercase fw-bold" style="font-size: 0.65rem;">Saldo Vivo en Custodia</div>
+                                    <div class="d-flex align-items-center gap-1 justify-content-center">
+                                        <span class="fw-bold plus-jakarta" id="kpiCustodiaSaldoVivo" style="color: #92400e; font-size: 1.05rem;">$0.00</span>
+                                        <span class="badge rounded-pill bg-warning text-dark" id="kpiCustodiaPendientesBadge" style="font-size: 0.65rem;">0 pend.</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
                 <!-- Capa 3: Analítica Visual Avanzada: Evolución & Distribución -->
                 <div class="row g-2 g-md-4 mb-3 mb-md-4">
                     <div class="col-lg-7">
@@ -666,6 +700,50 @@ PAGE_HTML
                         </div>
                     </div>
 
+                    <!-- Tabla 1.5: Ingresos Temporales - Depósitos de Control (Aislados) -->
+                    <div class="col-12 d-none" id="cardIngresosTemporalesControl">
+                        <div class="card border-0 shadow-sm p-3 p-md-4 rounded-4" style="background: #FFFFFF; border: 1.5px solid #f59e0b !important; box-shadow: 0 4px 15px rgba(245, 158, 11, 0.08);">
+                            <div class="d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-2 mb-3 pb-2 border-bottom border-light">
+                                <div class="d-flex align-items-center gap-2">
+                                    <div class="rounded-circle d-flex align-items-center justify-content-center" style="width: 38px; height: 38px; background: rgba(245, 158, 11, 0.14);">
+                                        <i class="bi bi-shield-lock text-warning fs-5"></i>
+                                    </div>
+                                    <div>
+                                        <h5 class="fw-bold m-0 plus-jakarta" style="color: #92400e; font-size: 1.1rem;">Ingresos Temporales — Depósitos de Control (Custodia)</h5>
+                                        <p class="text-muted small m-0" style="font-size: 0.8rem;">Cómputo diario aislado: fondos en garantía que se compensan al registrar su Reembolso de Control.</p>
+                                    </div>
+                                </div>
+                                <div class="d-flex align-items-center gap-2">
+                                    <span class="badge bg-warning bg-opacity-25 text-dark rounded-pill px-3 py-1 fw-semibold small">Cuenta Puente / Custodia</span>
+                                </div>
+                            </div>
+                            <div class="table-responsive">
+                                <table id="dtDepositosControlIngresos" class="table table-hover table-sm align-middle w-100" style="font-size: 10px !important;">
+                                    <thead class="table-light text-muted" style="font-size: 10.5px !important;">
+                                        <tr>
+                                            <th style="width: 8%;">Folio</th>
+                                            <th style="width: 12%;">Fecha</th>
+                                            <th style="width: 22%;">Paciente</th>
+                                            <th style="width: 20%;">Control / Habitación</th>
+                                            <th style="width: 10%;">Forma Pago</th>
+                                            <th style="width: 12%;">Estatus Custodia</th>
+                                            <th style="width: 8%;" class="text-end">Monto</th>
+                                            <th style="width: 8%;" class="text-center">Acciones</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody style="font-size: 10px !important;"></tbody>
+                                    <tfoot class="bg-light fw-bold" style="font-size: 11px !important;">
+                                        <tr>
+                                            <th colspan="6" class="text-end">Total Depósitos de Control (Aislado):</th>
+                                            <th class="text-end text-warning" id="tfootTotalDepositosControl">$0.00</th>
+                                            <th></th>
+                                        </tr>
+                                    </tfoot>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+
 PAGE_HTML
 
     if ($has_pacientes_estado) {
@@ -809,8 +887,13 @@ PAGE_HTML
                             </tbody>
                             <tfoot class="bg-light fw-bold" style="font-size: 11px !important;">
                                 <tr>
-                                    <td colspan="5" class="text-end">Total Gastos:</td>
+                                    <td colspan="5" class="text-end">Total Gastos Operativos:</td>
                                     <td id="tfootGastosMonto" class="text-end text-danger">$0.00</td>
+                                    <td></td>
+                                </tr>
+                                <tr id="trTfootReembolsosControl" class="d-none" style="background: #fffbeb;">
+                                    <td colspan="5" class="text-end" style="color: #92400e;">Reembolsos de Control (Custodia - Aislados):</td>
+                                    <td id="tfootReembolsosControlMonto" class="text-end" style="color: #b45309;">$0.00</td>
                                     <td></td>
                                 </tr>
                             </tfoot>
@@ -841,8 +924,13 @@ PAGE_HTML
 
         </div> <!-- content-wrapper -->
     
+PAGE_HTML
+    my $es_admin_modal_flag = ($session_data->{role} =~ /Administrador/i) ? '1' : '0';
+    print <<"PAGE_HTML";
 <!-- Modal Nuevo Gasto (Floating Armor) - Movido fuera del contexto de apilamiento para evitar solapamiento con navbar -->
-<div class="modal fade modal-diamond" id="modalGasto" tabindex="-1" aria-hidden="true" style="z-index: 105150 !important;">
+<div class="modal fade modal-diamond" id="modalGasto" tabindex="-1" aria-hidden="true" data-es-admin="$es_admin_modal_flag" style="z-index: 105150 !important;">
+PAGE_HTML
+    print <<'PAGE_HTML';
     <div class="modal-dialog modal-dialog-centered modal-lg">
         <div class="modal-content border-0 shadow-lg">
             <div class="modal-header border-bottom border-light">
@@ -869,10 +957,13 @@ PAGE_HTML
                                 <label for="origen_gasto" class="form-label d-flex justify-content-between">
                                     <span>Origen del Dinero</span>
                                     <a href="javascript:void(0)" onclick="abrirModalOrigenesDinero()" class="text-muted"><i class="bi bi-gear-fill"></i></a>
-                                								</label>
-                                <select class="form-select" id="origen_gasto" required>
+                                </label>
+                                <select class="form-select" id="origen_gasto" required onchange="onOrigenGastoChange()">
                                     <option value="">Cargando...</option>
                                 </select>
+                                <div id="alertaOrigenNoFisico" class="alert alert-info py-1.5 px-2 mt-1 mb-0 d-none" style="font-size: 0.72rem; line-height: 1.3;">
+                                    <i class="bi bi-info-circle-fill me-1"></i><strong>Pago fuera de caja física:</strong> Capture el monto <strong>REAL</strong> a pagar (no capture $0.00). Este egreso <strong>NO</strong> descuenta del efectivo físico de su turno.
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -906,31 +997,31 @@ PAGE_HTML
                         </div>
                     </div>
                     <!-- Campos Dinámicos: Honorarios y Consultas Médicas -->
-                    <div id="contenedor_honorarios_medicos" style="display: none; background: #f8fafc; border: 1.5px solid rgba(25, 183, 165, 0.35); border-radius: 12px; padding: 14px 14px 6px 14px; margin-bottom: 16px;">
+                    <div id="contenedor_honorarios_medicos" style="display: none; background: #f8fafc; border: 1.5px solid rgba(25, 183, 165, 0.45); border-radius: 12px; padding: 14px 14px 10px 14px; margin-bottom: 16px;">
                         <div class="d-flex align-items-center justify-content-between mb-2">
                             <span class="small fw-bold text-uppercase" style="color: var(--md-blue-deep, #0A2A66); font-size: 0.78rem; letter-spacing: 0.3px;">
-                                <i class="bi bi-person-badge-fill me-1" style="color: var(--md-teal-clinical, #19B7A5);"></i> Vinculación Médica y Recibos
+                                <i class="bi bi-person-badge-fill me-1" style="color: var(--md-teal-clinical, #19B7A5);"></i> Vinculación Médica y Recibos <span class="text-danger">*</span>
                             </span>
                             <span class="badge bg-light text-muted border" style="font-size: 0.7rem;">Honorarios / Consultas</span>
                         </div>
                         <div class="row">
-                            <div class="col-md-6 mb-3">
-                                <label for="especialidad_gasto" class="form-label small fw-bold text-muted mb-1 ps-1">Especialidad</label>
+                            <div class="col-md-6 mb-2">
+                                <label for="especialidad_gasto" class="form-label small fw-bold text-muted mb-1 ps-1">Especialidad <span class="text-danger">*</span></label>
                                 <select class="form-select form-select-sm fw-semibold" id="especialidad_gasto" onchange="onEspecialidadGastoChange()">
                                     <option value="">-- Selecciona Especialidad --</option>
                                 </select>
                             </div>
-                            <div class="col-md-6 mb-3">
-                                <label for="medico_gasto" class="form-label small fw-bold text-muted mb-1 ps-1">Médico Tratante</label>
+                            <div class="col-md-6 mb-2">
+                                <label for="medico_gasto" class="form-label small fw-bold text-muted mb-1 ps-1">Médico Tratante <span class="text-danger">*</span></label>
                                 <select class="form-select form-select-sm fw-semibold" id="medico_gasto" onchange="onMedicoGastoChange()">
                                     <option value="">-- Selecciona Médico --</option>
                                 </select>
                             </div>
                         </div>
                         <div class="row">
-                            <div class="col-12 mb-3">
+                            <div class="col-12 mb-2">
                                 <div class="d-flex justify-content-between align-items-center mb-1">
-                                    <label class="form-label small fw-bold text-muted mb-0 ps-1">Recibos de Ingresos Asociados</label>
+                                    <label class="form-label small fw-bold text-muted mb-0 ps-1">Recibos de Ingresos Asociados <span class="text-danger">*</span></label>
                                     <span id="badge_recibos_count" class="badge bg-secondary rounded-pill" style="font-size: 0.68rem;">0 seleccionados</span>
                                 </div>
                                 <div class="dropdown w-100">
@@ -938,18 +1029,117 @@ PAGE_HTML
                                         <span id="txtBtnRecibos" class="text-truncate" style="max-width: 90%;">-- Selecciona recibos para liquidar --</span>
                                         <i class="bi bi-chevron-down text-muted"></i>
                                     </button>
-                                    <div class="dropdown-menu p-2 shadow-lg w-100" id="menuRecibosCheckboxes" style="max-height: 220px; overflow-y: auto; font-size: 0.82rem;">
+                                    <div class="dropdown-menu p-2 shadow-lg w-100" id="menuRecibosCheckboxes" style="max-height: 240px; overflow-y: auto; font-size: 0.82rem;">
                                         <div class="text-muted text-center py-2 small" id="recibos_placeholder">Selecciona un médico tratante para cargar sus recibos.</div>
                                     </div>
                                 </div>
-                                <input type="hidden" id="recibos_asociados_gasto" name="recibos_asociados" value="">
+                                <!-- Buscador manual por #Folio (casos hospitalarios / liquidaciones sin id_medico) -->
+                                <div class="input-group input-group-sm mt-2">
+                                    <span class="input-group-text bg-white text-muted" style="font-size: 0.74rem;"><i class="bi bi-search me-1"></i>¿No aparece el recibo?</span>
+                                    <input type="text" class="form-control" id="iptBuscarFolioHon" placeholder="Escribe #Folio (ej. 30762)" style="font-size: 0.78rem;">
+                                    <button class="btn btn-outline-primary fw-semibold" type="button" onclick="adjuntarReciboPorFolioHonorarios()" style="font-size: 0.75rem;">
+                                        <i class="bi bi-plus-circle me-1"></i>Adjuntar Folio
+                                    </button>
+                                </div>
                             </div>
                         </div>
+                        <!-- Panel de Costo / Honorario del Catálogo Universal (Tiempo Real) -->
+                        <div id="panelHonorarioCatalogo" class="d-none rounded-3 p-2 mb-2" style="background: #ffffff; border: 1px solid #cbd5e1;">
+                            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-1">
+                                <span class="small fw-bold" style="color: #0A2A66; font-size: 0.75rem;"><i class="bi bi-sliders me-1 text-primary"></i>Costo / Honorario Unitario (Catálogo CONSULTAS)</span>
+                                <span id="badgeCatalogoHonItem" class="badge bg-light text-dark border" style="font-size: 0.68rem;"></span>
+                            </div>
+                            <div class="d-flex flex-wrap align-items-center gap-2">
+                                <div class="input-group input-group-sm" style="max-width: 210px;">
+                                    <span class="input-group-text fw-bold">$</span>
+                                    <input type="number" step="0.01" min="0" class="form-control fw-bold" id="iptHonorarioUnitarioModal" placeholder="0.00" oninput="onHonorarioUnitarioModalChange()">
+                                </div>
+                                <div class="form-check form-check-inline m-0">
+                                    <input class="form-check-input" type="checkbox" id="chkActualizarCatalogoHonorario">
+                                    <label class="form-check-label small text-muted" for="chkActualizarCatalogoHonorario" style="font-size: 0.72rem;">Guardar en Catálogo Universal</label>
+                                </div>
+                                <button type="button" class="btn btn-sm btn-outline-success rounded-pill px-2.5 py-0.5 fw-semibold d-none" id="btnGuardarCatalogoHonAhora" onclick="guardarHonorarioCatalogoTiempoReal()" style="font-size: 0.72rem;">
+                                    <i class="bi bi-cloud-check me-1"></i>Actualizar Catálogo
+                                </button>
+                            </div>
+                        </div>
+                        <!-- Resumen Estilo Imagen 4 en Vivo (Honorarios) -->
+                        <div id="resumenHonorariosModal" class="d-none rounded-3 p-2 mb-1" style="background: #ffffff; border: 1px solid #cbd5e1; font-size: 0.78rem;">
+                            <div class="d-flex justify-content-between py-0.5">
+                                <span class="text-muted">Total Recibos Cobrados:</span>
+                                <strong class="text-success" id="lblHonTotalCobrado">$0.00</strong>
+                            </div>
+                            <div class="d-flex justify-content-between py-0.5">
+                                <span class="text-muted">Comisión / Retención Clínica:</span>
+                                <strong class="text-danger" id="lblHonRetencion">-$0.00</strong>
+                            </div>
+                            <div class="d-flex justify-content-between pt-1 mt-1 border-top" style="background: #ecfdf5; margin: 4px -8px -8px -8px; padding: 5px 8px; border-radius: 0 0 8px 8px;">
+                                <span class="fw-bold" style="color: #065f46;">Neto Liquidado al Médico:</span>
+                                <strong style="color: #065f46; font-size: 0.88rem;" id="lblHonNetoLiquidar">$0.00</strong>
+                            </div>
+                        </div>
+                        <div id="wrapExcepcionHonorarios" class="form-check mt-2 d-none">
+                            <input class="form-check-input" type="checkbox" id="chkExcepcionHonorarios">
+                            <label class="form-check-label small text-muted" for="chkExcepcionHonorarios" style="font-size: 0.72rem;">Honorario especial sin folio en sistema (Solo Administrador)</label>
+                        </div>
                     </div>
+
+                    <!-- Campos Dinámicos: Reembolso de Control (Custodia / Depósitos en Garantía) -->
+                    <div id="contenedor_reembolso_control" style="display: none; background: #fffbeb; border: 1.5px solid #f59e0b; border-radius: 12px; padding: 14px 14px 10px 14px; margin-bottom: 16px;">
+                        <div class="d-flex align-items-center justify-content-between mb-2">
+                            <span class="small fw-bold text-uppercase" style="color: #92400e; font-size: 0.78rem; letter-spacing: 0.3px;">
+                                <i class="bi bi-shield-lock-fill me-1 text-warning"></i> Compensación de Depósito de Control <span class="text-danger">*</span>
+                            </span>
+                            <span class="badge bg-warning text-dark" id="badge_recibos_control_count" style="font-size: 0.68rem;">0 seleccionados</span>
+                        </div>
+                        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                            <div class="input-group input-group-sm flex-grow-1" style="min-width: 200px;">
+                                <span class="input-group-text bg-white border-end-0"><i class="bi bi-search text-muted"></i></span>
+                                <input type="text" class="form-control border-start-0" id="iptFiltroRecibosControl" placeholder="Filtrar por folio, paciente o habitación..." oninput="filtrarListaRecibosControl()" style="font-size: 0.78rem;">
+                            </div>
+                            <div class="form-check m-0">
+                                <input class="form-check-input" type="checkbox" id="chkMostrarCompensadosControl" onchange="cargarRecibosDepositoControl()">
+                                <label class="form-check-label small text-muted" for="chkMostrarCompensadosControl" style="font-size: 0.72rem;">Ver ya compensados</label>
+                            </div>
+                        </div>
+                        <div class="dropdown w-100 mb-2">
+                            <button class="btn btn-sm btn-outline-secondary w-100 text-start d-flex justify-content-between align-items-center bg-white shadow-none" type="button" id="btnDropdownRecibosControl" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" style="border: 1px solid #f59e0b; padding: 6px 12px; font-size: 0.85rem;">
+                                <span id="txtBtnRecibosControl" class="text-truncate" style="max-width: 90%;">-- Selecciona recibo(s) de depósito pendiente --</span>
+                                <i class="bi bi-chevron-down text-muted"></i>
+                            </button>
+                            <div class="dropdown-menu p-2 shadow-lg w-100" id="menuRecibosControlCheckboxes" style="max-height: 240px; overflow-y: auto; font-size: 0.82rem;">
+                                <div class="text-muted text-center py-2 small">Cargando depósitos en custodia...</div>
+                            </div>
+                        </div>
+                        <div id="alertaMetodoPagoControl" class="alert alert-warning py-1.5 px-2 mb-2 d-none" style="font-size: 0.72rem;">
+                            <i class="bi bi-exclamation-triangle-fill me-1"></i><strong>Atención:</strong> El depósito original fue cobrado con <strong>Tarjeta / Transferencia</strong>. Confirme autorización antes de devolver en efectivo.
+                        </div>
+                        <!-- Resumen Estilo Imagen 4 en Vivo (Custodia) -->
+                        <div id="resumenControlModal" class="d-none rounded-3 p-2 mb-1" style="background: #ffffff; border: 1px solid #fcd34d; font-size: 0.78rem;">
+                            <div class="d-flex justify-content-between py-0.5">
+                                <span class="text-muted">Total Depósito(s) en Custodia:</span>
+                                <strong class="text-success" id="lblCtrlTotalDeposito">$0.00</strong>
+                            </div>
+                            <div class="d-flex justify-content-between py-0.5">
+                                <span class="text-muted">Retención por Daño / Extravío:</span>
+                                <strong class="text-danger" id="lblCtrlRetencion">-$0.00</strong>
+                            </div>
+                            <div class="d-flex justify-content-between pt-1 mt-1 border-top" style="background: #ecfdf5; margin: 4px -8px -8px -8px; padding: 5px 8px; border-radius: 0 0 8px 8px;">
+                                <span class="fw-bold" style="color: #065f46;">Neto Devuelto al Paciente:</span>
+                                <strong style="color: #065f46; font-size: 0.88rem;" id="lblCtrlNetoDevolver">$0.00</strong>
+                            </div>
+                        </div>
+                        <div id="wrapExcepcionControl" class="form-check mt-2 d-none">
+                            <input class="form-check-input" type="checkbox" id="chkExcepcionControl">
+                            <label class="form-check-label small text-muted" for="chkExcepcionControl" style="font-size: 0.72rem;">Reembolso histórico sin folio en sistema (Solo Administrador)</label>
+                        </div>
+                    </div>
+
+                    <input type="hidden" id="recibos_asociados_gasto" name="recibos_asociados" value="">
                     <div class="row">
                         <div class="col-md-6">
                             <div class="mb-3">
-                                <label for="proveedor_gasto" class="form-label">Proveedor</label>
+                                <label for="proveedor_gasto" class="form-label" id="lbl_proveedor_gasto">Proveedor</label>
                                 <input type="text" class="form-control" id="proveedor_gasto" placeholder="Ingresa el proveedor" required>
                             </div>
                         </div>
@@ -964,7 +1154,7 @@ PAGE_HTML
                         <div class="col-md-6">
                             <div class="mb-3">
                                 <label for="monto_gasto" class="form-label">Monto Total ($)</label>
-                                <input type="number" step="0.01" class="form-control" id="monto_gasto" placeholder="0.00" required>
+                                <input type="number" step="0.01" min="0" class="form-control" id="monto_gasto" placeholder="0.00" required oninput="onMontoGastoManualInput()">
                             </div>
                         </div>
                         <div class="col-md-6">
@@ -1111,6 +1301,31 @@ PAGE_HTML
     }
 
     print <<'PAGE_HTML';
+        <!-- 4. Custodia Controles (Condicional si hay movimientos en el periodo) -->
+        <div class="col d-none" id="colKpiCustodiaCC">
+            <div class="card card-mobile-flush h-100 p-2.5 p-md-3 border-0 shadow-sm rounded-4" style="background: #fffbeb; border: 1.5px solid #f59e0b !important;">
+                <div class="d-flex justify-content-between align-items-center mb-1 mb-md-2">
+                    <span class="small fw-bold text-uppercase tracking-wider" style="color: #92400e; font-size: 0.72rem;">Custodia Controles</span>
+                    <div class="rounded-circle d-flex align-items-center justify-content-center" style="width: 34px; height: 34px; background: rgba(245, 158, 11, 0.16);">
+                        <i class="bi bi-shield-lock text-warning fs-5"></i>
+                    </div>
+                </div>
+                <div class="d-flex align-items-baseline justify-content-between gap-2">
+                    <div>
+                        <span class="text-muted d-block" style="font-size: 0.65rem;">Depósitos (+)</span>
+                        <h4 class="fw-bold m-0 text-success plus-jakarta" id="cc_dep_control" style="font-size: 1.15rem;">$0.00</h4>
+                    </div>
+                    <div class="text-end">
+                        <span class="text-muted d-block" style="font-size: 0.65rem;">Reembolsos (-)</span>
+                        <h4 class="fw-bold m-0 text-danger plus-jakarta" id="cc_reemb_control" style="font-size: 1.15rem;">$0.00</h4>
+                    </div>
+                </div>
+                <div class="d-flex justify-content-between align-items-center mt-2 pt-2 border-top border-warning border-opacity-25">
+                    <span class="badge bg-warning bg-opacity-25 text-dark rounded-pill px-2 py-1 small fw-semibold" style="font-size: 0.64rem;">Aislado / Garantía</span>
+                    <span class="small fw-semibold" style="font-size: 0.7rem; color: #92400e;" id="cc_neto_control">Neto: $0.00</span>
+                </div>
+            </div>
+        </div>
     </div>
 
     <div class="row">
@@ -1134,6 +1349,9 @@ PAGE_HTML
     print <<'PAGE_HTML';
                     <li class="nav-item" role="presentation">
                         <button class="nav-link fw-bold" data-bs-toggle="tab" data-bs-target="#cc_tab_egresos" type="button"><i class="bi bi-graph-down text-danger me-1"></i>Egresos</button>
+                    </li>
+                    <li class="nav-item d-none" role="presentation" id="liTabCustodiaCC">
+                        <button class="nav-link fw-bold" data-bs-toggle="tab" data-bs-target="#cc_tab_custodia" type="button" style="color: #92400e;"><i class="bi bi-shield-lock me-1 text-warning"></i>Custodia Controles</button>
                     </li>
                 </ul>
                 <div class="tab-content">
@@ -1188,15 +1406,58 @@ PAGE_HTML
                                 <thead class="table-light text-muted" style="font-size: 10.5px !important;">
                                     <tr>
                                         <th style="width: 8%;">Folio</th>
-                                        <th style="width: 12%;">Fecha</th>
-                                        <th style="width: 15%;">Categoría</th>
-                                        <th style="width: 20%;">Proveedor</th>
-                                        <th style="width: 27%;">Concepto</th>
-                                        <th style="width: 18%;" class="text-end">Monto</th>
+                                        <th style="width: 11%;">Fecha</th>
+                                        <th style="width: 14%;">Categoría</th>
+                                        <th style="width: 15%;">Origen</th>
+                                        <th style="width: 16%;">Proveedor</th>
+                                        <th style="width: 24%;">Concepto</th>
+                                        <th style="width: 12%;" class="text-end">Monto</th>
                                     </tr>
                                 </thead>
                                 <tbody style="font-size: 10px !important;"></tbody>
                             </table>
+                        </div>
+                    </div>
+                    <div class="tab-pane fade" id="cc_tab_custodia" role="tabpanel">
+                        <div class="row g-3">
+                            <div class="col-12">
+                                <h6 class="fw-bold mb-2" style="color: #92400e;"><i class="bi bi-arrow-down-circle text-success me-1"></i>Depósitos de Control Recibidos (Ingreso Temporal)</h6>
+                                <div class="table-responsive">
+                                    <table id="dtCorteDepositosControl" class="table table-hover table-sm align-middle w-100" style="font-size: 10px !important;">
+                                        <thead class="table-light text-muted" style="font-size: 10.5px !important;">
+                                            <tr>
+                                                <th style="width: 9%;">Folio</th>
+                                                <th style="width: 13%;">Fecha</th>
+                                                <th style="width: 24%;">Paciente</th>
+                                                <th style="width: 22%;">Control / Habitación</th>
+                                                <th style="width: 10%;">Forma Pago</th>
+                                                <th style="width: 12%;">Estatus</th>
+                                                <th style="width: 10%;" class="text-end">Monto</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody style="font-size: 10px !important;"></tbody>
+                                    </table>
+                                </div>
+                            </div>
+                            <div class="col-12">
+                                <h6 class="fw-bold mb-2" style="color: #92400e;"><i class="bi bi-arrow-up-circle text-danger me-1"></i>Reembolsos de Control Entregados (Compensación)</h6>
+                                <div class="table-responsive">
+                                    <table id="dtCorteReembolsosControl" class="table table-hover table-sm align-middle w-100" style="font-size: 10px !important;">
+                                        <thead class="table-light text-muted" style="font-size: 10.5px !important;">
+                                            <tr>
+                                                <th style="width: 9%;">Folio Egr.</th>
+                                                <th style="width: 12%;">Fecha</th>
+                                                <th style="width: 22%;">Paciente</th>
+                                                <th style="width: 14%;">Origen</th>
+                                                <th style="width: 13%;">Recibo(s)</th>
+                                                <th style="width: 20%;">Concepto</th>
+                                                <th style="width: 10%;" class="text-end">Monto</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody style="font-size: 10px !important;"></tbody>
+                                    </table>
+                                </div>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -1684,10 +1945,58 @@ PAGE_HTML
 
                 window.cacheIngresosPrivados = (res && Array.isArray(res.ingresos)) ? res.ingresos : [];
                 window.cacheIngresosMunicipio = (res && Array.isArray(res.cxc)) ? res.cxc : [];
+                window.cacheDepositosControlIngresos = (res && Array.isArray(res.depositos_control)) ? res.depositos_control : [];
 
                 window.poblarSelectorMedicosIngresos();
                 window.poblarSelectorMetodosPagoIngresos(res.ingresos);
                 window.aplicarFiltroMedicoIngresos();
+
+                // Renderizar tabla aislada de Ingresos Temporales - Depósitos de Control
+                const cardCtrlIng = document.getElementById('cardIngresosTemporalesControl');
+                if (cardCtrlIng) {
+                    if (window.cacheDepositosControlIngresos.length > 0) {
+                        cardCtrlIng.classList.remove('d-none');
+                        renderTablaCorte('#dtDepositosControlIngresos', window.cacheDepositosControlIngresos, [
+                            { data: 'folio', render: d => `<span class="badge bg-warning bg-opacity-25 text-dark border border-warning font-monospace px-2 py-1" style="font-size: 9.5px;">#${d || ''}</span>` },
+                            { data: 'fecha', render: d => {
+                                if (!d) return '';
+                                let p = d.split(' ');
+                                return `<div class="text-nowrap fw-semibold" style="font-size: 10px;">${p[0] || ''}</div><div class="text-muted text-nowrap" style="font-size: 9.5px;">${p[1] || ''}</div>`;
+                            }},
+                            { data: 'paciente', render: (d, t, row) => `<div class="fw-bold ${row.estatus === 'Cancelado' ? 'text-decoration-line-through text-muted' : 'text-dark'}" style="font-size: 10.5px;">${escapeHtml(d || '')}</div>` },
+                            { data: 'concepto', render: (d, t, row) => {
+                                let hab = row.habitacion ? `<span class="badge bg-light text-dark border me-1" style="font-size: 8.5px;">${escapeHtml(row.habitacion)}</span>` : '';
+                                return `${hab}<span class="text-muted" style="font-size: 9.5px;">${escapeHtml(d || '')}</span>`;
+                            }},
+                            { data: 'forma_pago', render: d => `<span class="badge bg-light text-dark border px-2 py-1" style="font-size: 9.5px;">${escapeHtml(d || 'Efectivo')}</span>` },
+                            { data: 'estatus_custodia', render: (d, t, row) => {
+                                if (d === 'COMPENSADO') {
+                                    let egr = (row.gastos_vinculados && row.gastos_vinculados.length) ? row.gastos_vinculados.map(x => x.folio_egr).join(', ') : '';
+                                    return `<span class="badge bg-success bg-opacity-10 text-success border border-success px-2 py-1" style="font-size: 8.5px;">COMPENSADO</span>${egr ? `<div class="text-muted" style="font-size: 8px;">${escapeHtml(egr)}</div>` : ''}`;
+                                } else if (d === 'PARCIAL') {
+                                    return `<span class="badge bg-info bg-opacity-10 text-info border border-info px-2 py-1" style="font-size: 8.5px;">PARCIAL</span><div class="text-muted" style="font-size: 8px;">Pend: $${(parseFloat(row.saldo_pendiente)||0).toFixed(2)}</div>`;
+                                } else if (d === 'CANCELADO') {
+                                    return `<span class="badge bg-danger px-2 py-1" style="font-size: 8.5px;">CANCELADO</span>`;
+                                }
+                                return `<span class="badge bg-warning text-dark px-2 py-1" style="font-size: 8.5px;">EN CUSTODIA</span>`;
+                            }},
+                            { data: 'monto', className: 'text-end', render: (d, t, row) => {
+                                let v = parseFloat(d) || 0;
+                                let fmt = '$' + v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                                return row.estatus === 'Cancelado' ? `<span class="text-decoration-line-through text-danger fw-bold">${fmt}</span>` : `<span class="fw-bold" style="color: #b45309; font-size: 11px;">${fmt}</span>`;
+                            }},
+                            { data: null, className: 'text-center', orderable: false, render: (d, t, row) => {
+                                let f = row.folio_raw || row.folio || '';
+                                return `<button class="btn btn-sm btn-link p-1 shadow-none" onclick="window.open('../api/ver_recibo.pl?tipo=privados&id_os=${f}', '_blank')" title="Ver / Imprimir Recibo"><i class="fas fa-receipt" style="color: #0A2A66; font-size: 1.1rem;"></i></button>`;
+                            }}
+                        ]);
+                        let totDepCtrl = window.cacheDepositosControlIngresos.reduce((acc, r) => acc + (r.estatus === 'Cancelado' ? 0 : (parseFloat(r.monto) || 0)), 0);
+                        const elTotDep = document.getElementById('tfootTotalDepositosControl');
+                        if (elTotDep) elTotDep.textContent = '$' + totDepCtrl.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                    } else {
+                        cardCtrlIng.classList.add('d-none');
+                    }
+                }
             },
             error: function() {
                 if (typeof Swal !== 'undefined') Swal.fire('Error', 'Fallo al comunicarse con la API de Corte de Caja', 'error');
@@ -1730,6 +2039,11 @@ PAGE_HTML
     let ccTotalCxC = 0;
     let ccTotalEgresos = 0;
     let ccTotalEgresosFisicos = 0;
+    let ccTotalEgresosAdmin = 0;
+    let ccTotalDepositosControl = 0;
+    let ccTotalDepositosEfvo = 0;
+    let ccTotalReembolsosControl = 0;
+    let ccTotalReembolsosFisicos = 0;
     let chartCorte = null;
     let ultimoResCorte = null;
 
@@ -2005,21 +2319,35 @@ PAGE_HTML
                 ccTotalIngresos = parseFloat(res.total_ingresos) || 0;
                 ccTotalCxC = parseFloat(res.total_cxc) || 0;
                 ccTotalEgresos = parseFloat(res.total_egresos) || 0;
+                ccTotalEgresosFisicos = parseFloat(res.total_egresos_caja_fisica) || 0;
+                ccTotalEgresosAdmin = parseFloat(res.total_egresos_administracion) || 0;
+                ccTotalDepositosControl = parseFloat(res.total_depositos_control) || 0;
+                ccTotalDepositosEfvo = parseFloat(res.total_depositos_efectivo) || 0;
+                ccTotalReembolsosControl = parseFloat(res.total_reembolsos_control) || 0;
+                ccTotalReembolsosFisicos = parseFloat(res.total_reembolsos_caja_fisica) || 0;
                 
-                ccTotalEgresosFisicos = 0;
-                if (res.egresos) {
-                    res.egresos.forEach(e => {
-                        let orig = (e.origen_nombre || '').toLowerCase();
-                        if (orig === 'no especificado' || orig === 'desconocido' || orig.includes('caja') || orig.includes('efectivo')) {
-                            ccTotalEgresosFisicos += parseFloat(e.monto) || 0;
-                        }
-                    });
-                }
-                
+                const fmtM = n => '$' + (parseFloat(n) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
                 let elCcCxc = document.getElementById('cc_cxc');
-                if (elCcCxc) elCcCxc.textContent = '$' + ccTotalCxC.toFixed(2);
+                if (elCcCxc) elCcCxc.textContent = fmtM(ccTotalCxC);
                 let elCcEgr = document.getElementById('cc_egresos');
-                if (elCcEgr) elCcEgr.textContent = '$' + ccTotalEgresos.toFixed(2);
+                if (elCcEgr) elCcEgr.textContent = fmtM(ccTotalEgresos);
+
+                // KPI y Pestaña condicional de Custodia Controles
+                const depList = Array.isArray(res.depositos_control) ? res.depositos_control : [];
+                const reembList = Array.isArray(res.reembolsos_control) ? res.reembolsos_control : [];
+                const hayCustodiaCC = (depList.length > 0 || reembList.length > 0);
+                const colCust = document.getElementById('colKpiCustodiaCC');
+                const liCust  = document.getElementById('liTabCustodiaCC');
+                if (colCust) colCust.classList.toggle('d-none', !hayCustodiaCC);
+                if (liCust)  liCust.classList.toggle('d-none', !hayCustodiaCC);
+                if (hayCustodiaCC) {
+                    const elDepC = document.getElementById('cc_dep_control');
+                    const elReeC = document.getElementById('cc_reemb_control');
+                    const elNetC = document.getElementById('cc_neto_control');
+                    if (elDepC) elDepC.textContent = fmtM(ccTotalDepositosControl);
+                    if (elReeC) elReeC.textContent = fmtM(ccTotalReembolsosControl);
+                    if (elNetC) elNetC.textContent = 'Neto: ' + fmtM(ccTotalDepositosControl - ccTotalReembolsosControl);
+                }
                 
                 // Poblar filtro interactivo de Métodos de Pago
                 poblarSelectorMetodosPago(res.ingresos);
@@ -2029,9 +2357,9 @@ PAGE_HTML
                 
                 // Actualizar KPI de Ingresos
                 let elCcIng = document.getElementById('cc_ingresos');
-                if (elCcIng) elCcIng.textContent = '$' + ccTotalIngresos.toFixed(2);
+                if (elCcIng) elCcIng.textContent = fmtM(ccTotalIngresos);
                 
-                // Renderizar tabla de Egresos
+                // Renderizar tabla de Egresos Operativos (incluyendo badge de Origen Caja Física vs Administración)
                 renderTablaCorte('#dtCorteEgresos', res.egresos, [
                     { 
                         data: 'folio',
@@ -2052,13 +2380,22 @@ PAGE_HTML
                     { 
                         data: 'categoria',
                         render: function(d) {
-                            return `<span class="badge bg-light text-dark border px-2 py-1" style="font-size: 9.5px;">${d || 'General'}</span>`;
+                            return `<span class="badge bg-light text-dark border px-2 py-1" style="font-size: 9.5px;">${escapeHtml(d || 'General')}</span>`;
+                        }
+                    },
+                    {
+                        data: 'origen_nombre',
+                        render: function(d, type, row) {
+                            let isFis = (row.es_caja_fisica === 1 || row.es_caja_fisica === true);
+                            let cls = isFis ? 'bg-light text-dark border' : 'bg-info bg-opacity-10 text-info border border-info';
+                            let sub = isFis ? '' : '<div class="text-muted" style="font-size: 8px;">No descuenta cajón</div>';
+                            return `<span class="badge ${cls} px-2 py-1" style="font-size: 9px;">${escapeHtml(d || 'Caja')}</span>${sub}`;
                         }
                     },
                     { 
                         data: 'responsable',
                         render: function(d) {
-                            return `<span class="text-dark fw-semibold" style="font-size: 10px;">${d || 'N/D'}</span>`;
+                            return `<span class="text-dark fw-semibold" style="font-size: 10px;">${escapeHtml(d || 'N/D')}</span>`;
                         }
                     },
                     { 
@@ -2077,6 +2414,32 @@ PAGE_HTML
                         }
                     }
                 ]);
+
+                if (hayCustodiaCC) {
+                    renderTablaCorte('#dtCorteDepositosControl', depList, [
+                        { data: 'folio', render: d => `<span class="badge bg-warning bg-opacity-25 text-dark border border-warning font-monospace px-2 py-1" style="font-size: 9.5px;">#${d || ''}</span>` },
+                        { data: 'fecha', render: d => `<span class="text-nowrap fw-semibold" style="font-size: 10px;">${escapeHtml(d || '')}</span>` },
+                        { data: 'paciente', render: d => `<span class="fw-bold text-dark" style="font-size: 10px;">${escapeHtml(d || '')}</span>` },
+                        { data: 'concepto', render: (d, t, r) => `${r.habitacion ? `<span class="badge bg-light text-dark border me-1">${escapeHtml(r.habitacion)}</span>` : ''}<span class="text-muted" style="font-size: 9.5px;">${escapeHtml(d || '')}</span>` },
+                        { data: 'forma_pago', render: d => `<span class="badge bg-light text-dark border px-2 py-1" style="font-size: 9px;">${escapeHtml(d || 'Efectivo')}</span>` },
+                        { data: 'estatus_custodia', render: d => {
+                            if (d === 'COMPENSADO') return '<span class="badge bg-success bg-opacity-10 text-success border border-success" style="font-size: 8.5px;">COMPENSADO</span>';
+                            if (d === 'PARCIAL') return '<span class="badge bg-info bg-opacity-10 text-info border border-info" style="font-size: 8.5px;">PARCIAL</span>';
+                            if (d === 'CANCELADO') return '<span class="badge bg-danger" style="font-size: 8.5px;">CANCELADO</span>';
+                            return '<span class="badge bg-warning text-dark" style="font-size: 8.5px;">EN CUSTODIA</span>';
+                        }},
+                        { data: 'monto', className: 'text-end', render: d => `<span class="fw-bold text-success text-nowrap">${fmtM(d)}</span>` }
+                    ]);
+                    renderTablaCorte('#dtCorteReembolsosControl', reembList, [
+                        { data: 'folio_egr', render: d => `<span class="badge bg-light text-dark border font-monospace px-2 py-1" style="font-size: 9.5px;">${escapeHtml(d || '')}</span>` },
+                        { data: 'fecha', render: d => `<span class="text-nowrap fw-semibold" style="font-size: 10px;">${escapeHtml(d || '')}</span>` },
+                        { data: 'responsable', render: d => `<span class="fw-bold text-dark" style="font-size: 10px;">${escapeHtml(d || '')}</span>` },
+                        { data: 'origen_nombre', render: d => `<span class="badge bg-light text-dark border px-2 py-1" style="font-size: 9px;">${escapeHtml(d || 'Caja')}</span>` },
+                        { data: 'recibos_asociados', render: d => d ? `<span class="badge bg-warning bg-opacity-25 text-dark border border-warning font-monospace" style="font-size: 9px;">#${escapeHtml(d)}</span>` : '<span class="text-muted">—</span>' },
+                        { data: 'concepto', render: d => `<span class="text-muted text-truncate d-block" style="max-width: 190px; font-size: 9.5px;" title="${escapeHtml(d || '')}">${escapeHtml(d || '')}</span>` },
+                        { data: 'monto', className: 'text-end', render: d => `<span class="fw-bold text-danger text-nowrap">${fmtM(d)}</span>` }
+                    ]);
+                }
 
                 if(res.cxc) {
                     renderTablaCorte('#dtCorteCxC', res.cxc, colsCorteCxC);
@@ -2234,7 +2597,8 @@ PAGE_HTML
     window.calcularFaltante = function() {
         let elFisico = document.getElementById('cc_fisico');
         let fisico = elFisico ? (parseFloat(elFisico.value) || 0) : 0;
-        let saldoEsperado = ccTotalIngresos - ccTotalEgresos;
+        // Arqueo Físico: solo egresos pagados desde Caja Física (NO resta Administracion/Banco) + custodia en efectivo
+        let saldoEsperado = (ccTotalIngresos + ccTotalDepositosEfvo) - (ccTotalEgresosFisicos + ccTotalReembolsosFisicos);
         let diferencia = fisico - saldoEsperado;
 
         let elDif = document.getElementById('cc_diferencia');
@@ -2359,9 +2723,38 @@ PAGE_HTML
         });
 
         let totalEgresosImpresion = 0;
+        let totalEgresosCajaFisicaImp = 0;
+        let totalEgresosAdminImp = 0;
         (egresosParaReporte || []).forEach(e => {
-            totalEgresosImpresion += parseFloat(e.monto) || 0;
+            let m = parseFloat(e.monto) || 0;
+            totalEgresosImpresion += m;
+            if (e.es_caja_fisica === 1 || e.es_caja_fisica === true) {
+                totalEgresosCajaFisicaImp += m;
+            } else {
+                totalEgresosAdminImp += m;
+            }
         });
+
+        // 2.4 Custodia de Controles (Depósitos Temporales y Reembolsos)
+        let depCtrlParaReporte = (ultimoResCorte && Array.isArray(ultimoResCorte.depositos_control)) ? ultimoResCorte.depositos_control : [];
+        let reembCtrlParaReporte = (ultimoResCorte && Array.isArray(ultimoResCorte.reembolsos_control)) ? ultimoResCorte.reembolsos_control : [];
+        let totalDepCtrlImp = 0;
+        let totalDepCtrlEfvoImp = 0;
+        (depCtrlParaReporte || []).forEach(d => {
+            if (d.estatus !== 'Cancelado') {
+                let m = parseFloat(d.monto) || 0;
+                totalDepCtrlImp += m;
+                if ((d.forma_pago || '').toLowerCase().includes('efectivo')) totalDepCtrlEfvoImp += m;
+            }
+        });
+        let totalReembCtrlImp = 0;
+        let totalReembCtrlFisicoImp = 0;
+        (reembCtrlParaReporte || []).forEach(r => {
+            let m = parseFloat(r.monto) || 0;
+            totalReembCtrlImp += m;
+            if (r.es_caja_fisica === 1 || r.es_caja_fisica === true) totalReembCtrlFisicoImp += m;
+        });
+        let hayCustodiaImp = (depCtrlParaReporte.length > 0 || reembCtrlParaReporte.length > 0);
 
         // 2.5 Determinar Ingresos Municipio (CXC) para Reporte
         let cxcParaReporte = (ultimoResCorte && Array.isArray(ultimoResCorte.cxc)) ? ultimoResCorte.cxc : [];
@@ -2597,7 +2990,38 @@ PAGE_HTML
             </tr>`;
         }).join('') : '';
         
-        let htmlEgresos = (egresosParaReporte && egresosParaReporte.length) ? egresosParaReporte.map(i => '<tr><td>' + (i.folio || '') + '</td><td>' + (i.fecha || '') + '</td><td>' + (i.categoria || 'General') + '</td><td>' + (i.origen_nombre || 'No Especificado') + '</td><td>' + escapeHtml(i.concepto || '') + '</td><td class="text-right">' + fmtMoneda(i.monto) + '</td></tr>').join('') : '<tr><td colspan="6" style="text-align:center; padding: 12px; color: #888;">Sin egresos en este periodo</td></tr>';
+        let htmlEgresos = (egresosParaReporte && egresosParaReporte.length) ? egresosParaReporte.map(i => {
+            let tagAdmin = (i.es_caja_fisica === 1 || i.es_caja_fisica === true) ? '' : ' <small style="color:#0284c7;">(No cajón)</small>';
+            return '<tr><td>' + (i.folio || '') + '</td><td>' + (i.fecha || '') + '</td><td>' + escapeHtml(i.categoria || 'General') + '</td><td>' + escapeHtml(i.origen_nombre || 'No Especificado') + tagAdmin + '</td><td>' + escapeHtml(i.concepto || '') + '</td><td class="text-right">' + fmtMoneda(i.monto) + '</td></tr>';
+        }).join('') : '<tr><td colspan="6" style="text-align:center; padding: 12px; color: #888;">Sin egresos en este periodo</td></tr>';
+
+        let htmlCustodiaBloque = '';
+        if (hayCustodiaImp) {
+            let filasDep = depCtrlParaReporte.length ? depCtrlParaReporte.map(d => {
+                let isC = (d.estatus === 'Cancelado');
+                let mHtml = isC ? `<span style="text-decoration:line-through;color:#ef4444;">${fmtMoneda(d.monto)}</span>` : fmtMoneda(d.monto);
+                return `<tr><td>#${escapeHtml(d.folio || '')}</td><td>${escapeHtml(d.fecha || '')}</td><td>${escapeHtml(d.paciente || '')}</td><td>${escapeHtml(d.concepto || '')}</td><td>${escapeHtml(d.forma_pago || 'Efectivo')}</td><td>${escapeHtml(d.estatus_custodia || 'PENDIENTE')}</td><td class="text-right">${mHtml}</td></tr>`;
+            }).join('') : '<tr><td colspan="7" style="text-align:center;color:#888;">Sin depósitos de control en el periodo</td></tr>';
+
+            let filasReemb = reembCtrlParaReporte.length ? reembCtrlParaReporte.map(r => {
+                return `<tr><td>${escapeHtml(r.folio_egr || r.folio || '')}</td><td>${escapeHtml(r.fecha || '')}</td><td>${escapeHtml(r.responsable || '')}</td><td>${escapeHtml(r.origen_nombre || 'Caja')}</td><td>${r.recibos_asociados ? ('#' + escapeHtml(r.recibos_asociados)) : '—'}</td><td>${escapeHtml(r.concepto || '')}</td><td class="text-right">${fmtMoneda(r.monto)}</td></tr>`;
+            }).join('') : '<tr><td colspan="7" style="text-align:center;color:#888;">Sin reembolsos de control en el periodo</td></tr>';
+
+            htmlCustodiaBloque = `
+            <div class="section-title" style="color: #92400e; border-bottom-color: #fcd34d;">Cuenta Puente: Custodia de Controles (Aislado de Operación)</div>
+            <table>
+                <thead><tr><th>Folio</th><th>Fecha</th><th>Paciente</th><th>Control / Habitación</th><th>Forma Pago</th><th>Estatus</th><th class="text-right">Depósito (+)</th></tr></thead>
+                <tbody>${filasDep}</tbody>
+                <tfoot><tr style="background:#fffbeb;"><td colspan="6" class="text-right">TOTAL DEPÓSITOS CONTROL (${depCtrlParaReporte.length}):</td><td class="text-right" style="color:#059669;">${fmtMoneda(totalDepCtrlImp)}</td></tr></tfoot>
+            </table>
+            <table>
+                <thead><tr><th>Folio Egr.</th><th>Fecha</th><th>Paciente</th><th>Origen</th><th>Recibo(s)</th><th>Concepto</th><th class="text-right">Reembolso (-)</th></tr></thead>
+                <tbody>${filasReemb}</tbody>
+                <tfoot><tr style="background:#fffbeb;"><td colspan="6" class="text-right">TOTAL REEMBOLSOS CONTROL (${reembCtrlParaReporte.length}):</td><td class="text-right" style="color:#ef4444;">${fmtMoneda(totalReembCtrlImp)}</td></tr></tfoot>
+            </table>`;
+        }
+
+        let efectivoNetoCajon = (totEfvoGral + totalDepCtrlEfvoImp) - (totalEgresosCajaFisicaImp + totalReembCtrlFisicoImp);
 
         let html = `
         <html>
@@ -2712,22 +3136,25 @@ PAGE_HTML
                 </tbody>
                 <tfoot>
                     <tr style="background-color: #f1f5f9; font-weight: bold; border-top: 2px solid #ef4444;">
-                        <td colspan="5" style="text-align: right; padding: 7px 10px; font-size: 11px; color: #0A2A66; text-transform: uppercase;">TOTAL EGRESOS (${egresosParaReporte.length} registros):</td>
+                        <td colspan="5" style="text-align: right; padding: 7px 10px; font-size: 11px; color: #0A2A66; text-transform: uppercase;">TOTAL EGRESOS OPERATIVOS (${egresosParaReporte.length} registros):</td>
                         <td class="text-right" style="padding: 7px 10px; font-size: 11.5px; color: #ef4444; font-weight: bold;">${fmtMoneda(totalEgresosImpresion)}</td>
                     </tr>
                 </tfoot>
             </table>
 
+            ${htmlCustodiaBloque}
+
             <div class="footer-box">
-                <h3>Declaración Física de Caja</h3>
-                <p>Efectivo en Caja = <strong>${fmtMoneda(totEfvoGral)}</strong></p>
-                <p>Tarjetas / Terminal = <strong>${fmtMoneda(totTarjGral)}</strong></p>
-                ${totOtrasGral > 0 ? `<p>Otras Formas (Transf./Otros) = <strong>${fmtMoneda(totOtrasGral)}</strong></p>` : ''}
-                <p style="margin-top: 6px; border-top: 1px dashed #cbd5e1; padding-top: 6px;">Total Ingresos en Caja = <strong>${fmtMoneda(totalIngresosImpresion)}</strong></p>
-                <p style="margin: 2px 0; font-weight: bold; font-size: 14px; color: #64748b;">-</p>
-                <p>Egresos Operativos = <strong>${fmtMoneda(totalEgresosImpresion)}</strong></p>
-                <p style="margin-top: 8px; font-size: 14px; border-top: 1px dashed #cbd5e1; padding-top: 6px;">Ingreso Neto en Caja = <strong style="color: #004d40;">${fmtMoneda(ingresoNeto)}</strong></p>
-                ${cxcParaReporte.length ? `<p style="margin-top: 6px; font-size: 11px; color: #64748b;">* Cuentas por Cobrar Municipio (CXC): <strong>${fmtMoneda(totalCxcImpresion)}</strong> (Trámite institucional)</p>` : ''}
+                <h3>Declaración Física de Caja (Arqueo)</h3>
+                <p>Efectivo Operativo en Caja = <strong>${fmtMoneda(totEfvoGral)}</strong></p>
+                ${totalDepCtrlEfvoImp > 0 ? `<p style="color:#059669;">(+) Depósitos de Control (Efectivo) = <strong>${fmtMoneda(totalDepCtrlEfvoImp)}</strong></p>` : ''}
+                <p style="color:#b91c1c;">(-) Egresos Operativos desde Caja Física = <strong>${fmtMoneda(totalEgresosCajaFisicaImp)}</strong></p>
+                ${totalReembCtrlFisicoImp > 0 ? `<p style="color:#b45309;">(-) Reembolsos de Control (Caja Física) = <strong>${fmtMoneda(totalReembCtrlFisicoImp)}</strong></p>` : ''}
+                <p style="margin-top: 8px; font-size: 14px; border-top: 1px dashed #00C4C4; padding-top: 6px;">Efectivo Físico Neto en Cajón = <strong style="color: #004d40;">${fmtMoneda(efectivoNetoCajon)}</strong></p>
+                <p style="margin-top: 8px; border-top: 1px dashed #cbd5e1; padding-top: 6px; font-size: 11.5px; color: #475569;">Tarjetas / Terminal = <strong>${fmtMoneda(totTarjGral)}</strong>${totOtrasGral > 0 ? ` &nbsp;|&nbsp; Otras Formas = <strong>${fmtMoneda(totOtrasGral)}</strong>` : ''}</p>
+                ${totalEgresosAdminImp > 0 ? `<p style="font-size: 11px; color: #0369a1;">* Egresos cubiertos por Administración / Banco (no afectan cajón): <strong>${fmtMoneda(totalEgresosAdminImp)}</strong></p>` : ''}
+                <p style="font-size: 11px; color: #475569;">Flujo Operativo Neto (Ingresos Op. - Egresos Op.): <strong>${fmtMoneda(ingresoNeto)}</strong></p>
+                ${cxcParaReporte.length ? `<p style="margin-top: 4px; font-size: 11px; color: #64748b;">* Cuentas por Cobrar Municipio (CXC): <strong>${fmtMoneda(totalCxcImpresion)}</strong> (Trámite institucional)</p>` : ''}
             </div>
             
             <div class="signature-section">

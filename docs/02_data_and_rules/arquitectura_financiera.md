@@ -467,3 +467,34 @@ Para garantizar la máxima integridad contable y apego al control de acceso basa
    - **Consolidado General y Arqueo Físico de Caja**:
      * Al pie de la sección de ingresos se presenta un cuadro consolidado con los Grandes Totales acumulados para Efectivo, Tarjetas, Otras Formas y Total General.
      * En la sección de *Declaración Física de Caja y Cuadre Simplificado*, se desglosa el Arqueo detallando: `Efectivo en Caja`, `Cobros con Tarjetas`, `Otras Formas (Transferencias)`, `Total Ingresos Brutos`, `Total Egresos en Efectivo` e `Ingreso Neto en Efectivo Real`.
+
+
+---
+
+## 18. Gobernanza de Custodia "REEMBOLSO DE CONTROL", Honorarios con Catálogo Universal y Erradicación de Egresos en `$0.00`
+
+### 18.1 Motor Canónico Compartido (`utils/finanzas_control_utils.pm`)
+- Constituye la **Fuente Única de Verdad (SSOT)** para la clasificación contable consumida por `api/finanzas_api.pl`, `api/generar_corte_caja.pl`, `api/imprimir_recibo_gasto.pl`, `views/render_dashboard_principal.pl` y `api/resumen_ejecutivo_api.pl`:
+  - `es_categoria_reembolso_control`: reconoce de forma tolerante tanto `REMBOLSO DE CONTROL` como `REEMBOLSO DE CONTROL` y `DEVOLUCIÓN DE CONTROL`.
+  - `clasificar_recibo_deposito_control`: clasifica recibos de **Depósito de Control (TV / Aire Acondicionado)** separando al centavo `monto_control` (custodia temporal) vs `monto_operativo` (servicios clínicos), excluyendo explícitamente conceptos médicos (`RX DE CONTROL`, `CONTROL RX`, `CONTROL PRENATAL`, `CONTROL DE NIÑO SANO`, etc.).
+  - `es_origen_caja_fisica`: distingue orígenes de efectivo en cajón (`Efectivo / Caja Chica`, `Caja General`) frente a pagos externos al cajón (`Administracion`, `Transferencia Bancaria`, `Tarjeta`, `Banco`, `Cheque`).
+
+### 18.2 Modelo Contable Dual: Custodia de Controles (Cuenta Puente) vs. Operación
+1. **Aislamiento en Cómputo Operativo (P&L):**
+   - Los depósitos de control **NO** suman a `Ingresos Reales`, `Utilidad Neta`, `Ticket Promedio` ni `Resumen Ejecutivo Semanal`; se computan en la cuenta puente aislada **`custodia_controles`** (`depositos_periodo`, `reembolsos_periodo`, `neto_periodo`, `saldo_custodia_abierto`, `pendientes_count`).
+   - Los egresos de categoría `RE(E)MBOLSO DE CONTROL` **NO** suman a `Gastos Operativos`.
+2. **Compensación 1-a-N y Anti-Doble Reembolso (`#modalGasto` + `api/finanzas_api.pl`):**
+   - Reutiliza la columna `[14] RECIBOS_ASOCIADOS` de `dat/gastos.dat` sin alterar el esquema de 15 columnas (100% retrocompatible).
+   - El endpoint `action=get_recibos_deposito_control` cruza los recibos de depósito contra `gastos.dat` (col `[14]` + inferencia retroactiva en lectura sobre folios históricos en texto `F-XXXXX`), etiquetando cada depósito como `PENDIENTE`, `PARCIAL` o `COMPENSADO`.
+   - `action=save_gasto` exige al menos un recibo de depósito pendiente (excepción histórica solo para `Administrador`), bloquea folios ya compensados al 100%, impide `monto <= 0` y bloquea `monto > saldo_pendiente` (permitiendo devolución parcial con trazabilidad de retención por daño/extravío).
+3. **Corte de Caja Dual (`api/generar_corte_caja.pl` + `views/finanzas.pl`):**
+   - **Operación pura:** `Ingresos Operativos` y `Egresos Operativos` excluyen los movimientos de custodia.
+   - **Arqueo Físico del Cajón:** `Efectivo Físico Neto = (Efectivo Operativo + Depósitos Control en Efectivo) - (Egresos Operativos en Caja Física + Reembolsos Control en Caja Física)`, garantizando cuadre físico exacto en casos multi-día (depósito recibido en día $D$, devuelto en día $D+k$).
+   - **Segregación de `Administracion` / Medios Bancarios:** Los egresos con origen `Administracion`, `Transferencia` o `Tarjeta` capturan siempre su **monto real (`> $0.00`)**, cuentan en el *Total Egresos Operativos* de la clínica, pero **NO descuentan del efectivo físico del cajón** en el turno de recepción, erradicando la práctica operativa de capturar `$0.00`.
+
+### 18.3 Honorarios Médicos con `COSTO_PROVEEDOR` en Tiempo Real y Comprobante Unificado
+1. **Resolución y Actualización Acotada en Catálogo Universal (`Depto. CONSULTAS`):**
+   - `action=get_recibos_medico` y `action=buscar_recibo_por_folio` (para recibos hospitalarios/liquidaciones sin `id_medico`) resuelven automáticamente `COSTO_PROVEEDOR` (`Costo / Honorario`) desde `catalogo_precios_<CLUES>.dat` y marcan folios ya liquidados (`estatus_liquidacion = LIQUIDADO`) para impedir dobles pagos.
+   - `action=update_costo_honorario_consulta` permite a los roles **`Recepcionista`** y **`Administrador Organizacion`** actualizar en tiempo real únicamente la columna `[4] COSTO_PROVEEDOR` para ítems pertenecientes al departamento **`CONSULTAS`** (`0 <= costo <= precio_publico`), sin conceder acceso al módulo `views/manage_catalogo_universal.pl` y dejando bitácora auditable en `dat/audit_honorarios_catalogo.log`.
+2. **Estándar Impreso Unificado (`api/imprimir_recibo_gasto.pl`):**
+   - Tanto **Honorarios Médicos** como **Reembolso de Control** imprimen la tabla auditable de recibos amparados/compensados con bloque de 3 renglones al pie (`Total Cobrado/Depositado`, `Comisión/Retención`, `Neto Liquidado/Devuelto`), badge dinámico según origen (`APLICADO / PAGADO` vs `AUTORIZADO / PAGO ADMINISTRACIÓN` vs `DEVUELTO / COMPENSADO`) y total real garantizado `> $0.00`.

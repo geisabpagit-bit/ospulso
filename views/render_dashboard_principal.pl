@@ -446,6 +446,7 @@ HTML
     } else {
         # Para Roles Operativos (Admin Organización, Recepcionista, Médico):
         # Fuente canónica e inviolable de ingresos en caja del día de hoy: folios_recibos_privados.dat
+        require utils::finanzas_control_utils;
         my $priv_file = File::Spec->catfile($dat_dir, 'folios_recibos_privados.dat');
         if (-e $priv_file && open(my $fh, '<:utf8', $priv_file)) {
             my $header = <$fh>;
@@ -467,28 +468,47 @@ HTML
 
                 my $abono = $r[9] || 0;
                 $abono =~ s/[^\d\.]//g;
+                # Excluir ingresos temporales de Depósito de Control del KPI operativo diario
+                my $cls_ctrl_d = utils::finanzas_control_utils::clasificar_recibo_deposito_control($r[12] // '', $r[13] // '', $abono);
+                my $abono_op = $cls_ctrl_d->{monto_operativo};
+                next if $abono_op <= 0;
+
                 my $elaborado = $r[11] // '';
                 my $m_id = $r[15] // '';
 
                 if ($is_admin) {
                     # Administrador Organización ve el acumulado de todos los usuarios de su clínica
-                    $total_cargos += $abono;
+                    $total_cargos += $abono_op;
                 } elsif ($role eq 'Recepcionista') {
                     # Recepcionista ve ÚNICAMENTE los recibos que ella misma generó hoy
                     if ($elaborado eq $usuario || $elaborado eq $mi_nombre || ($uid && $elaborado eq $uid)) {
-                        $total_cargos += $abono;
+                        $total_cargos += $abono_op;
                     }
                 } elsif ($role eq 'Medico') {
                     # Médico ve ÚNICAMENTE sus recibos atendidos o generados hoy
                     if (($id_medico && $m_id eq $id_medico) || $elaborado eq $usuario) {
-                        $total_cargos += $abono;
+                        $total_cargos += $abono_op;
                     }
                 }
             }
             close($fh);
         }
 
-        # 2. EGRESOS / GASTOS (Día Actual: 00:00 a 24:00 hrs desde gastos.dat)
+        # 2. EGRESOS / GASTOS (Día Actual: 00:00 a 24:00 hrs desde gastos.dat, aislando Reembolso de Control)
+        my %cat_gasto_dash = ();
+        my $cat_g_file = File::Spec->catfile($dat_dir, 'categorias.dat');
+        if (-e $cat_g_file && open(my $fcg, '<:utf8', $cat_g_file)) {
+            <$fcg>;
+            while (my $cl = <$fcg>) {
+                chomp $cl;
+                my @cc = split(/\|/, $cl, -1);
+                my $cbiz = $cc[3] // '0'; $cbiz =~ s/^\s+|\s+$//g;
+                if (@cc >= 2 && ($role eq 'Administrador Global' || $cbiz eq ($id_empresa // '0') || !exists $cat_gasto_dash{$cc[0]})) {
+                    $cat_gasto_dash{$cc[0]} = $cc[1] // '';
+                }
+            }
+            close($fcg);
+        }
         my $gastos_file = File::Spec->catfile($dat_dir, 'gastos.dat');
         if (-e $gastos_file && open(my $fge, '<:utf8', $gastos_file)) {
             my $h = <$fge>;
@@ -506,6 +526,10 @@ HTML
                 if (defined $id_empresa && $id_empresa ne '' && $role ne 'Administrador Global') {
                     next if ($g_negocio ne $id_empresa);
                 }
+
+                # Excluir Reembolso de Control de los egresos operativos diarios
+                my $g_cat_nom = $cat_gasto_dash{$g[2] // ''} // '';
+                next if utils::finanzas_control_utils::es_categoria_reembolso_control($g_cat_nom);
 
                 my $monto = $g[6] || 0;
                 $monto =~ s/[^\d\.]//g;
