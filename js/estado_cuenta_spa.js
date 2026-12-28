@@ -1546,6 +1546,62 @@ window.verificarCategoriaHonorarios = async function(preselectedEspe, preselecte
     }
 };
 
+function restaurarCampoProveedorGasto(visible) {
+    const iptProv = document.getElementById('proveedor_gasto');
+    const badgeVar = document.getElementById('badgeProveedorVarios');
+    if (iptProv) {
+        iptProv.classList.toggle('d-none', !visible);
+        if (visible) {
+            iptProv.setAttribute('required', 'required');
+        } else {
+            iptProv.removeAttribute('required');
+        }
+    }
+    if (badgeVar) badgeVar.classList.toggle('d-none', !!visible);
+}
+
+window.limpiarFormularioGasto = function() {
+    const form = document.getElementById('formGasto');
+    if (form) form.reset();
+    const idG = document.getElementById('id_gasto');
+    if (idG) idG.value = '';
+    const titleEl = document.getElementById('modalGastoTitleText');
+    if (titleEl) titleEl.textContent = 'Registrar Gasto';
+
+    const tzoffset = (new Date()).getTimezoneOffset() * 60000;
+    const fEl = document.getElementById('fecha_gasto');
+    if (fEl) fEl.value = (new Date(Date.now() - tzoffset)).toISOString().split('T')[0];
+
+    const colSub = document.getElementById('col_subcat_gasto');
+    const colSub3 = document.getElementById('col_subcat3_gasto');
+    if (colSub) colSub.style.display = 'none';
+    if (colSub3) colSub3.style.display = 'none';
+
+    const contHon = document.getElementById('contenedor_honorarios_medicos');
+    const contCtrl = document.getElementById('contenedor_reembolso_control');
+    if (contHon) contHon.style.display = 'none';
+    if (contCtrl) contCtrl.style.display = 'none';
+
+    modalidadGastoActiva = 'estandar';
+    const lblProv = document.getElementById('lbl_proveedor_gasto');
+    if (lblProv) lblProv.textContent = 'Proveedor';
+    restaurarCampoProveedorGasto(true);
+    limpiarCamposHonorarios();
+    limpiarCamposReembolsoControl();
+
+    const hidRec = document.getElementById('recibos_asociados_gasto');
+    if (hidRec) hidRec.value = '';
+    const iptMonto = document.getElementById('monto_gasto');
+    if (iptMonto) {
+        iptMonto.classList.remove('gasto-monto-parcial');
+        iptMonto.dataset.autoFilled = 'false';
+    }
+    const badgePar = document.getElementById('badgeMontoParcial');
+    if (badgePar) badgePar.classList.add('d-none');
+
+    onOrigenGastoChange();
+};
+
 function limpiarCamposHonorarios() {
     const esp = document.getElementById('especialidad_gasto');
     if (esp) esp.innerHTML = '<option value="">-- Selecciona Especialidad --</option>';
@@ -1559,6 +1615,12 @@ function limpiarCamposHonorarios() {
     if (txt) txt.textContent = '-- Selecciona recibos para liquidar --';
     const menu = document.getElementById('menuRecibosCheckboxes');
     if (menu) menu.innerHTML = '<div class="text-muted text-center py-2 small" id="recibos_placeholder">Selecciona un médico tratante para cargar sus recibos.</div>';
+    const wrapSel = document.getElementById('wrapSelectorRecibosHonorarios');
+    if (wrapSel) wrapSel.classList.add('d-none');
+    const avisoEmpty = document.getElementById('avisoSinRecibosMedico');
+    if (avisoEmpty) avisoEmpty.classList.add('d-none');
+    const iptBus = document.getElementById('iptBuscarFolioHon');
+    if (iptBus) iptBus.value = '';
     const panelCat = document.getElementById('panelHonorarioCatalogo');
     if (panelCat) panelCat.classList.add('d-none');
     const resHon = document.getElementById('resumenHonorariosModal');
@@ -1587,6 +1649,7 @@ function limpiarCamposReembolsoControl() {
     if (iptF) iptF.value = '';
     const chkExc = document.getElementById('chkExcepcionControl');
     if (chkExc) chkExc.checked = false;
+    restaurarCampoProveedorGasto(true);
 }
 
 async function cargarMedicosYEspecialidades(preselectedEspe, preselectedMed, preselectedRecibos, excludeIdGasto) {
@@ -1670,6 +1733,10 @@ window.onMedicoGastoChange = async function(preselectedRecibos, excludeIdGasto) 
         
         await cargarRecibosDeMedico(idMed, nomMed, preselectedRecibos, exclId);
     } else {
+        const wrapSel = document.getElementById('wrapSelectorRecibosHonorarios');
+        if (wrapSel) wrapSel.classList.add('d-none');
+        const avisoEmpty = document.getElementById('avisoSinRecibosMedico');
+        if (avisoEmpty) avisoEmpty.classList.add('d-none');
         const menu = document.getElementById('menuRecibosCheckboxes');
         if (menu) menu.innerHTML = '<div class="text-muted text-center py-2 small">Selecciona un médico tratante para cargar sus recibos.</div>';
         const badge = document.getElementById('badge_recibos_count');
@@ -1678,6 +1745,7 @@ window.onMedicoGastoChange = async function(preselectedRecibos, excludeIdGasto) 
         if (txt) txt.textContent = '-- Selecciona recibos para liquidar --';
         const hid = document.getElementById('recibos_asociados_gasto');
         if (hid) hid.value = '';
+        actualizarResumenImagen4Modal();
     }
 };
 
@@ -1689,17 +1757,17 @@ function renderItemCheckboxHonorarios(r, isChecked) {
     const isZeroHist = (r.estatus_liquidacion === 'REGISTRADO_CERO');
     let badgeStatus = '';
     if (isLiq) {
-        badgeStatus = `<span class="badge bg-secondary ms-1" style="font-size: 0.65rem;">LIQUIDADO ${r.egreso_vinculado || ''}</span>`;
+        badgeStatus = `<span class="gasto-pill-soft gasto-pill-muted ms-1">LIQUIDADO ${r.egreso_vinculado || ''}</span>`;
     } else if (isZeroHist) {
-        badgeStatus = `<span class="badge bg-warning text-dark ms-1" style="font-size: 0.65rem;">Previo $0 (${r.egreso_vinculado || ''})</span>`;
+        badgeStatus = `<span class="gasto-pill-soft gasto-pill-amber ms-1">Previo $0 (${r.egreso_vinculado || ''})</span>`;
     }
     const badgeHon = honVal > 0
-        ? `<span class="badge bg-success bg-opacity-10 text-success border border-success ms-1" style="font-size: 0.65rem;">Hon. Cat: ${honFmt}</span>`
-        : `<span class="badge bg-warning bg-opacity-25 text-dark border border-warning ms-1" style="font-size: 0.65rem;">Sin Hon. Catálogo</span>`;
+        ? `<span class="gasto-pill-soft gasto-pill-green ms-1">Hon. Cat: ${honFmt}</span>`
+        : `<span class="gasto-pill-soft gasto-pill-amber ms-1">Sin Hon. Catálogo</span>`;
 
     return `
-    <div class="form-check p-2 rounded hover-bg-light border-bottom d-flex align-items-start ${isLiq ? 'opacity-50 bg-light' : ''}">
-        <input class="form-check-input chk-recibo me-2 mt-1" type="checkbox"
+    <div class="gasto-recibo-item ${isLiq ? 'is-disabled' : ''}">
+        <input class="form-check-input gasto-recibo-check chk-recibo" type="checkbox"
             value="${r.folio}" id="chk_rec_${r.id_recibo}"
             data-monto="${r.monto || 0}"
             data-folio="${r.folio}"
@@ -1712,27 +1780,37 @@ function renderItemCheckboxHonorarios(r, isChecked) {
             ${isChecked ? 'checked' : ''}
             ${isLiq ? 'disabled' : ''}
             onchange="onToggleReciboGasto()">
-        <label class="form-check-label w-100 mb-0 cursor-pointer small lh-sm" for="chk_rec_${r.id_recibo}">
-            <div class="d-flex justify-content-between align-items-center mb-1 flex-wrap gap-1">
-                <span><span class="fw-bold" style="color: #0A2A66; font-size: 0.84rem;">Folio #${r.folio}</span>${badgeStatus}</span>
-                <span><span class="fw-bold text-success">${montoFmt}</span>${badgeHon}</span>
+        <label class="gasto-recibo-body" for="chk_rec_${r.id_recibo}">
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-1">
+                <span><span class="gasto-recibo-folio">Folio #${r.folio}</span>${badgeStatus}</span>
+                <span><span class="gasto-recibo-monto">${montoFmt}</span>${badgeHon}</span>
             </div>
-            <div class="text-secondary" style="font-size: 0.74rem;">
+            <div class="gasto-recibo-meta">
                 <span class="me-2"><i class="bi bi-calendar3 me-1 text-muted"></i>${r.fecha || ''}</span>
-                <span class="fw-semibold text-dark"><i class="bi bi-person me-1 text-primary"></i>${r.paciente || ''}</span>
+                <span><i class="bi bi-person me-1 text-muted"></i>${r.paciente || ''}</span>
             </div>
-            <div class="text-truncate text-muted mt-1" style="font-size: 0.72rem;" title="${(r.concepto || '').replace(/"/g, '&quot;')}">
-                <i class="bi bi-card-text me-1 text-teal"></i>${r.concepto || ''}
+            <div class="text-truncate gasto-recibo-concepto" title="${(r.concepto || '').replace(/"/g, '&quot;')}">
+                <i class="bi bi-card-text me-1"></i>${r.concepto || ''}
             </div>
         </label>
     </div>`;
 }
 
+window.seleccionarTodosRecibosHonorarios = function(marcar) {
+    document.querySelectorAll('#menuRecibosCheckboxes .chk-recibo:not(:disabled)').forEach(cb => {
+        cb.checked = !!marcar;
+    });
+    onToggleReciboGasto();
+};
+
 async function cargarRecibosDeMedico(idMed, nomMed, preselectedRecibos, excludeIdGasto) {
     const menu = document.getElementById('menuRecibosCheckboxes');
+    const wrapSel = document.getElementById('wrapSelectorRecibosHonorarios');
+    const avisoEmpty = document.getElementById('avisoSinRecibosMedico');
     if (!menu) return;
     
-    menu.innerHTML = '<div class="text-center py-2 text-muted small"><div class="spinner-border spinner-border-sm me-1 text-primary"></div> Cargando recibos...</div>';
+    if (avisoEmpty) avisoEmpty.classList.add('d-none');
+    menu.innerHTML = '<div class="text-center py-2 text-muted small"><div class="spinner-border spinner-border-sm me-1 text-warning"></div> Cargando recibos...</div>';
     
     try {
         const bodyParams = {
@@ -1756,11 +1834,25 @@ async function cargarRecibosDeMedico(idMed, nomMed, preselectedRecibos, excludeI
         }
 
         if (recibosDisponiblesCache.length === 0) {
-            menu.innerHTML = '<div class="text-muted text-center py-2 small">Sin recibos automáticos para este médico. Puede adjuntar uno por #Folio abajo.</div>';
+            if (wrapSel) wrapSel.classList.add('d-none');
+            if (avisoEmpty) avisoEmpty.classList.remove('d-none');
+            menu.innerHTML = '';
+            onToggleReciboGasto(true);
             return;
         }
         
-        let html = '';
+        if (wrapSel) wrapSel.classList.remove('d-none');
+        if (avisoEmpty) avisoEmpty.classList.add('d-none');
+
+        let html = `
+        <div class="gasto-recibo-toolbar">
+            <span>${recibosDisponiblesCache.length} recibo(s) disponible(s)</span>
+            <span>
+                <button type="button" class="text-success" onclick="seleccionarTodosRecibosHonorarios(true)">Todos</button>
+                <span class="text-muted">|</span>
+                <button type="button" class="text-danger" onclick="seleccionarTodosRecibosHonorarios(false)">Ninguno</button>
+            </span>
+        </div>`;
         recibosDisponiblesCache.forEach(r => {
             html += renderItemCheckboxHonorarios(r, preSet.has(String(r.folio)));
         });
@@ -1768,6 +1860,7 @@ async function cargarRecibosDeMedico(idMed, nomMed, preselectedRecibos, excludeI
         onToggleReciboGasto(true);
     } catch (e) {
         console.error("Error al cargar recibos del médico:", e);
+        if (wrapSel) wrapSel.classList.add('d-none');
         menu.innerHTML = '<div class="text-danger text-center py-2 small">Error al conectar con los recibos.</div>';
     }
 }
@@ -1786,6 +1879,10 @@ window.adjuntarReciboPorFolioHonorarios = async function() {
             return;
         }
         existingCb.checked = true;
+        const wrapSel = document.getElementById('wrapSelectorRecibosHonorarios');
+        if (wrapSel) wrapSel.classList.remove('d-none');
+        const avisoEmpty = document.getElementById('avisoSinRecibosMedico');
+        if (avisoEmpty) avisoEmpty.classList.add('d-none');
         onToggleReciboGasto();
         if (ipt) ipt.value = '';
         return;
@@ -1811,12 +1908,29 @@ window.adjuntarReciboPorFolioHonorarios = async function() {
             return;
         }
         recibosDisponiblesCache.unshift(r);
+        const wrapSel = document.getElementById('wrapSelectorRecibosHonorarios');
+        if (wrapSel) wrapSel.classList.remove('d-none');
+        const avisoEmpty = document.getElementById('avisoSinRecibosMedico');
+        if (avisoEmpty) avisoEmpty.classList.add('d-none');
         const menu = document.getElementById('menuRecibosCheckboxes');
         if (menu) {
-            if (menu.querySelector('#recibos_placeholder') || menu.textContent.includes('Sin recibos')) {
-                menu.innerHTML = '';
+            if (!menu.querySelector('.gasto-recibo-item')) {
+                menu.innerHTML = `
+                <div class="gasto-recibo-toolbar">
+                    <span>Recibo(s) adjuntado(s)</span>
+                    <span>
+                        <button type="button" class="text-success" onclick="seleccionarTodosRecibosHonorarios(true)">Todos</button>
+                        <span class="text-muted">|</span>
+                        <button type="button" class="text-danger" onclick="seleccionarTodosRecibosHonorarios(false)">Ninguno</button>
+                    </span>
+                </div>`;
             }
-            menu.insertAdjacentHTML('afterbegin', renderItemCheckboxHonorarios(r, true));
+            const tb = menu.querySelector('.gasto-recibo-toolbar');
+            if (tb) {
+                tb.insertAdjacentHTML('afterend', renderItemCheckboxHonorarios(r, true));
+            } else {
+                menu.insertAdjacentHTML('afterbegin', renderItemCheckboxHonorarios(r, true));
+            }
         }
         if (ipt) ipt.value = '';
         onToggleReciboGasto();
@@ -2015,6 +2129,13 @@ window.cargarRecibosDepositoControl = async function(preselectedRecibos, exclude
     }
 };
 
+window.seleccionarTodosRecibosControl = function(marcar) {
+    document.querySelectorAll('#menuRecibosControlCheckboxes .chk-recibo-control:not(:disabled)').forEach(cb => {
+        cb.checked = !!marcar;
+    });
+    onToggleReciboControl();
+};
+
 function renderListaRecibosControl(preSet) {
     const menu = document.getElementById('menuRecibosControlCheckboxes');
     if (!menu) return;
@@ -2031,23 +2152,32 @@ function renderListaRecibosControl(preSet) {
         return;
     }
 
-    let html = '';
+    let html = `
+    <div class="gasto-recibo-toolbar">
+        <span>${filtrados.length} depósito(s) mostrado(s)</span>
+        <span>
+            <button type="button" class="text-success" onclick="seleccionarTodosRecibosControl(true)">Todos</button>
+            <span class="text-muted">|</span>
+            <button type="button" class="text-danger" onclick="seleccionarTodosRecibosControl(false)">Ninguno</button>
+        </span>
+    </div>`;
+
     filtrados.forEach(r => {
         const isChecked = preSet && preSet.has(String(r.folio));
         const isComp = (r.estatus_custodia === 'COMPENSADO') && !isChecked;
         const depFmt = formatter.format(r.monto_deposito || 0);
         const salFmt = formatter.format(r.saldo_pendiente || 0);
-        let badgeEst = '<span class="badge bg-warning text-dark ms-1" style="font-size: 0.65rem;">PENDIENTE</span>';
+        let badgeEst = '<span class="gasto-pill-soft gasto-pill-amber ms-1">PENDIENTE</span>';
         if (r.estatus_custodia === 'COMPENSADO') {
             const egr = (r.gastos_vinculados && r.gastos_vinculados.length) ? r.gastos_vinculados.map(x => x.folio_egr).join(', ') : '';
-            badgeEst = `<span class="badge bg-secondary ms-1" style="font-size: 0.65rem;">COMPENSADO ${egr}</span>`;
+            badgeEst = `<span class="gasto-pill-soft gasto-pill-muted ms-1">COMPENSADO ${egr}</span>`;
         } else if (r.estatus_custodia === 'PARCIAL') {
-            badgeEst = `<span class="badge bg-info text-dark ms-1" style="font-size: 0.65rem;">PARCIAL (Saldo: ${salFmt})</span>`;
+            badgeEst = `<span class="gasto-pill-soft gasto-pill-info ms-1">PARCIAL (Saldo: ${salFmt})</span>`;
         }
 
         html += `
-        <div class="form-check p-2 rounded hover-bg-light border-bottom d-flex align-items-start ${isComp ? 'opacity-50 bg-light' : ''}">
-            <input class="form-check-input chk-recibo-control me-2 mt-1" type="checkbox"
+        <div class="gasto-recibo-item ${isComp ? 'is-disabled' : ''}">
+            <input class="form-check-input gasto-recibo-check chk-recibo-control" type="checkbox"
                 value="${r.folio}" id="chk_ctrl_${r.id_recibo}"
                 data-folio="${r.folio}"
                 data-deposito="${r.monto_deposito || 0}"
@@ -2059,18 +2189,18 @@ function renderListaRecibosControl(preSet) {
                 ${isChecked ? 'checked' : ''}
                 ${isComp ? 'disabled' : ''}
                 onchange="onToggleReciboControl()">
-            <label class="form-check-label w-100 mb-0 cursor-pointer small lh-sm" for="chk_ctrl_${r.id_recibo}">
-                <div class="d-flex justify-content-between align-items-center mb-1 flex-wrap gap-1">
-                    <span><span class="fw-bold" style="color: #92400e; font-size: 0.84rem;">Folio #${r.folio}</span>${badgeEst}</span>
-                    <span class="fw-bold text-success">${depFmt}</span>
+            <label class="gasto-recibo-body" for="chk_ctrl_${r.id_recibo}">
+                <div class="d-flex justify-content-between align-items-center flex-wrap gap-1">
+                    <span><span class="gasto-recibo-folio">Folio #${r.folio}</span>${badgeEst}</span>
+                    <span class="gasto-recibo-monto">${depFmt}</span>
                 </div>
-                <div class="text-secondary" style="font-size: 0.74rem;">
+                <div class="gasto-recibo-meta">
                     <span class="me-2"><i class="bi bi-calendar3 me-1 text-muted"></i>${r.fecha || ''}</span>
-                    <span class="fw-semibold text-dark"><i class="bi bi-person me-1 text-primary"></i>${r.paciente || ''}</span>
-                    <span class="badge bg-light text-dark border ms-1" style="font-size: 0.65rem;">${r.forma_pago || 'Efectivo'}</span>
+                    <span><i class="bi bi-person me-1 text-muted"></i>${r.paciente || ''}</span>
+                    <span class="gasto-pill-soft gasto-pill-muted ms-1">${r.forma_pago || 'Efectivo'}</span>
                 </div>
-                <div class="text-truncate text-muted mt-1" style="font-size: 0.72rem;">
-                    ${r.habitacion ? `<strong class="text-dark me-1">${r.habitacion}</strong>` : ''}${r.concepto || ''}
+                <div class="text-truncate gasto-recibo-concepto">
+                    ${r.habitacion ? `<span style="color:#334155; font-weight:500;" class="me-1">${r.habitacion}</span>` : ''}${r.concepto || ''}
                 </div>
             </label>
         </div>`;
@@ -2090,7 +2220,8 @@ window.onToggleReciboControl = function(isInitialLoad) {
     let totalSaldo = 0;
     let totalDeposito = 0;
     let folios = [];
-    let primerPaciente = '';
+    let pacientesUnicos = [];
+    let pacientesSet = new Set();
     let primeraHab = '';
     let hayNoEfectivo = false;
 
@@ -2098,14 +2229,17 @@ window.onToggleReciboControl = function(isInitialLoad) {
         let s = parseFloat(cb.getAttribute('data-saldo')) || 0;
         let d = parseFloat(cb.getAttribute('data-deposito')) || 0;
         let f = cb.getAttribute('data-folio');
-        let pac = cb.getAttribute('data-paciente') || '';
+        let pac = (cb.getAttribute('data-paciente') || '').trim();
         let hab = cb.getAttribute('data-habitacion') || '';
         let fp  = (cb.getAttribute('data-forma-pago') || 'Efectivo').toLowerCase();
 
         totalSaldo += (s > 0 ? s : d);
         totalDeposito += d;
         if (f) folios.push(f);
-        if (!primerPaciente && pac) primerPaciente = pac;
+        if (pac && !pacientesSet.has(pac.toUpperCase())) {
+            pacientesSet.add(pac.toUpperCase());
+            pacientesUnicos.push(pac);
+        }
         if (!primeraHab && hab) primeraHab = hab;
         if (!fp.includes('efectivo')) hayNoEfectivo = true;
     });
@@ -2127,10 +2261,23 @@ window.onToggleReciboControl = function(isInitialLoad) {
     const alertMp = document.getElementById('alertaMetodoPagoControl');
     if (alertMp) alertMp.classList.toggle('d-none', !hayNoEfectivo);
 
-    if (count > 0 && !isInitialLoad) {
-        const iptProv = document.getElementById('proveedor_gasto');
-        if (iptProv && primerPaciente) iptProv.value = primerPaciente;
+    // Visibilidad de campo Paciente / Beneficiario vs etiqueta "Varios" cuando hay más de 1 seleccionado
+    const iptProv = document.getElementById('proveedor_gasto');
+    const txtVarDet = document.getElementById('txtProveedorVariosDetalle');
+    const beneficiariosTexto = pacientesUnicos.join(' / ');
 
+    if (count > 1) {
+        restaurarCampoProveedorGasto(false);
+        if (txtVarDet) txtVarDet.textContent = `${count} recibos — se imprimen todos en el comprobante`;
+        if (iptProv && beneficiariosTexto) iptProv.value = beneficiariosTexto;
+    } else {
+        restaurarCampoProveedorGasto(true);
+        if (count === 1 && !isInitialLoad && iptProv && beneficiariosTexto) {
+            iptProv.value = beneficiariosTexto;
+        }
+    }
+
+    if (count > 0 && !isInitialLoad) {
         const iptMonto = document.getElementById('monto_gasto');
         if (iptMonto) {
             iptMonto.value = totalSaldo.toFixed(2);
@@ -2139,8 +2286,9 @@ window.onToggleReciboControl = function(isInitialLoad) {
 
         const iptConc = document.getElementById('concepto_gasto');
         if (iptConc) {
-            const habPart = primeraHab ? ` ${primeraHab}` : '';
-            iptConc.value = `REEMBOLSO DEPOSITO CONTROL${habPart} - ${primerPaciente} (Recibos: #${folios.join(', #')})`;
+            const habPart = (count === 1 && primeraHab) ? ` ${primeraHab}` : '';
+            const pacPart = count > 1 ? 'VARIOS' : (pacientesUnicos[0] || '');
+            iptConc.value = `REEMBOLSO DEPOSITO CONTROL${habPart}${pacPart ? ' - ' + pacPart : ''} (Recibos: #${folios.join(', #')})`;
         }
     }
 
@@ -2154,9 +2302,12 @@ window.onMontoGastoManualInput = function() {
 };
 
 function actualizarResumenImagen4Modal() {
-    const montoActual = parseFloat(document.getElementById('monto_gasto')?.value) || 0;
+    const iptMonto = document.getElementById('monto_gasto');
+    const montoActual = parseFloat(iptMonto?.value) || 0;
+    const badgeParcial = document.getElementById('badgeMontoParcial');
     const resHon = document.getElementById('resumenHonorariosModal');
     const resCtrl = document.getElementById('resumenControlModal');
+    let esParcialORetencion = false;
 
     if (modalidadGastoActiva === 'honorarios') {
         const cbs = document.querySelectorAll('#menuRecibosCheckboxes .chk-recibo:checked');
@@ -2165,6 +2316,7 @@ function actualizarResumenImagen4Modal() {
                 let totCob = 0;
                 cbs.forEach(cb => totCob += (parseFloat(cb.getAttribute('data-monto')) || 0));
                 let ret = Math.max(0, totCob - montoActual);
+                if (ret > 0.009 && montoActual > 0) esParcialORetencion = true;
                 resHon.classList.remove('d-none');
                 document.getElementById('lblHonTotalCobrado').textContent = formatter.format(totCob);
                 document.getElementById('lblHonRetencion').textContent = '-' + formatter.format(ret);
@@ -2184,6 +2336,7 @@ function actualizarResumenImagen4Modal() {
                     totDep += (s > 0 ? s : d);
                 });
                 let ret = Math.max(0, totDep - montoActual);
+                if (ret > 0.009 && montoActual > 0) esParcialORetencion = true;
                 resCtrl.classList.remove('d-none');
                 document.getElementById('lblCtrlTotalDeposito').textContent = formatter.format(totDep);
                 document.getElementById('lblCtrlRetencion').textContent = '-' + formatter.format(ret);
@@ -2193,6 +2346,9 @@ function actualizarResumenImagen4Modal() {
             }
         }
     }
+
+    if (badgeParcial) badgeParcial.classList.toggle('d-none', !esParcialORetencion);
+    if (iptMonto) iptMonto.classList.toggle('gasto-monto-parcial', esParcialORetencion);
 }
 
 window.filtrarSubcategorias3 = function() {
@@ -2378,25 +2534,11 @@ window.renderGastos = async function() {
 window.abrirModalGasto = async function() {
     await cargarCategoriasGastos(true);
     await cargarOrigenesDinero(true);
-    const form = document.getElementById('formGasto');
-    if (form) form.reset();
-    document.getElementById('id_gasto').value = '';
-    const tzoffset = (new Date()).getTimezoneOffset() * 60000;
-    document.getElementById('fecha_gasto').value = (new Date(Date.now() - tzoffset)).toISOString().split('T')[0];
-    const contHon = document.getElementById('contenedor_honorarios_medicos');
-    if (contHon) contHon.style.display = 'none';
-    const contCtrl = document.getElementById('contenedor_reembolso_control');
-    if (contCtrl) contCtrl.style.display = 'none';
-    modalidadGastoActiva = 'estandar';
-    limpiarCamposHonorarios();
-    limpiarCamposReembolsoControl();
-    onOrigenGastoChange();
+    limpiarFormularioGasto();
 
     const el = document.getElementById('modalGasto');
     if (el) {
         $(el).appendTo('body');
-        document.getElementById('col_subcat_gasto').style.display = 'none';
-        document.getElementById('col_subcat3_gasto').style.display = 'none';
         const mg = bootstrap.Modal.getInstance(el) || new bootstrap.Modal(el);
         mg.show();
     }
@@ -2418,6 +2560,9 @@ window.editarGastoUi = async function(id) {
     const form = document.getElementById('formGasto');
     if (form) form.reset();
     
+    const titleEl = document.getElementById('modalGastoTitleText');
+    if (titleEl) titleEl.textContent = 'Editar Gasto';
+    restaurarCampoProveedorGasto(true);
     document.getElementById('id_gasto').value = g.id_gasto;
     document.getElementById('fecha_gasto').value = g.fecha;
     document.getElementById('concepto_gasto').value = g.concepto;
@@ -2448,6 +2593,26 @@ window.editarGastoUi = async function(id) {
 }
 
 function attachFinanzasListeners() {
+    const iptFolioHon = document.getElementById('iptBuscarFolioHon');
+    if (iptFolioHon && !iptFolioHon.dataset.enterAttached) {
+        iptFolioHon.dataset.enterAttached = 'true';
+        iptFolioHon.addEventListener('keydown', (ev) => {
+            if (ev.key === 'Enter') {
+                ev.preventDefault();
+                adjuntarReciboPorFolioHonorarios();
+            }
+        });
+    }
+
+    const btnDropCtrl = document.getElementById('btnDropdownRecibosControl');
+    if (btnDropCtrl && !btnDropCtrl.dataset.focusAttached) {
+        btnDropCtrl.dataset.focusAttached = 'true';
+        btnDropCtrl.addEventListener('shown.bs.dropdown', () => {
+            const iptFiltro = document.getElementById('iptFiltroRecibosControl');
+            if (iptFiltro) iptFiltro.focus();
+        });
+    }
+
     const formGasto = document.getElementById('formGasto');
     if (formGasto && !formGasto.dataset.listenerAttached) {
         formGasto.dataset.listenerAttached = 'true';

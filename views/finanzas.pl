@@ -933,240 +933,249 @@ PAGE_HTML
     print <<'PAGE_HTML';
     <div class="modal-dialog modal-dialog-centered modal-lg">
         <div class="modal-content border-0 shadow-lg">
-            <div class="modal-header border-bottom border-light">
-                <h5 class="modal-title d-flex align-items-center m-0 fw-bold plus-jakarta" style="color: var(--md-blue-deep, #0A2A66);">
-                    <div class="rounded-circle d-flex align-items-center justify-content-center me-2" style="width: 34px; height: 34px; background: rgba(25, 183, 165, 0.1);">
-                        <i class="bi bi-cash-stack" style="color: var(--md-teal-clinical, #19B7A5) !important;"></i>
-                    </div>
-                    <span>Registrar Gasto</span>
+            <div class="modal-header">
+                <h5 class="modal-title d-flex align-items-center m-0">
+                    <span class="modal-header-icon">
+                        <i class="bi bi-cash-stack"></i>
+                    </span>
+                    <span id="modalGastoTitleText">Registrar Gasto</span>
                 </h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
-            <div class="modal-body">
-                <form id="formGasto">
+            <form id="formGasto">
+                <div class="modal-body">
                     <input type="hidden" id="id_gasto" name="id_gasto" value="">
-                    <div class="row">
+                    <input type="hidden" id="recibos_asociados_gasto" name="recibos_asociados" value="">
+                    <div class="row g-3 mb-3">
                         <div class="col-md-6">
-                            <div class="mb-3">
-                                <label for="fecha_gasto" class="form-label">Fecha del Gasto</label>
-                                <input type="date" class="form-control" id="fecha_gasto" required>
-                            </div>
+                            <label for="fecha_gasto" class="form-label-compact d-block">Fecha del Gasto</label>
+                            <input type="date" class="form-control" id="fecha_gasto" required>
                         </div>
                         <div class="col-md-6">
-                            <div class="mb-3">
-                                <label for="origen_gasto" class="form-label d-flex justify-content-between">
-                                    <span>Origen del Dinero</span>
-                                    <a href="javascript:void(0)" onclick="abrirModalOrigenesDinero()" class="text-muted"><i class="bi bi-gear-fill"></i></a>
-                                </label>
-                                <select class="form-select" id="origen_gasto" required onchange="onOrigenGastoChange()">
-                                    <option value="">Cargando...</option>
-                                </select>
-                                <div id="alertaOrigenNoFisico" class="alert alert-info py-1.5 px-2 mt-1 mb-0 d-none" style="font-size: 0.72rem; line-height: 1.3;">
-                                    <i class="bi bi-info-circle-fill me-1"></i><strong>Pago fuera de caja física:</strong> Capture el monto <strong>REAL</strong> a pagar (no capture $0.00). Este egreso <strong>NO</strong> descuenta del efectivo físico de su turno.
-                                </div>
+                            <div class="d-flex justify-content-between align-items-center mb-1">
+                                <label for="origen_gasto" class="form-label-compact m-0">Origen del Dinero</label>
+                                <span class="gasto-label-actions">
+                                    <button type="button" class="gasto-icon-btn" onclick="abrirModalOrigenesDinero()" title="Gestionar Orígenes de Dinero"><i class="bi bi-gear"></i></button>
+                                </span>
+                            </div>
+                            <select class="form-select" id="origen_gasto" required onchange="onOrigenGastoChange()">
+                                <option value="">Cargando...</option>
+                            </select>
+                            <div id="alertaOrigenNoFisico" class="alert alert-info py-1.5 px-2.5 mt-2 mb-0 d-none" style="font-size: 0.74rem; line-height: 1.35; font-weight: 400;">
+                                <i class="bi bi-info-circle me-1"></i>Pago fuera de caja física: capture el monto real a liquidar (no capture $0.00). Este egreso no descuenta del efectivo físico de su turno.
                             </div>
                         </div>
                     </div>
-                    <div class="row">
+
+                    <div class="row g-3 mb-3">
                         <div class="col-md-4">
-                            <div class="mb-3">
-                                <label for="cat_gasto" class="form-label d-flex justify-content-between align-items-center">
-                                    <span>Categoría Principal</span>
-                                    <a href="javascript:void(0)" onclick="abrirModalCategorias()" class="text-muted" title="Gestionar Categorías"><i class="bi bi-gear-fill"></i></a>
-                                </label>
-                                <select class="form-select" id="cat_gasto" required onchange="filtrarSubcategorias()">
-                                    <option value="">Seleccione...</option>
-                                </select>
+                            <div class="d-flex justify-content-between align-items-center mb-1">
+                                <label for="cat_gasto" class="form-label-compact m-0">Categoría Principal</label>
+                                <span class="gasto-label-actions">
+                                    <button type="button" class="gasto-icon-btn" onclick="abrirModalCategorias()" title="Gestionar Categorías"><i class="bi bi-gear"></i></button>
+                                    <button type="button" class="gasto-icon-btn gasto-icon-trash" onclick="limpiarFormularioGasto()" title="Limpiar formulario"><i class="bi bi-trash3"></i></button>
+                                </span>
                             </div>
+                            <select class="form-select" id="cat_gasto" required onchange="filtrarSubcategorias()">
+                                <option value="">Seleccione...</option>
+                            </select>
                         </div>
                         <div class="col-md-4" id="col_subcat_gasto" style="display:none;">
-                            <div class="mb-3">
-                                <label for="subcat_gasto" class="form-label">Subcategoría Nivel 2</label>
-                                <select class="form-select" id="subcat_gasto" onchange="filtrarSubcategorias3()">
-                                    <option value="">Seleccione...</option>
-                                </select>
-                            </div>
+                            <label for="subcat_gasto" class="form-label-compact d-block">Subcategoría Nivel 2</label>
+                            <select class="form-select" id="subcat_gasto" onchange="filtrarSubcategorias3()">
+                                <option value="">Seleccione...</option>
+                            </select>
                         </div>
                         <div class="col-md-4" id="col_subcat3_gasto" style="display:none;">
-                            <div class="mb-3">
-                                <label for="subcat3_gasto" class="form-label">Detalle Gasto (Nivel 3)</label>
-                                <select class="form-select" id="subcat3_gasto">
-                                    <option value="">Seleccione...</option>
-                                </select>
-                            </div>
+                            <label for="subcat3_gasto" class="form-label-compact d-block">Detalle Gasto (Nivel 3)</label>
+                            <select class="form-select" id="subcat3_gasto">
+                                <option value="">Seleccione...</option>
+                            </select>
                         </div>
                     </div>
-                    <!-- Campos Dinámicos: Honorarios y Consultas Médicas -->
-                    <div id="contenedor_honorarios_medicos" style="display: none; background: #f8fafc; border: 1.5px solid rgba(25, 183, 165, 0.45); border-radius: 12px; padding: 14px 14px 10px 14px; margin-bottom: 16px;">
-                        <div class="d-flex align-items-center justify-content-between mb-2">
-                            <span class="small fw-bold text-uppercase" style="color: var(--md-blue-deep, #0A2A66); font-size: 0.78rem; letter-spacing: 0.3px;">
-                                <i class="bi bi-person-badge-fill me-1" style="color: var(--md-teal-clinical, #19B7A5);"></i> Vinculación Médica y Recibos <span class="text-danger">*</span>
+
+                    <!-- Campos Dinámicos: Honorarios y Consultas Médicas (Misma paleta ámbar y clases unificadas) -->
+                    <div id="contenedor_honorarios_medicos" class="gasto-vinculacion-card" style="display: none;">
+                        <div class="gasto-vinculacion-header">
+                            <span class="gasto-vinculacion-title">
+                                <i class="bi bi-person-badge text-warning"></i> Vinculación Médica y Honorarios <span class="text-danger">*</span>
                             </span>
-                            <span class="badge bg-light text-muted border" style="font-size: 0.7rem;">Honorarios / Consultas</span>
+                            <span id="badge_recibos_count" class="gasto-count-badge">0 seleccionados</span>
                         </div>
-                        <div class="row">
-                            <div class="col-md-6 mb-2">
-                                <label for="especialidad_gasto" class="form-label small fw-bold text-muted mb-1 ps-1">Especialidad <span class="text-danger">*</span></label>
-                                <select class="form-select form-select-sm fw-semibold" id="especialidad_gasto" onchange="onEspecialidadGastoChange()">
+                        <div class="row g-2 mb-2">
+                            <div class="col-md-6">
+                                <label for="especialidad_gasto" class="form-label-compact d-block">Especialidad <span class="text-danger">*</span></label>
+                                <select class="form-select" id="especialidad_gasto" onchange="onEspecialidadGastoChange()">
                                     <option value="">-- Selecciona Especialidad --</option>
                                 </select>
                             </div>
-                            <div class="col-md-6 mb-2">
-                                <label for="medico_gasto" class="form-label small fw-bold text-muted mb-1 ps-1">Médico Tratante <span class="text-danger">*</span></label>
-                                <select class="form-select form-select-sm fw-semibold" id="medico_gasto" onchange="onMedicoGastoChange()">
+                            <div class="col-md-6">
+                                <label for="medico_gasto" class="form-label-compact d-block">Médico Tratante <span class="text-danger">*</span></label>
+                                <select class="form-select" id="medico_gasto" onchange="onMedicoGastoChange()">
                                     <option value="">-- Selecciona Médico --</option>
                                 </select>
                             </div>
                         </div>
-                        <div class="row">
-                            <div class="col-12 mb-2">
-                                <div class="d-flex justify-content-between align-items-center mb-1">
-                                    <label class="form-label small fw-bold text-muted mb-0 ps-1">Recibos de Ingresos Asociados <span class="text-danger">*</span></label>
-                                    <span id="badge_recibos_count" class="badge bg-secondary rounded-pill" style="font-size: 0.68rem;">0 seleccionados</span>
-                                </div>
-                                <div class="dropdown w-100">
-                                    <button class="btn btn-sm btn-outline-secondary w-100 text-start d-flex justify-content-between align-items-center bg-white shadow-none" type="button" id="btnDropdownRecibos" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" style="border: 1px solid #ced4da; padding: 6px 12px; font-size: 0.85rem;">
-                                        <span id="txtBtnRecibos" class="text-truncate" style="max-width: 90%;">-- Selecciona recibos para liquidar --</span>
-                                        <i class="bi bi-chevron-down text-muted"></i>
-                                    </button>
-                                    <div class="dropdown-menu p-2 shadow-lg w-100" id="menuRecibosCheckboxes" style="max-height: 240px; overflow-y: auto; font-size: 0.82rem;">
-                                        <div class="text-muted text-center py-2 small" id="recibos_placeholder">Selecciona un médico tratante para cargar sus recibos.</div>
-                                    </div>
-                                </div>
-                                <!-- Buscador manual por #Folio (casos hospitalarios / liquidaciones sin id_medico) -->
-                                <div class="input-group input-group-sm mt-2">
-                                    <span class="input-group-text bg-white text-muted" style="font-size: 0.74rem;"><i class="bi bi-search me-1"></i>¿No aparece el recibo?</span>
-                                    <input type="text" class="form-control" id="iptBuscarFolioHon" placeholder="Escribe #Folio (ej. 30762)" style="font-size: 0.78rem;">
-                                    <button class="btn btn-outline-primary fw-semibold" type="button" onclick="adjuntarReciboPorFolioHonorarios()" style="font-size: 0.75rem;">
-                                        <i class="bi bi-plus-circle me-1"></i>Adjuntar Folio
-                                    </button>
+
+                        <!-- Selector condicional: oculto si el médico tiene 0 recibos -->
+                        <div id="wrapSelectorRecibosHonorarios" class="mb-2 d-none">
+                            <label class="form-label-compact d-block">Recibos de Ingresos Asociados <span class="text-danger">*</span></label>
+                            <div class="dropdown w-100">
+                                <button class="btn gasto-dropdown-btn" type="button" id="btnDropdownRecibos" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false">
+                                    <span id="txtBtnRecibos" class="text-truncate" style="max-width: 92%;">-- Selecciona recibos para liquidar --</span>
+                                    <i class="bi bi-chevron-down text-muted"></i>
+                                </button>
+                                <div class="dropdown-menu gasto-recibo-menu" id="menuRecibosCheckboxes">
+                                    <div class="text-muted text-center py-2 small" id="recibos_placeholder">Selecciona un médico tratante para cargar sus recibos.</div>
                                 </div>
                             </div>
                         </div>
+
+                        <div id="avisoSinRecibosMedico" class="gasto-aviso-empty d-none">
+                            <i class="bi bi-info-circle me-1 text-warning"></i>Este médico no tiene recibos automáticos registrados. Si requiere amparar una liquidación manual, adjunte el folio abajo.
+                        </div>
+
+                        <!-- Buscador manual por #Folio (casos hospitalarios / liquidaciones sin id_medico) -->
+                        <div class="input-group input-group-sm gasto-input-group-amber mb-2">
+                            <span class="input-group-text"><i class="bi bi-search me-1"></i>¿No aparece el recibo?</span>
+                            <input type="text" class="form-control" id="iptBuscarFolioHon" placeholder="Escribe #Folio (ej. 30762)">
+                            <button class="btn btn-outline-secondary" type="button" onclick="adjuntarReciboPorFolioHonorarios()" style="font-size: 0.76rem; font-weight: 500; border-color: #cbd5e1; color: #0A2A66;">
+                                <i class="bi bi-plus-circle me-1"></i>Adjuntar Folio
+                            </button>
+                        </div>
+
                         <!-- Panel de Costo / Honorario del Catálogo Universal (Tiempo Real) -->
-                        <div id="panelHonorarioCatalogo" class="d-none rounded-3 p-2 mb-2" style="background: #ffffff; border: 1px solid #cbd5e1;">
-                            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-1">
-                                <span class="small fw-bold" style="color: #0A2A66; font-size: 0.75rem;"><i class="bi bi-sliders me-1 text-primary"></i>Costo / Honorario Unitario (Catálogo CONSULTAS)</span>
-                                <span id="badgeCatalogoHonItem" class="badge bg-light text-dark border" style="font-size: 0.68rem;"></span>
+                        <div id="panelHonorarioCatalogo" class="gasto-panel-inner d-none">
+                            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                                <span style="color: #92400e; font-size: 0.74rem; font-weight: 500;"><i class="bi bi-sliders me-1 text-warning"></i>Costo / Honorario Unitario (Catálogo CONSULTAS)</span>
+                                <span id="badgeCatalogoHonItem" class="gasto-pill-soft gasto-pill-muted"></span>
                             </div>
                             <div class="d-flex flex-wrap align-items-center gap-2">
-                                <div class="input-group input-group-sm" style="max-width: 210px;">
-                                    <span class="input-group-text fw-bold">$</span>
-                                    <input type="number" step="0.01" min="0" class="form-control fw-bold" id="iptHonorarioUnitarioModal" placeholder="0.00" oninput="onHonorarioUnitarioModalChange()">
+                                <div class="input-group input-group-sm" style="max-width: 195px;">
+                                    <span class="input-group-text">$</span>
+                                    <input type="number" step="0.01" min="0" class="form-control" id="iptHonorarioUnitarioModal" placeholder="0.00" oninput="onHonorarioUnitarioModalChange()">
                                 </div>
-                                <div class="form-check form-check-inline m-0">
+                                <label class="gasto-check-inline" for="chkActualizarCatalogoHonorario">
                                     <input class="form-check-input" type="checkbox" id="chkActualizarCatalogoHonorario">
-                                    <label class="form-check-label small text-muted" for="chkActualizarCatalogoHonorario" style="font-size: 0.72rem;">Guardar en Catálogo Universal</label>
-                                </div>
-                                <button type="button" class="btn btn-sm btn-outline-success rounded-pill px-2.5 py-0.5 fw-semibold d-none" id="btnGuardarCatalogoHonAhora" onclick="guardarHonorarioCatalogoTiempoReal()" style="font-size: 0.72rem;">
+                                    <span>Guardar en Catálogo Universal</span>
+                                </label>
+                                <button type="button" class="btn btn-sm btn-outline-success rounded-pill px-2.5 py-0.5 d-none" id="btnGuardarCatalogoHonAhora" onclick="guardarHonorarioCatalogoTiempoReal()" style="font-size: 0.72rem; font-weight: 500;">
                                     <i class="bi bi-cloud-check me-1"></i>Actualizar Catálogo
                                 </button>
                             </div>
                         </div>
+
                         <!-- Resumen Estilo Imagen 4 en Vivo (Honorarios) -->
-                        <div id="resumenHonorariosModal" class="d-none rounded-3 p-2 mb-1" style="background: #ffffff; border: 1px solid #cbd5e1; font-size: 0.78rem;">
-                            <div class="d-flex justify-content-between py-0.5">
-                                <span class="text-muted">Total Recibos Cobrados:</span>
-                                <strong class="text-success" id="lblHonTotalCobrado">$0.00</strong>
+                        <div id="resumenHonorariosModal" class="gasto-resumen-box d-none">
+                            <div class="gasto-resumen-row">
+                                <span>Total Recibos Cobrados:</span>
+                                <span class="text-success" style="font-weight: 500;" id="lblHonTotalCobrado">$0.00</span>
                             </div>
-                            <div class="d-flex justify-content-between py-0.5">
-                                <span class="text-muted">Comisión / Retención Clínica:</span>
-                                <strong class="text-danger" id="lblHonRetencion">-$0.00</strong>
+                            <div class="gasto-resumen-row">
+                                <span>Comisión / Retención Clínica:</span>
+                                <span class="text-danger" style="font-weight: 500;" id="lblHonRetencion">-$0.00</span>
                             </div>
-                            <div class="d-flex justify-content-between pt-1 mt-1 border-top" style="background: #ecfdf5; margin: 4px -8px -8px -8px; padding: 5px 8px; border-radius: 0 0 8px 8px;">
-                                <span class="fw-bold" style="color: #065f46;">Neto Liquidado al Médico:</span>
-                                <strong style="color: #065f46; font-size: 0.88rem;" id="lblHonNetoLiquidar">$0.00</strong>
+                            <div class="gasto-resumen-neto">
+                                <span>Neto Liquidado al Médico:</span>
+                                <span id="lblHonNetoLiquidar">$0.00</span>
                             </div>
                         </div>
-                        <div id="wrapExcepcionHonorarios" class="form-check mt-2 d-none">
-                            <input class="form-check-input" type="checkbox" id="chkExcepcionHonorarios">
-                            <label class="form-check-label small text-muted" for="chkExcepcionHonorarios" style="font-size: 0.72rem;">Honorario especial sin folio en sistema (Solo Administrador)</label>
+
+                        <div id="wrapExcepcionHonorarios" class="mt-2 d-none">
+                            <label class="gasto-check-inline" for="chkExcepcionHonorarios">
+                                <input class="form-check-input" type="checkbox" id="chkExcepcionHonorarios">
+                                <span>Honorario especial sin folio en sistema (Solo Administrador)</span>
+                            </label>
                         </div>
                     </div>
 
-                    <!-- Campos Dinámicos: Reembolso de Control (Custodia / Depósitos en Garantía) -->
-                    <div id="contenedor_reembolso_control" style="display: none; background: #fffbeb; border: 1.5px solid #f59e0b; border-radius: 12px; padding: 14px 14px 10px 14px; margin-bottom: 16px;">
-                        <div class="d-flex align-items-center justify-content-between mb-2">
-                            <span class="small fw-bold text-uppercase" style="color: #92400e; font-size: 0.78rem; letter-spacing: 0.3px;">
-                                <i class="bi bi-shield-lock-fill me-1 text-warning"></i> Compensación de Depósito de Control <span class="text-danger">*</span>
+                    <!-- Campos Dinámicos: Reembolso de Control (Mismas clases ámbar unificadas) -->
+                    <div id="contenedor_reembolso_control" class="gasto-vinculacion-card" style="display: none;">
+                        <div class="gasto-vinculacion-header">
+                            <span class="gasto-vinculacion-title">
+                                <i class="bi bi-shield-lock text-warning"></i> Compensación de Depósito de Control <span class="text-danger">*</span>
                             </span>
-                            <span class="badge bg-warning text-dark" id="badge_recibos_control_count" style="font-size: 0.68rem;">0 seleccionados</span>
+                            <span id="badge_recibos_control_count" class="gasto-count-badge">0 seleccionados</span>
                         </div>
                         <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
-                            <div class="input-group input-group-sm flex-grow-1" style="min-width: 200px;">
-                                <span class="input-group-text bg-white border-end-0"><i class="bi bi-search text-muted"></i></span>
-                                <input type="text" class="form-control border-start-0" id="iptFiltroRecibosControl" placeholder="Filtrar por folio, paciente o habitación..." oninput="filtrarListaRecibosControl()" style="font-size: 0.78rem;">
+                            <div class="input-group input-group-sm gasto-input-group-amber flex-grow-1" style="min-width: 220px;">
+                                <span class="input-group-text border-end-0"><i class="bi bi-search"></i></span>
+                                <input type="text" class="form-control border-start-0" id="iptFiltroRecibosControl" placeholder="Filtrar por folio, paciente o habitación..." oninput="filtrarListaRecibosControl()">
                             </div>
-                            <div class="form-check m-0">
+                            <label class="gasto-check-inline" for="chkMostrarCompensadosControl">
                                 <input class="form-check-input" type="checkbox" id="chkMostrarCompensadosControl" onchange="cargarRecibosDepositoControl()">
-                                <label class="form-check-label small text-muted" for="chkMostrarCompensadosControl" style="font-size: 0.72rem;">Ver ya compensados</label>
-                            </div>
+                                <span>Ver ya compensados</span>
+                            </label>
                         </div>
                         <div class="dropdown w-100 mb-2">
-                            <button class="btn btn-sm btn-outline-secondary w-100 text-start d-flex justify-content-between align-items-center bg-white shadow-none" type="button" id="btnDropdownRecibosControl" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" style="border: 1px solid #f59e0b; padding: 6px 12px; font-size: 0.85rem;">
-                                <span id="txtBtnRecibosControl" class="text-truncate" style="max-width: 90%;">-- Selecciona recibo(s) de depósito pendiente --</span>
+                            <button class="btn gasto-dropdown-btn" type="button" id="btnDropdownRecibosControl" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false">
+                                <span id="txtBtnRecibosControl" class="text-truncate" style="max-width: 92%;">-- Selecciona recibo(s) de depósito pendiente --</span>
                                 <i class="bi bi-chevron-down text-muted"></i>
                             </button>
-                            <div class="dropdown-menu p-2 shadow-lg w-100" id="menuRecibosControlCheckboxes" style="max-height: 240px; overflow-y: auto; font-size: 0.82rem;">
+                            <div class="dropdown-menu gasto-recibo-menu" id="menuRecibosControlCheckboxes">
                                 <div class="text-muted text-center py-2 small">Cargando depósitos en custodia...</div>
                             </div>
                         </div>
-                        <div id="alertaMetodoPagoControl" class="alert alert-warning py-1.5 px-2 mb-2 d-none" style="font-size: 0.72rem;">
-                            <i class="bi bi-exclamation-triangle-fill me-1"></i><strong>Atención:</strong> El depósito original fue cobrado con <strong>Tarjeta / Transferencia</strong>. Confirme autorización antes de devolver en efectivo.
+                        <div id="alertaMetodoPagoControl" class="alert alert-warning py-1.5 px-2.5 mb-2 d-none" style="font-size: 0.74rem; font-weight: 400;">
+                            <i class="bi bi-exclamation-triangle me-1"></i>Atención: el depósito original fue cobrado con Tarjeta / Transferencia. Confirme autorización antes de devolver en efectivo.
                         </div>
                         <!-- Resumen Estilo Imagen 4 en Vivo (Custodia) -->
-                        <div id="resumenControlModal" class="d-none rounded-3 p-2 mb-1" style="background: #ffffff; border: 1px solid #fcd34d; font-size: 0.78rem;">
-                            <div class="d-flex justify-content-between py-0.5">
-                                <span class="text-muted">Total Depósito(s) en Custodia:</span>
-                                <strong class="text-success" id="lblCtrlTotalDeposito">$0.00</strong>
+                        <div id="resumenControlModal" class="gasto-resumen-box d-none">
+                            <div class="gasto-resumen-row">
+                                <span>Total Depósito(s) en Custodia:</span>
+                                <span class="text-success" style="font-weight: 500;" id="lblCtrlTotalDeposito">$0.00</span>
                             </div>
-                            <div class="d-flex justify-content-between py-0.5">
-                                <span class="text-muted">Retención por Daño / Extravío:</span>
-                                <strong class="text-danger" id="lblCtrlRetencion">-$0.00</strong>
+                            <div class="gasto-resumen-row">
+                                <span>Retención por Daño / Extravío:</span>
+                                <span class="text-danger" style="font-weight: 500;" id="lblCtrlRetencion">-$0.00</span>
                             </div>
-                            <div class="d-flex justify-content-between pt-1 mt-1 border-top" style="background: #ecfdf5; margin: 4px -8px -8px -8px; padding: 5px 8px; border-radius: 0 0 8px 8px;">
-                                <span class="fw-bold" style="color: #065f46;">Neto Devuelto al Paciente:</span>
-                                <strong style="color: #065f46; font-size: 0.88rem;" id="lblCtrlNetoDevolver">$0.00</strong>
+                            <div class="gasto-resumen-neto">
+                                <span>Neto Devuelto al Paciente:</span>
+                                <span id="lblCtrlNetoDevolver">$0.00</span>
                             </div>
                         </div>
-                        <div id="wrapExcepcionControl" class="form-check mt-2 d-none">
-                            <input class="form-check-input" type="checkbox" id="chkExcepcionControl">
-                            <label class="form-check-label small text-muted" for="chkExcepcionControl" style="font-size: 0.72rem;">Reembolso histórico sin folio en sistema (Solo Administrador)</label>
+                        <div id="wrapExcepcionControl" class="mt-2 d-none">
+                            <label class="gasto-check-inline" for="chkExcepcionControl">
+                                <input class="form-check-input" type="checkbox" id="chkExcepcionControl">
+                                <span>Reembolso histórico sin folio en sistema (Solo Administrador)</span>
+                            </label>
                         </div>
                     </div>
 
-                    <input type="hidden" id="recibos_asociados_gasto" name="recibos_asociados" value="">
-                    <div class="row">
-                        <div class="col-md-6">
-                            <div class="mb-3">
-                                <label for="proveedor_gasto" class="form-label" id="lbl_proveedor_gasto">Proveedor</label>
-                                <input type="text" class="form-control" id="proveedor_gasto" placeholder="Ingresa el proveedor" required>
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-6" id="col_proveedor_gasto">
+                            <label for="proveedor_gasto" class="form-label-compact d-block" id="lbl_proveedor_gasto">Proveedor</label>
+                            <input type="text" class="form-control" id="proveedor_gasto" placeholder="Ingresa el proveedor" required>
+                            <div id="badgeProveedorVarios" class="gasto-varios-chip d-none">
+                                <span><i class="bi bi-people me-1 text-warning"></i><span style="font-weight: 500;">Varios</span></span>
+                                <span class="text-muted" id="txtProveedorVariosDetalle" style="font-size: 0.71rem;">Se imprimen todos en el comprobante</span>
                             </div>
                         </div>
                         <div class="col-md-6">
-                            <div class="mb-3">
-                                <label for="concepto_gasto" class="form-label">Concepto / Descripción</label>
-                                <input type="text" class="form-control" id="concepto_gasto" placeholder="Describe el gasto" required>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="row">
-                        <div class="col-md-6">
-                            <div class="mb-3">
-                                <label for="monto_gasto" class="form-label">Monto Total ($)</label>
-                                <input type="number" step="0.01" min="0" class="form-control" id="monto_gasto" placeholder="0.00" required oninput="onMontoGastoManualInput()">
-                            </div>
-                        </div>
-                        <div class="col-md-6">
-                            <div class="mb-3">
-                                <label for="factura_gasto" class="form-label">Adjuntar Factura (Opcional)</label>
-                                <input type="file" class="form-control" id="factura_gasto" accept=".pdf,.png,.jpg,.jpeg">
-                            </div>
+                            <label for="concepto_gasto" class="form-label-compact d-block">Concepto / Descripción</label>
+                            <input type="text" class="form-control" id="concepto_gasto" placeholder="Describe el gasto" required>
                         </div>
                     </div>
-                    <button type="submit" class="btn w-100 rounded-pill fw-bold text-white shadow-sm mt-3 py-2 btn-mobile-standard" style="background: var(--md-blue-deep, #0A2A66);">Guardar Gasto</button>
-                </form>
-            </div>
+
+                    <div class="row g-3 mb-1">
+                        <div class="col-md-6">
+                            <div class="d-flex justify-content-between align-items-center mb-1">
+                                <label for="monto_gasto" class="form-label-compact m-0">Monto Total ($)</label>
+                                <span id="badgeMontoParcial" class="gasto-pill-soft gasto-pill-amber d-none">Parcial / Con retención</span>
+                            </div>
+                            <input type="number" step="0.01" min="0" class="form-control" id="monto_gasto" placeholder="0.00" required oninput="onMontoGastoManualInput()">
+                        </div>
+                        <div class="col-md-6">
+                            <label for="factura_gasto" class="form-label-compact d-block">Adjuntar Factura (Opcional)</label>
+                            <input type="file" class="form-control" id="factura_gasto" accept=".pdf,.png,.jpg,.jpeg">
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-gasto-cancel" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="btn btn-gasto-primary btn-mobile-standard">Guardar Gasto</button>
+                </div>
+            </form>
         </div>
     </div>
 </div>
