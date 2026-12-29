@@ -336,13 +336,43 @@ HTML
         $is_allowed{agenda_espacios} = 0;
     }
 
-    # 1. Dashboard
-    my $dash_active = ($pagina_actual eq 'dashboard') ? 'active' : '';
-    print qq{
+    # Contadores ligeros de alertas CRM SaaS (evaluados de forma aislada sobre /dat/crm/)
+    my %crm_alertas = ();
+    my ($cnt_al_total, $cnt_al_subs, $cnt_al_cobr, $cnt_al_tkts) = (0, 0, 0, 0);
+    my ($badge_dash, $badge_subs, $badge_cobr, $badge_tkts) = ('', '', '', '');
+    if ($role eq 'Ejecutivo Ventas' || $role eq 'Administrador Global') {
+        eval {
+            require utils::crm_saas_core;
+            my $res_al = utils::crm_saas_core::obtener_resumen_alertas_crm($id_usuario_sesion, $role);
+            %crm_alertas = %$res_al if ref($res_al) eq 'HASH';
+        };
+        $cnt_al_total = int($crm_alertas{total_alertas} // 0);
+        $cnt_al_subs  = int(($crm_alertas{por_vencer} // 0) + ($crm_alertas{vencidas} // 0));
+        $cnt_al_cobr  = int($crm_alertas{pagos_atrasados} // 0);
+        $cnt_al_tkts  = int($crm_alertas{tickets_abiertos} // 0);
+
+        $badge_dash = $cnt_al_total > 0 ? qq{<span class="badge rounded-pill bg-danger ms-auto sidebar-text">$cnt_al_total</span>} : '';
+        $badge_subs = $cnt_al_subs  > 0 ? qq{<span class="badge rounded-pill bg-warning text-dark ms-auto sidebar-text">$cnt_al_subs</span>} : '';
+        $badge_cobr = $cnt_al_cobr  > 0 ? qq{<span class="badge rounded-pill bg-danger ms-auto sidebar-text">$cnt_al_cobr</span>} : '';
+        $badge_tkts = $cnt_al_tkts  > 0 ? qq{<span class="badge rounded-pill bg-primary ms-auto sidebar-text">$cnt_al_tkts</span>} : '';
+    }
+
+    # 1. Dashboard (Para Ejecutivo Ventas se reemplaza en raíz por Dashboard CRM para eliminar redundancia primaria)
+    if ($role eq 'Ejecutivo Ventas') {
+        my $dash_crm_active = ($pagina_actual eq 'crm_dashboard') ? 'active' : '';
+        print qq{
+            <a href="../views/crm_saas_hub.pl?mod=dashboard" class="sub-link $dash_crm_active w-100 text-start text-decoration-none d-flex align-items-center mb-1" data-sidebar-title="Dashboard CRM">
+                <i class="bi bi-speedometer2 text-teal me-2" style="font-size:1.2rem;"></i> <span class="sidebar-text">Dashboard CRM</span>$badge_dash
+            </a>
+        };
+    } else {
+        my $dash_active = ($pagina_actual eq 'dashboard') ? 'active' : '';
+        print qq{
             <a href="inicial.pl" class="sub-link $dash_active w-100 text-start text-decoration-none d-flex align-items-center mb-1" data-sidebar-title="Dashboard">
                 <i class="bi bi-grid-1x2-fill text-primary me-2" style="font-size:1.2rem;"></i> <span class="sidebar-text">Dashboard</span>
             </a>
-    };
+        };
+    }
 
     # 2. Pacientes (Flat Link)
     if ($is_allowed{pacientes}) {
@@ -776,31 +806,16 @@ HTML
     # 7. Ventas Accordion (Ejecutivo Ventas o Administrador Global)
     if (( ($is_allowed{crm_ventas} && $role eq 'Ejecutivo Ventas') || ($is_allowed{admin_global} && $role eq 'Administrador Global') ) && !$mostrar_menu_paciente) {
         my %crm_saas_pages = map { $_ => 1 } qw(
-            crm_dashboard crm_clientes crm_planes crm_suscripciones
+            crm_clientes crm_planes crm_suscripciones
             crm_cobranza crm_comunicaciones crm_tickets crm_reportes crm_config
         );
+        $crm_saas_pages{crm_dashboard} = 1 if $role eq 'Administrador Global';
+
         my $ventas_has_active = ($pagina_actual eq 'crm_ventas' || $pagina_actual eq 'deck_comercial' || $pagina_actual eq 'admin_ejecutivos' || $pagina_actual eq 'registros' || $crm_saas_pages{$pagina_actual}) ? 1 : 0;
         my $ventas_active = $ventas_has_active ? 'show' : '';
         my $collapsed_class = ($ventas_active eq 'show') ? '' : 'collapsed';
         my $ventas_aria = ($ventas_active eq 'show') ? 'true' : 'false';
         my $ventas_badge = $ventas_has_active ? '<span class="active-dot ms-auto"></span>' : '';
-
-        # Contadores ligeros de alertas CRM SaaS (evaluados de forma aislada sobre /dat/crm/)
-        my %crm_alertas = ();
-        eval {
-            require utils::crm_saas_core;
-            my $res_al = utils::crm_saas_core::obtener_resumen_alertas_crm($id_usuario_sesion, $role);
-            %crm_alertas = %$res_al if ref($res_al) eq 'HASH';
-        };
-        my $cnt_al_total = int($crm_alertas{total_alertas} // 0);
-        my $cnt_al_subs  = int(($crm_alertas{por_vencer} // 0) + ($crm_alertas{vencidas} // 0));
-        my $cnt_al_cobr  = int($crm_alertas{pagos_atrasados} // 0);
-        my $cnt_al_tkts  = int($crm_alertas{tickets_abiertos} // 0);
-
-        my $badge_dash = $cnt_al_total > 0 ? qq{<span class="badge rounded-pill bg-danger ms-auto sidebar-text">$cnt_al_total</span>} : '';
-        my $badge_subs = $cnt_al_subs  > 0 ? qq{<span class="badge rounded-pill bg-warning text-dark ms-auto sidebar-text">$cnt_al_subs</span>} : '';
-        my $badge_cobr = $cnt_al_cobr  > 0 ? qq{<span class="badge rounded-pill bg-danger ms-auto sidebar-text">$cnt_al_cobr</span>} : '';
-        my $badge_tkts = $cnt_al_tkts  > 0 ? qq{<span class="badge rounded-pill bg-primary ms-auto sidebar-text">$cnt_al_tkts</span>} : '';
 
         my $crm_html = '';
         if ($role eq 'Ejecutivo Ventas') {
@@ -839,8 +854,12 @@ HTML
         }
 
         # Suite CRM SaaS (Aditiva — sin modificar accesos blindados previos)
-        my @crm_saas_items = (
-            { key => 'crm_dashboard',      href => 'crm_saas_hub.pl?mod=dashboard',      icon => 'bi-speedometer2 text-teal',          label => 'Dashboard CRM',         badge => $badge_dash },
+        # Nota: Para Ejecutivo Ventas, 'Dashboard CRM' vive en la raíz del menú (ítem #1) para eliminar redundancia primaria.
+        my @crm_saas_items = ();
+        if ($role eq 'Administrador Global') {
+            push @crm_saas_items, { key => 'crm_dashboard', href => 'crm_saas_hub.pl?mod=dashboard', icon => 'bi-speedometer2 text-teal', label => 'Dashboard CRM', badge => $badge_dash };
+        }
+        push @crm_saas_items, (
             { key => 'crm_clientes',       href => 'crm_saas_hub.pl?mod=clientes',       icon => 'bi-building-check text-primary',     label => 'Clientes y Prospectos', badge => '' },
             { key => 'crm_planes',         href => 'crm_saas_hub.pl?mod=planes',         icon => 'bi-layers-fill text-info',           label => 'Productos y Planes',    badge => '' },
             { key => 'crm_suscripciones',  href => 'crm_saas_hub.pl?mod=suscripciones',  icon => 'bi-arrow-repeat text-success',       label => 'Suscripciones',         badge => $badge_subs },

@@ -23,7 +23,8 @@ Todas las tablas planas del nuevo CRM viven exclusivamente bajo **`dat/crm/`** (
   - Módulos soportados: `crm_dashboard`, `crm_clientes`, `crm_planes`, `crm_suscripciones`, `crm_cobranza`, `crm_comunicaciones`, `crm_tickets`, `crm_reportes`, `crm_config`, `crm_acceso`.
   - Resolución en cascada: Excepción individual por usuario (`permisos_usuarios_*`) > Matriz por rol (`permisos_roles_*`) > Fallback heredado de `crm_ventas` para `Ejecutivo Ventas`.
 - **Menú Lateral Consolidado (`utils/sub_sidebar.pl`)**:
-  - Dentro del acordeón `#c-ventas` se preservan intactos `Gestión de Registros`, `CRM Ventas`, `Deck Comercial` y `Ejecutivos`, adicionando debajo del separador `CRM SaaS` los 8 accesos principales con contadores ligeros de alertas.
+  - Para `Ejecutivo Ventas`, el ítem raíz superior `Dashboard` se reemplaza directamente por **`Dashboard CRM`** (`views/crm_saas_hub.pl?mod=dashboard` con contador de alertas), eliminando la redundancia primaria; dentro del acordeón `#c-ventas` se muestran los 7 submódulos operativos CRM SaaS debajo de `CRM Ventas` y `Deck Comercial`.
+  - Para `Administrador Global`, se conserva su `Dashboard` raíz de plataforma (`inicial.pl`) y los 8 accesos CRM SaaS (incluyendo `Dashboard CRM`) viven dentro del acordeón `#c-ventas` junto a `Gestión de Registros`, `Deck Comercial` y `Ejecutivos`.
 - **Dock Móvil Comercial (`utils/sub_bottom_nav.pl`)**:
   - Rama dedicada para `Ejecutivo Ventas` con 5 accesos táctiles (`Panel`, `Clientes`, `Tenants` FAB, `Planes`, `Cobros`).
 - **Estándar `perl-cgi-rendering` y `ui-mobile-css`**:
