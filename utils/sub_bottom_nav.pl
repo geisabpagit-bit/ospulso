@@ -206,7 +206,7 @@ HTML
     } elsif ($role eq 'Ejecutivo Ventas') {
         # Dock Móvil Comercial (5 slots simétricos táctiles para CRM SaaS)
         print <<HTML;
-        <a href="crm_saas_hub.pl?mod=dashboard" class="main-tab-item @{[$active eq 'crm_dashboard' ? 'active' : '']}" title="Dashboard CRM">
+        <a href="crm_dashboard.pl" class="main-tab-item @{[$active eq 'crm_dashboard' ? 'active' : '']}" title="Dashboard CRM">
             <i class="bi bi-speedometer2"></i>
             <span>Panel</span>
         </a>

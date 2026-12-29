@@ -106,6 +106,10 @@ my %MODULOS_META = (
 
 my $mod = lc($q->param('mod') // 'dashboard');
 $mod = 'dashboard' unless exists $MODULOS_META{$mod};
+if ($mod eq 'dashboard') {
+    print $q->redirect(-uri => 'crm_dashboard.pl');
+    exit;
+}
 my $meta = $MODULOS_META{$mod};
 
 # Guardia RBAC Híbrida (5 parámetros)

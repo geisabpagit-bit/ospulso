@@ -361,7 +361,7 @@ HTML
     if ($role eq 'Ejecutivo Ventas') {
         my $dash_crm_active = ($pagina_actual eq 'crm_dashboard') ? 'active' : '';
         print qq{
-            <a href="../views/crm_saas_hub.pl?mod=dashboard" class="sub-link $dash_crm_active w-100 text-start text-decoration-none d-flex align-items-center mb-1" data-sidebar-title="Dashboard CRM">
+            <a href="../views/crm_dashboard.pl" class="sub-link $dash_crm_active w-100 text-start text-decoration-none d-flex align-items-center mb-1" data-sidebar-title="Dashboard CRM">
                 <i class="bi bi-speedometer2 text-teal me-2" style="font-size:1.2rem;"></i> <span class="sidebar-text">Dashboard CRM</span>$badge_dash
             </a>
         };
@@ -857,7 +857,7 @@ HTML
         # Nota: Para Ejecutivo Ventas, 'Dashboard CRM' vive en la raíz del menú (ítem #1) para eliminar redundancia primaria.
         my @crm_saas_items = ();
         if ($role eq 'Administrador Global') {
-            push @crm_saas_items, { key => 'crm_dashboard', href => 'crm_saas_hub.pl?mod=dashboard', icon => 'bi-speedometer2 text-teal', label => 'Dashboard CRM', badge => $badge_dash };
+            push @crm_saas_items, { key => 'crm_dashboard', href => 'crm_dashboard.pl', icon => 'bi-speedometer2 text-teal', label => 'Dashboard CRM', badge => $badge_dash };
         }
         push @crm_saas_items, (
             { key => 'crm_clientes',       href => 'crm_clientes.pl',                  icon => 'bi-building-check text-primary',     label => 'Clientes y Prospectos', badge => '' },

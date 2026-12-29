@@ -55,7 +55,7 @@ Todas las tablas planas del nuevo CRM viven exclusivamente bajo **`dat/crm/`** (
   - **Estados persistidos vs. calculados**: `Pendiente`, `Activa`, `Vencida`, `Suspendida`, `Cancelada`, `Finalizada` + cálculo dinámico en tiempo real de **`Por vencer`** y **`En gracia`** vía `calcular_estado_suscripcion()`.
   - **Separación Estado Administrativo vs. Estado Técnico de Acceso**: las operaciones sensibles (`suspend`, `reactivate`, `cancel`) exigen categoría + motivo auditable, validan la bandera `EXCEPCION_NO_BLOQUEAR`, registran trazabilidad en `dat/crm/crm_access_log.dat` y preservan `dat/negocios.dat` completamente intacto (blindado). Cuando la suscripción no tiene Tenant externo vinculado, el acceso técnico se confirma automáticamente (`Habilitado` / `Bloqueado`); cuando sí tiene Tenant vinculado, queda en `Reactivación solicitada` / `Bloqueo solicitado` y se confirma mediante `action=confirm_access` desde el menú contextual o el Drawer lateral.
   - **Renovación desacoplada del pago**: `action=renew` extiende periodo y ofrece la opción de emitir el cargo correspondiente en `dat/crm/crm_cargos.dat`, sin confundir renovación con pago.
-  - **Cambios de plan y tolerancia de gracia**: modales dedicados (`change_plan`, `grant_grace`), exportación DataTables Server-Side AJAX (`autoWidth: false`, columnas apiladas `.crm-saas-table` dentro de `.crm-saas-card` / `.crm-saas-table-wrap` anti-desbordamiento), **Menú Contextual Portal montado en `document.body`** (`js/crm_context_menu.js`, `.crm-portal-menu`, `z-index: 99999`, volteo automático arriba/abajo para cero recorte posible), deep-linking (`?cliente=CLI-XXXX`, `?estado=...`, `&ver=SUB-XXXX`, `&nuevo=1`) y **Drawer lateral de detalle** con botonera táctil de ciclo de vida e historial de auditoría.
+  - **Cambios de plan, tolerancia de gracia y modales scrollables blindados**: modales dedicados (`change_plan`, `grant_grace`), modal **Nueva Suscripción SaaS** (`#modalCrmSuscripcion`) en `modal-xl` con **grid compacto a 3 columnas (`col-md-4`)** y estructura directa `<form class="modal-content">` compatible con Bootstrap 5 `modal-dialog-scrollable` para garantizar que los botones del `modal-footer` permanezcan siempre visibles sin desplazamiento forzado. Exportación DataTables Server-Side AJAX (`autoWidth: false`, columnas apiladas `.crm-saas-table` dentro de `.crm-saas-card` / `.crm-saas-table-wrap` anti-desbordamiento), **Menú Contextual Portal montado en `document.body`** (`js/crm_context_menu.js`, `.crm-portal-menu`, `z-index: 99999`, volteo automático arriba/abajo para cero recorte posible), deep-linking (`?cliente=CLI-XXXX`, `?estado=...`, `&ver=SUB-XXXX`, `&nuevo=1`) y **Drawer lateral de detalle** con botonera táctil de ciclo de vida e historial de auditoría.
 
 ---
 
@@ -70,13 +70,25 @@ Todas las tablas planas del nuevo CRM viven exclusivamente bajo **`dat/crm/`** (
 
 ---
 
-## 7. Roadmap de Fases
+## 7. Especificación Operativa — Fase 4 (Dashboard Comercial y Alertas Accionables en Vivo)
+- **Backend (`api/crm_dashboard_api.pl`)**:
+  - `action=badges`: endpoint ligero de contadores para el menú lateral (`total_alertas`, `subs_badge`, `cobranza_badge`, `tickets_badge` y desglose por tipo de alerta).
+  - `action=summary`: calcula en vivo y al centavo sobre `/dat/crm/` (respetando aislamiento por cartera de `Ejecutivo Ventas` y filtro multi-ejecutivo para `Administrador Global`):
+    - **8 KPI Cards**: Clientes Activos (con ≥1 suscripción activa vs total), Suscripciones Activas, **MRR Activo** (normalizado por periodicidad), **ARR Proyectado** (`MRR × 12`), **Cobrado en el Mes** (desde `crm_pagos.dat`), Cobranza Pendiente, Cartera Vencida y Suscripciones en Riesgo/Suspensión.
+    - **Bandeja de 6 Alertas Accionables**: *Vencimientos próximos*, *Pagos atrasados*, *Prospectos en seguimiento*, *Suspensiones por ejecutar*, *Solicitudes de reactivación* y *Errores de notificación / acceso*, cada una con enlace profundo al módulo ya filtrado.
+    - **Analítica y Mesas Operativas**: evolución de cobranza vs cargos emitidos a 6 meses (`.crm-bar-chart-6m`), distribución de MRR por Plan, tabla de próximos vencimientos, top clientes con saldo pendiente y feed de auditoría reciente (`dat/crm/crm_auditoria.dat`).
+- **Vista (`views/crm_dashboard.pl`, `js/crm_dashboard.js`) y Navegación**:
+  - Enlazada directamente como destino de `Dashboard CRM` en `utils/sub_sidebar.pl` (raíz para `Ejecutivo Ventas`, acordeón `#c-ventas` para `Administrador Global`), en el dock móvil `utils/sub_bottom_nav.pl` y con redirección 302 desde `views/crm_saas_hub.pl?mod=dashboard`.
+
+---
+
+## 8. Roadmap de Fases
 | Fase | Alcance | Estado |
 | :--- | :--- | :--- |
 | **Fase 0** | Bóveda aislada `/dat/crm/`, `utils/crm_saas_core.pm`, RBAC, menú lateral `#c-ventas`, dock móvil, CSS responsivo y wireframe navegable (`views/crm_saas_hub.pl`) | **Completada** |
 | **Fase 1 (P0)** | Catálogo de Productos y Planes (`views/crm_planes.pl`), Clientes/Prospectos Server-Side (`views/crm_clientes.pl`) y Expediente 360° (`views/crm_expediente.pl`) | **Completada** |
 | **Fase 2 (P0)** | Gestor de Suscripciones 1:N (`views/crm_suscripciones.pl`) con ciclo de vida, renovaciones, cambios de plan, gracia/excepciones y estados calculados | **Completada** |
 | **Fase 3 (P0)** | Cobranza SaaS aislada (`views/crm_cobranza.pl`), parcialidades, saldos a favor, comprobante PDF WYSIWYG (`api/imprimir_comprobante_crm_api.pl`) y registro fiscal documental (hardcode sin PAC) | **Completada** |
-| **Fase 4 (P0)** | Dashboard Comercial en vivo (`views/crm_dashboard.pl`) con KPIs, MRR/ARR y alertas accionables | Pendiente |
+| **Fase 4 (P0)** | Dashboard Comercial en vivo (`views/crm_dashboard.pl`, `api/crm_dashboard_api.pl`, `js/crm_dashboard.js`) con KPIs, MRR/ARR y 6 alertas accionables | **Completada** |
 | **Fase 5 (P0)** | Comunicaciones (`utils/mail_utils.pl`), 11 plantillas, automatización Cron Dry-Run y Controlador de Acceso SaaS (evaluando `db_manager.pm` solo con autorización explícita) | Pendiente |
 | **Fase 6 (P1/P2)** | Atención a Clientes (`views/crm_tickets.pl`), 10 Reportes Gerenciales (`views/crm_reportes.pl`) y QA Multi-Rol | Pendiente |

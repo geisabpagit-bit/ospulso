@@ -5401,3 +5401,135 @@ body.agenda-page-layout .agenda-view-container.d-none {
         grid-template-columns: 1fr;
     }
 }
+
+/* Blindaje de Modales Scrollables CRM: footer siempre visible en cualquier viewport */
+.crm-modal-diamond .modal-dialog-scrollable .modal-content {
+    max-height: calc(100vh - 2rem);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+.crm-modal-diamond .modal-content > form {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    max-height: 100%;
+    overflow: hidden;
+}
+
+.crm-modal-diamond .modal-header,
+.crm-modal-diamond .modal-footer {
+    flex-shrink: 0;
+}
+
+.crm-modal-diamond .modal-body {
+    overflow-y: auto;
+    min-height: 0;
+    flex: 1 1 auto;
+}
+
+.crm-modal-diamond .modal-footer {
+    background: #ffffff;
+    border-top: 1px solid #e2e8f0;
+    padding: 0.75rem 1.25rem;
+}
+
+/* ============================================================================
+   CRM SAAS — FASE 4: DASHBOARD COMERCIAL EN VIVO (GRÁFICAS CSS Y PANELES)
+   ============================================================================ */
+.crm-bar-chart-6m {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 0.65rem;
+    align-items: end;
+    min-height: 175px;
+    padding-top: 1rem;
+}
+
+.crm-bar-col {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.35rem;
+    min-width: 0;
+}
+
+.crm-bar-track {
+    width: 100%;
+    max-width: 48px;
+    height: 120px;
+    background: #f1f5f9;
+    border-radius: 10px;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    gap: 4px;
+    padding: 4px;
+    overflow: hidden;
+}
+
+.crm-bar-fill-cob {
+    flex: 1;
+    border-radius: 6px;
+    background: linear-gradient(180deg, #19B7A5 0%, #0A2A66 100%);
+    min-height: 4px;
+    transition: height 0.3s ease;
+}
+
+.crm-bar-fill-car {
+    flex: 1;
+    border-radius: 6px;
+    background: rgba(148, 163, 184, 0.55);
+    min-height: 4px;
+    transition: height 0.3s ease;
+}
+
+.crm-bar-val {
+    font-size: 0.7rem;
+    font-weight: 700;
+    color: var(--md-blue-deep, #0A2A66);
+    white-space: nowrap;
+}
+
+.crm-bar-lbl {
+    font-size: 0.7rem;
+    font-weight: 600;
+    color: #64748b;
+    text-transform: uppercase;
+}
+
+.crm-plan-dist-row {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 0.5rem 0;
+    border-bottom: 1px dashed #e2e8f0;
+}
+
+.crm-plan-dist-row:last-child {
+    border-bottom: 0;
+}
+
+.crm-plan-progress {
+    height: 8px;
+    border-radius: 999px;
+    background: #e2e8f0;
+    overflow: hidden;
+}
+
+.crm-plan-progress-bar {
+    height: 100%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #0A2A66 0%, #19B7A5 100%);
+}
+
+@media (max-width: 575.98px) {
+    .crm-bar-chart-6m {
+        gap: 0.35rem;
+    }
+
+    .crm-bar-val {
+        font-size: 0.62rem;
+    }
+}

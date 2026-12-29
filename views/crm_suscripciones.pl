@@ -229,315 +229,314 @@ print <<HTML;
     </div>
 </div>
 
-<!-- MODAL 1: NUEVA / EDITAR CONDICIONES DE SUSCRIPCIÓN -->
+<!-- MODAL 1: NUEVA / EDITAR CONDICIONES DE SUSCRIPCIÓN (GRID 3 COLUMNAS + FOOTER SIEMPRE VISIBLE) -->
 <div class="modal fade modal-diamond crm-modal-diamond" id="modalCrmSuscripcion" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
-        <div class="modal-content">
-            <form id="formCrmSuscripcion">
-                <input type="hidden" name="action" value="save">
-                <input type="hidden" name="id_suscripcion" id="sub_id" value="">
-                <div class="modal-header">
-                    <div class="d-flex align-items-center gap-2">
-                        <span class="crm-modal-icon"><i class="bi bi-arrow-repeat"></i></span>
-                        <div>
-                            <h5 class="modal-title mb-0" id="modalSubTitulo">Nueva Suscripci&oacute;n SaaS</h5>
-                            <small class="text-white-50">Un cliente puede contratar m&uacute;ltiples productos y planes independientes</small>
-                        </div>
-                    </div>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
-                </div>
-                <div class="modal-body d-flex flex-column gap-3">
-                    <div class="row g-2">
-                        <div class="col-md-6">
-                            <label class="form-label-compact" for="sub_cliente">Cliente *</label>
-                            <select class="form-select form-control-compact" id="sub_cliente" name="id_cliente" required></select>
-                        </div>
-                        <div class="col-md-6">
-                            <label class="form-label-compact" for="sub_producto">Producto SaaS *</label>
-                            <select class="form-select form-control-compact" id="sub_producto" name="id_producto" required></select>
-                        </div>
-                        <div class="col-md-7">
-                            <label class="form-label-compact" for="sub_plan">Plan Comercial *</label>
-                            <select class="form-select form-control-compact" id="sub_plan" name="id_plan" required></select>
-                        </div>
-                        <div class="col-md-5">
-                            <label class="form-label-compact" for="sub_periodicidad">Periodicidad *</label>
-                            <select class="form-select form-control-compact" id="sub_periodicidad" name="periodicidad" required>
-                                <option value="Mensual">Mensual</option>
-                                <option value="Bimestral">Bimestral</option>
-                                <option value="Trimestral">Trimestral</option>
-                                <option value="Semestral">Semestral</option>
-                                <option value="Anual">Anual</option>
-                            </select>
-                        </div>
-                        <div class="col-md-4">
-                            <label class="form-label-compact" for="sub_precio">Precio Contratado *</label>
-                            <input type="number" step="0.01" min="0" class="form-control form-control-compact" id="sub_precio" name="precio_contratado" required>
-                        </div>
-                        <div class="col-md-3">
-                            <label class="form-label-compact" for="sub_descuento">Descuento (%)</label>
-                            <input type="number" step="0.01" min="0" max="100" class="form-control form-control-compact" id="sub_descuento" name="descuento_pct" value="0">
-                        </div>
-                        <div class="col-md-5">
-                            <label class="form-label-compact">Importe Neto / MRR Equivalente</label>
-                            <input type="text" class="form-control form-control-compact bg-light fw-bold text-navy" id="sub_neto_preview" readonly value="\$0.00 (MRR \$0.00)">
-                        </div>
-                        <div class="col-md-4">
-                            <label class="form-label-compact" for="sub_inicio">Fecha Inicio *</label>
-                            <input type="date" class="form-control form-control-compact" id="sub_inicio" name="fecha_inicio" required>
-                        </div>
-                        <div class="col-md-4">
-                            <label class="form-label-compact" for="sub_fin">Fecha Vencimiento *</label>
-                            <input type="date" class="form-control form-control-compact" id="sub_fin" name="fecha_fin" required>
-                        </div>
-                        <div class="col-md-4">
-                            <label class="form-label-compact" for="sub_gracia">D&iacute;as de Gracia</label>
-                            <input type="number" min="0" max="60" class="form-control form-control-compact" id="sub_gracia" name="dias_gracia" value="5">
-                        </div>
-                        <div class="col-md-4">
-                            <label class="form-label-compact" for="sub_politica">Pol&iacute;tica de Renovaci&oacute;n</label>
-                            <select class="form-select form-control-compact" id="sub_politica" name="politica_renovacion">
-                                <option value="Manual">Manual asistida</option>
-                                <option value="Automática">Autom&aacute;tica (sujeta a pago)</option>
-                                <option value="Sin renovación">Sin renovaci&oacute;n</option>
-                            </select>
-                        </div>
-                        <div class="col-md-4" id="wrapSubEstadoInit">
-                            <label class="form-label-compact" for="sub_estado_init">Estado Inicial</label>
-                            <select class="form-select form-control-compact" id="sub_estado_init" name="estado_admin">
-                                <option value="Activa">Activa</option>
-                                <option value="Pendiente">Pendiente (a&uacute;n sin activar)</option>
-                            </select>
-                        </div>
-                        <div class="col-md-4 d-flex align-items-end">
-                            <div class="form-check mb-1">
-                                <input class="form-check-input" type="checkbox" id="sub_excepcion" name="excepcion_no_bloquear" value="1">
-                                <label class="form-check-label small fw-semibold" for="sub_excepcion">Excepci&oacute;n: No bloquear auto.</label>
-                            </div>
-                        </div>
-                        <div class="col-12" id="wrapSubGenCargo">
-                            <div class="form-check bg-light border rounded-3 p-2 ps-4">
-                                <input class="form-check-input" type="checkbox" id="sub_generar_cargo" name="generar_cargo" value="1" checked>
-                                <label class="form-check-label small fw-bold text-navy" for="sub_generar_cargo">
-                                    Generar autom&aacute;ticamente el cargo inicial en Cobranza (<code>dat/crm/crm_cargos.dat</code>)
-                                </label>
-                            </div>
-                        </div>
-                        <div class="col-12">
-                            <label class="form-label-compact" for="sub_motivo">Notas / Motivo de Contrataci&oacute;n o Cambio</label>
-                            <input type="text" class="form-control form-control-compact" id="sub_motivo" name="motivo_estado" placeholder="Ej: Contrataci&oacute;n inicial anual con 10% de descuento">
-                        </div>
+    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+        <form id="formCrmSuscripcion" class="modal-content">
+            <input type="hidden" name="action" value="save">
+            <input type="hidden" name="id_suscripcion" id="sub_id" value="">
+            <div class="modal-header">
+                <div class="d-flex align-items-center gap-2">
+                    <span class="crm-modal-icon"><i class="bi bi-arrow-repeat"></i></span>
+                    <div>
+                        <h5 class="modal-title mb-0" id="modalSubTitulo">Nueva Suscripci&oacute;n SaaS</h5>
+                        <small class="text-white-50">Un cliente puede contratar m&uacute;ltiples productos y planes independientes</small>
                     </div>
                 </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-sm btn-light border rounded-pill px-4 fw-semibold crm-mobile-touch-btn" data-bs-dismiss="modal">Cancelar</button>
-                    <button type="submit" class="btn btn-sm btn-blue-deep rounded-pill px-4 fw-bold crm-mobile-touch-btn"><i class="bi bi-check2-circle me-1"></i>Guardar Suscripci&oacute;n</button>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <div class="modal-body">
+                <div class="row g-2">
+                    <!-- Fila 1 (3 columnas) -->
+                    <div class="col-md-4">
+                        <label class="form-label-compact" for="sub_cliente">Cliente *</label>
+                        <select class="form-select form-control-compact" id="sub_cliente" name="id_cliente" required></select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label-compact" for="sub_producto">Producto SaaS *</label>
+                        <select class="form-select form-control-compact" id="sub_producto" name="id_producto" required></select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label-compact" for="sub_plan">Plan Comercial *</label>
+                        <select class="form-select form-control-compact" id="sub_plan" name="id_plan" required></select>
+                    </div>
+
+                    <!-- Fila 2 (3 columnas) -->
+                    <div class="col-md-4">
+                        <label class="form-label-compact" for="sub_periodicidad">Periodicidad *</label>
+                        <select class="form-select form-control-compact" id="sub_periodicidad" name="periodicidad" required>
+                            <option value="Mensual">Mensual</option>
+                            <option value="Bimestral">Bimestral</option>
+                            <option value="Trimestral">Trimestral</option>
+                            <option value="Semestral">Semestral</option>
+                            <option value="Anual">Anual</option>
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label-compact" for="sub_precio">Precio Contratado *</label>
+                        <input type="number" step="0.01" min="0" class="form-control form-control-compact" id="sub_precio" name="precio_contratado" required>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label-compact" for="sub_descuento">Descuento (%)</label>
+                        <input type="number" step="0.01" min="0" max="100" class="form-control form-control-compact" id="sub_descuento" name="descuento_pct" value="0">
+                    </div>
+
+                    <!-- Fila 3 (3 columnas) -->
+                    <div class="col-md-4">
+                        <label class="form-label-compact">Importe Neto / MRR Equivalente</label>
+                        <input type="text" class="form-control form-control-compact bg-light fw-bold text-navy" id="sub_neto_preview" readonly value="\$0.00 (MRR \$0.00)">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label-compact" for="sub_inicio">Fecha Inicio *</label>
+                        <input type="date" class="form-control form-control-compact" id="sub_inicio" name="fecha_inicio" required>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label-compact" for="sub_fin">Fecha Vencimiento *</label>
+                        <input type="date" class="form-control form-control-compact" id="sub_fin" name="fecha_fin" required>
+                    </div>
+
+                    <!-- Fila 4 (3 columnas) -->
+                    <div class="col-md-4">
+                        <label class="form-label-compact" for="sub_gracia">D&iacute;as de Gracia</label>
+                        <input type="number" min="0" max="60" class="form-control form-control-compact" id="sub_gracia" name="dias_gracia" value="5">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label-compact" for="sub_politica">Pol&iacute;tica de Renovaci&oacute;n</label>
+                        <select class="form-select form-control-compact" id="sub_politica" name="politica_renovacion">
+                            <option value="Manual">Manual asistida</option>
+                            <option value="Automática">Autom&aacute;tica (sujeta a pago)</option>
+                            <option value="Sin renovación">Sin renovaci&oacute;n</option>
+                        </select>
+                    </div>
+                    <div class="col-md-4" id="wrapSubEstadoInit">
+                        <label class="form-label-compact" for="sub_estado_init">Estado Inicial</label>
+                        <select class="form-select form-control-compact" id="sub_estado_init" name="estado_admin">
+                            <option value="Activa">Activa</option>
+                            <option value="Pendiente">Pendiente (a&uacute;n sin activar)</option>
+                        </select>
+                    </div>
+
+                    <!-- Fila 5 (3 columnas: Excepción + Cargo Inicial + Notas) -->
+                    <div class="col-md-4">
+                        <label class="form-label-compact d-block">Regla Anti-Bloqueo</label>
+                        <div class="form-check bg-light border rounded-3 py-1 px-2 ps-4 mb-0">
+                            <input class="form-check-input" type="checkbox" id="sub_excepcion" name="excepcion_no_bloquear" value="1">
+                            <label class="form-check-label small fw-semibold" for="sub_excepcion">Excepci&oacute;n: No bloquear auto.</label>
+                        </div>
+                    </div>
+                    <div class="col-md-4" id="wrapSubGenCargo">
+                        <label class="form-label-compact d-block">Cobranza Inicial</label>
+                        <div class="form-check bg-light border rounded-3 py-1 px-2 ps-4 mb-0">
+                            <input class="form-check-input" type="checkbox" id="sub_generar_cargo" name="generar_cargo" value="1" checked>
+                            <label class="form-check-label small fw-bold text-navy" for="sub_generar_cargo">Generar cargo inicial en Cobranza</label>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label-compact" for="sub_motivo">Notas / Motivo de Contrataci&oacute;n</label>
+                        <input type="text" class="form-control form-control-compact" id="sub_motivo" name="motivo_estado" placeholder="Ej: Contrataci&oacute;n anual con 10% desc.">
+                    </div>
                 </div>
-            </form>
-        </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-sm btn-light border rounded-pill px-4 fw-semibold crm-mobile-touch-btn" data-bs-dismiss="modal">Cancelar</button>
+                <button type="submit" class="btn btn-sm btn-blue-deep rounded-pill px-4 fw-bold crm-mobile-touch-btn"><i class="bi bi-check2-circle me-1"></i>Guardar Suscripci&oacute;n</button>
+            </div>
+        </form>
     </div>
 </div>
 
 <!-- MODAL 2: RENOVAR SUSCRIPCIÓN (DESACOPLADA DEL PAGO) -->
 <div class="modal fade modal-diamond crm-modal-diamond" id="modalRenovarSub" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content">
-            <form id="formRenovarSub">
-                <input type="hidden" name="action" value="renew">
-                <input type="hidden" name="id_suscripcion" id="ren_id_sub" value="">
-                <div class="modal-header">
-                    <div class="d-flex align-items-center gap-2">
-                        <span class="crm-modal-icon"><i class="bi bi-calendar-plus-fill"></i></span>
-                        <div>
-                            <h5 class="modal-title mb-0">Renovar Suscripci&oacute;n</h5>
-                            <small class="text-white-50" id="ren_subtitle">Operaci&oacute;n independiente del pago</small>
-                        </div>
-                    </div>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
-                </div>
-                <div class="modal-body d-flex flex-column gap-2">
-                    <div class="row g-2">
-                        <div class="col-6">
-                            <label class="form-label-compact" for="ren_inicio">Nuevo Inicio *</label>
-                            <input type="date" class="form-control form-control-compact" id="ren_inicio" name="nueva_fecha_inicio" required>
-                        </div>
-                        <div class="col-6">
-                            <label class="form-label-compact" for="ren_fin">Nuevo Vencimiento *</label>
-                            <input type="date" class="form-control form-control-compact" id="ren_fin" name="nueva_fecha_fin" required>
-                        </div>
-                        <div class="col-6">
-                            <label class="form-label-compact" for="ren_precio">Precio del Periodo</label>
-                            <input type="number" step="0.01" min="0" class="form-control form-control-compact" id="ren_precio" name="precio_contratado" required>
-                        </div>
-                        <div class="col-6">
-                            <label class="form-label-compact" for="ren_desc">Descuento (%)</label>
-                            <input type="number" step="0.01" min="0" max="100" class="form-control form-control-compact" id="ren_desc" name="descuento_pct" value="0">
-                        </div>
-                        <div class="col-12">
-                            <div class="form-check bg-light border rounded-3 p-2 ps-4">
-                                <input class="form-check-input" type="checkbox" id="ren_gen_cargo" name="generar_cargo" value="1" checked>
-                                <label class="form-check-label small fw-bold text-navy" for="ren_gen_cargo">Emitir cargo de renovaci&oacute;n en Cobranza</label>
-                            </div>
-                        </div>
-                        <div class="col-12">
-                            <label class="form-label-compact" for="ren_motivo">Motivo auditable *</label>
-                            <input type="text" class="form-control form-control-compact" id="ren_motivo" name="motivo" required value="Renovación de periodo contratado">
-                        </div>
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+        <form id="formRenovarSub" class="modal-content">
+            <input type="hidden" name="action" value="renew">
+            <input type="hidden" name="id_suscripcion" id="ren_id_sub" value="">
+            <div class="modal-header">
+                <div class="d-flex align-items-center gap-2">
+                    <span class="crm-modal-icon"><i class="bi bi-calendar-plus-fill"></i></span>
+                    <div>
+                        <h5 class="modal-title mb-0">Renovar Suscripci&oacute;n</h5>
+                        <small class="text-white-50" id="ren_subtitle">Operaci&oacute;n independiente del pago</small>
                     </div>
                 </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-sm btn-light border rounded-pill px-4 fw-semibold crm-mobile-touch-btn" data-bs-dismiss="modal">Cancelar</button>
-                    <button type="submit" class="btn btn-sm btn-success rounded-pill px-4 fw-bold crm-mobile-touch-btn"><i class="bi bi-check2-circle me-1"></i>Confirmar Renovaci&oacute;n</button>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <div class="modal-body d-flex flex-column gap-2">
+                <div class="row g-2">
+                    <div class="col-6">
+                        <label class="form-label-compact" for="ren_inicio">Nuevo Inicio *</label>
+                        <input type="date" class="form-control form-control-compact" id="ren_inicio" name="nueva_fecha_inicio" required>
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label-compact" for="ren_fin">Nuevo Vencimiento *</label>
+                        <input type="date" class="form-control form-control-compact" id="ren_fin" name="nueva_fecha_fin" required>
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label-compact" for="ren_precio">Precio del Periodo</label>
+                        <input type="number" step="0.01" min="0" class="form-control form-control-compact" id="ren_precio" name="precio_contratado" required>
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label-compact" for="ren_desc">Descuento (%)</label>
+                        <input type="number" step="0.01" min="0" max="100" class="form-control form-control-compact" id="ren_desc" name="descuento_pct" value="0">
+                    </div>
+                    <div class="col-12">
+                        <div class="form-check bg-light border rounded-3 p-2 ps-4">
+                            <input class="form-check-input" type="checkbox" id="ren_gen_cargo" name="generar_cargo" value="1" checked>
+                            <label class="form-check-label small fw-bold text-navy" for="ren_gen_cargo">Emitir cargo de renovaci&oacute;n en Cobranza</label>
+                        </div>
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label-compact" for="ren_motivo">Motivo auditable *</label>
+                        <input type="text" class="form-control form-control-compact" id="ren_motivo" name="motivo" required value="Renovación de periodo contratado">
+                    </div>
                 </div>
-            </form>
-        </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-sm btn-light border rounded-pill px-4 fw-semibold crm-mobile-touch-btn" data-bs-dismiss="modal">Cancelar</button>
+                <button type="submit" class="btn btn-sm btn-success rounded-pill px-4 fw-bold crm-mobile-touch-btn"><i class="bi bi-check2-circle me-1"></i>Confirmar Renovaci&oacute;n</button>
+            </div>
+        </form>
     </div>
 </div>
 
 <!-- MODAL 3: CAMBIAR PLAN -->
 <div class="modal fade modal-diamond crm-modal-diamond" id="modalCambiarPlanSub" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content">
-            <form id="formCambiarPlanSub">
-                <input type="hidden" name="action" value="change_plan">
-                <input type="hidden" name="id_suscripcion" id="cp_id_sub" value="">
-                <div class="modal-header">
-                    <div class="d-flex align-items-center gap-2">
-                        <span class="crm-modal-icon"><i class="bi bi-shuffle"></i></span>
-                        <div>
-                            <h5 class="modal-title mb-0">Cambiar Plan de Suscripci&oacute;n</h5>
-                            <small class="text-white-50" id="cp_subtitle">Upgrade / Downgrade auditable</small>
-                        </div>
-                    </div>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
-                </div>
-                <div class="modal-body d-flex flex-column gap-2">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+        <form id="formCambiarPlanSub" class="modal-content">
+            <input type="hidden" name="action" value="change_plan">
+            <input type="hidden" name="id_suscripcion" id="cp_id_sub" value="">
+            <div class="modal-header">
+                <div class="d-flex align-items-center gap-2">
+                    <span class="crm-modal-icon"><i class="bi bi-shuffle"></i></span>
                     <div>
-                        <label class="form-label-compact" for="cp_producto">Producto SaaS *</label>
-                        <select class="form-select form-control-compact" id="cp_producto" name="id_producto" required></select>
-                    </div>
-                    <div>
-                        <label class="form-label-compact" for="cp_plan">Nuevo Plan *</label>
-                        <select class="form-select form-control-compact" id="cp_plan" name="id_plan" required></select>
-                    </div>
-                    <div class="row g-2">
-                        <div class="col-4">
-                            <label class="form-label-compact" for="cp_per">Periodicidad</label>
-                            <select class="form-select form-control-compact" id="cp_per" name="periodicidad">
-                                <option value="Mensual">Mensual</option>
-                                <option value="Bimestral">Bimestral</option>
-                                <option value="Trimestral">Trimestral</option>
-                                <option value="Semestral">Semestral</option>
-                                <option value="Anual">Anual</option>
-                            </select>
-                        </div>
-                        <div class="col-4">
-                            <label class="form-label-compact" for="cp_precio">Precio</label>
-                            <input type="number" step="0.01" min="0" class="form-control form-control-compact" id="cp_precio" name="precio_contratado" required>
-                        </div>
-                        <div class="col-4">
-                            <label class="form-label-compact" for="cp_desc">Desc. (%)</label>
-                            <input type="number" step="0.01" min="0" max="100" class="form-control form-control-compact" id="cp_desc" name="descuento_pct" value="0">
-                        </div>
-                    </div>
-                    <div>
-                        <label class="form-label-compact" for="cp_motivo">Motivo del cambio *</label>
-                        <input type="text" class="form-control form-control-compact" id="cp_motivo" name="motivo" required placeholder="Ej: Upgrade a Plan Intermedio por apertura de consultorio">
+                        <h5 class="modal-title mb-0">Cambiar Plan de Suscripci&oacute;n</h5>
+                        <small class="text-white-50" id="cp_subtitle">Upgrade / Downgrade auditable</small>
                     </div>
                 </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-sm btn-light border rounded-pill px-4 fw-semibold crm-mobile-touch-btn" data-bs-dismiss="modal">Cancelar</button>
-                    <button type="submit" class="btn btn-sm btn-blue-deep rounded-pill px-4 fw-bold crm-mobile-touch-btn"><i class="bi bi-check2-circle me-1"></i>Aplicar Cambio</button>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <div class="modal-body d-flex flex-column gap-2">
+                <div>
+                    <label class="form-label-compact" for="cp_producto">Producto SaaS *</label>
+                    <select class="form-select form-control-compact" id="cp_producto" name="id_producto" required></select>
                 </div>
-            </form>
-        </div>
+                <div>
+                    <label class="form-label-compact" for="cp_plan">Nuevo Plan *</label>
+                    <select class="form-select form-control-compact" id="cp_plan" name="id_plan" required></select>
+                </div>
+                <div class="row g-2">
+                    <div class="col-4">
+                        <label class="form-label-compact" for="cp_per">Periodicidad</label>
+                        <select class="form-select form-control-compact" id="cp_per" name="periodicidad">
+                            <option value="Mensual">Mensual</option>
+                            <option value="Bimestral">Bimestral</option>
+                            <option value="Trimestral">Trimestral</option>
+                            <option value="Semestral">Semestral</option>
+                            <option value="Anual">Anual</option>
+                        </select>
+                    </div>
+                    <div class="col-4">
+                        <label class="form-label-compact" for="cp_precio">Precio</label>
+                        <input type="number" step="0.01" min="0" class="form-control form-control-compact" id="cp_precio" name="precio_contratado" required>
+                    </div>
+                    <div class="col-4">
+                        <label class="form-label-compact" for="cp_desc">Desc. (%)</label>
+                        <input type="number" step="0.01" min="0" max="100" class="form-control form-control-compact" id="cp_desc" name="descuento_pct" value="0">
+                    </div>
+                </div>
+                <div>
+                    <label class="form-label-compact" for="cp_motivo">Motivo del cambio *</label>
+                    <input type="text" class="form-control form-control-compact" id="cp_motivo" name="motivo" required placeholder="Ej: Upgrade a Plan Intermedio por apertura de consultorio">
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-sm btn-light border rounded-pill px-4 fw-semibold crm-mobile-touch-btn" data-bs-dismiss="modal">Cancelar</button>
+                <button type="submit" class="btn btn-sm btn-blue-deep rounded-pill px-4 fw-bold crm-mobile-touch-btn"><i class="bi bi-check2-circle me-1"></i>Aplicar Cambio</button>
+            </div>
+        </form>
     </div>
 </div>
 
 <!-- MODAL 4: AUTORIZAR GRACIA / EXCEPCIÓN -->
 <div class="modal fade modal-diamond crm-modal-diamond" id="modalGraciaSub" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content">
-            <form id="formGraciaSub">
-                <input type="hidden" name="action" value="grant_grace">
-                <input type="hidden" name="id_suscripcion" id="gr_id_sub" value="">
-                <div class="modal-header">
-                    <div class="d-flex align-items-center gap-2">
-                        <span class="crm-modal-icon"><i class="bi bi-hourglass-split"></i></span>
-                        <div>
-                            <h5 class="modal-title mb-0">Tolerancia de Gracia y Excepci&oacute;n</h5>
-                            <small class="text-white-50" id="gr_subtitle">Regla anti-bloqueo autom&aacute;tico</small>
-                        </div>
-                    </div>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
-                </div>
-                <div class="modal-body d-flex flex-column gap-2">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+        <form id="formGraciaSub" class="modal-content">
+            <input type="hidden" name="action" value="grant_grace">
+            <input type="hidden" name="id_suscripcion" id="gr_id_sub" value="">
+            <div class="modal-header">
+                <div class="d-flex align-items-center gap-2">
+                    <span class="crm-modal-icon"><i class="bi bi-hourglass-split"></i></span>
                     <div>
-                        <label class="form-label-compact" for="gr_dias">D&iacute;as de gracia autorizados tras vencimiento</label>
-                        <input type="number" min="0" max="90" class="form-control form-control-compact" id="gr_dias" name="dias_gracia" required value="5">
-                    </div>
-                    <div class="form-check bg-light border rounded-3 p-2 ps-4">
-                        <input class="form-check-input" type="checkbox" id="gr_excepcion" name="excepcion_no_bloquear" value="1">
-                        <label class="form-check-label small fw-bold text-navy" for="gr_excepcion">Activar Excepci&oacute;n de No-Bloqueo (impide suspensi&oacute;n sin confirmaci&oacute;n expresa)</label>
-                    </div>
-                    <div>
-                        <label class="form-label-compact" for="gr_motivo">Motivo autorizado *</label>
-                        <input type="text" class="form-control form-control-compact" id="gr_motivo" name="motivo" required placeholder="Ej: Promesa de pago confirmada para el d&iacute;a 10">
+                        <h5 class="modal-title mb-0">Tolerancia de Gracia y Excepci&oacute;n</h5>
+                        <small class="text-white-50" id="gr_subtitle">Regla anti-bloqueo autom&aacute;tico</small>
                     </div>
                 </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-sm btn-light border rounded-pill px-4 fw-semibold crm-mobile-touch-btn" data-bs-dismiss="modal">Cancelar</button>
-                    <button type="submit" class="btn btn-sm btn-blue-deep rounded-pill px-4 fw-bold crm-mobile-touch-btn"><i class="bi bi-shield-check me-1"></i>Guardar Tolerancia</button>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <div class="modal-body d-flex flex-column gap-2">
+                <div>
+                    <label class="form-label-compact" for="gr_dias">D&iacute;as de gracia autorizados tras vencimiento</label>
+                    <input type="number" min="0" max="90" class="form-control form-control-compact" id="gr_dias" name="dias_gracia" required value="5">
                 </div>
-            </form>
-        </div>
+                <div class="form-check bg-light border rounded-3 p-2 ps-4">
+                    <input class="form-check-input" type="checkbox" id="gr_excepcion" name="excepcion_no_bloquear" value="1">
+                    <label class="form-check-label small fw-bold text-navy" for="gr_excepcion">Activar Excepci&oacute;n de No-Bloqueo (impide suspensi&oacute;n sin confirmaci&oacute;n expresa)</label>
+                </div>
+                <div>
+                    <label class="form-label-compact" for="gr_motivo">Motivo autorizado *</label>
+                    <input type="text" class="form-control form-control-compact" id="gr_motivo" name="motivo" required placeholder="Ej: Promesa de pago confirmada para el d&iacute;a 10">
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-sm btn-light border rounded-pill px-4 fw-semibold crm-mobile-touch-btn" data-bs-dismiss="modal">Cancelar</button>
+                <button type="submit" class="btn btn-sm btn-blue-deep rounded-pill px-4 fw-bold crm-mobile-touch-btn"><i class="bi bi-shield-check me-1"></i>Guardar Tolerancia</button>
+            </div>
+        </form>
     </div>
 </div>
 
 <!-- MODAL 5: OPERACIÓN SENSIBLE DE CICLO DE VIDA -->
 <div class="modal fade modal-diamond crm-modal-diamond" id="modalAccionSensibleSub" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content">
-            <form id="formAccionSensibleSub">
-                <input type="hidden" name="action" value="change_lifecycle">
-                <input type="hidden" name="id_suscripcion" id="op_id_sub" value="">
-                <input type="hidden" name="operacion" id="op_tipo" value="">
-                <div class="modal-header">
-                    <div class="d-flex align-items-center gap-2">
-                        <span class="crm-modal-icon"><i class="bi bi-shield-exclamation"></i></span>
-                        <div>
-                            <h5 class="modal-title mb-0" id="op_titulo">Operaci&oacute;n Sensible</h5>
-                            <small class="text-white-50" id="op_subtitle">Requiere motivo obligatorio y genera auditor&iacute;a</small>
-                        </div>
-                    </div>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
-                </div>
-                <div class="modal-body d-flex flex-column gap-2">
-                    <div class="alert alert-warning border-0 rounded-3 small mb-1" id="op_warning_box"></div>
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+        <form id="formAccionSensibleSub" class="modal-content">
+            <input type="hidden" name="action" value="change_lifecycle">
+            <input type="hidden" name="id_suscripcion" id="op_id_sub" value="">
+            <input type="hidden" name="operacion" id="op_tipo" value="">
+            <div class="modal-header">
+                <div class="d-flex align-items-center gap-2">
+                    <span class="crm-modal-icon"><i class="bi bi-shield-exclamation"></i></span>
                     <div>
-                        <label class="form-label-compact" for="op_cat">Categor&iacute;a de Motivo *</label>
-                        <select class="form-select form-control-compact" id="op_cat" name="categoria_motivo" required>
-                            <option value="falta_pago">Falta de pago</option>
-                            <option value="administrativo">Administrativo</option>
-                            <option value="voluntario">Voluntario (solicitud del cliente)</option>
-                            <option value="tecnico">T&eacute;cnico</option>
-                        </select>
-                    </div>
-                    <div>
-                        <label class="form-label-compact" for="op_motivo">Motivo detallado (Auditable) *</label>
-                        <textarea class="form-control" id="op_motivo" name="motivo" rows="3" required placeholder="Describa el motivo y la evidencia comercial..."></textarea>
-                    </div>
-                    <div class="form-check bg-danger-subtle border border-danger-subtle rounded-3 p-2 ps-4 d-none" id="wrapForzarExcep">
-                        <input class="form-check-input" type="checkbox" id="op_forzar_excep" name="forzar_excepcion" value="1">
-                        <label class="form-check-label small fw-bold text-danger" for="op_forzar_excep">Confirmo suspender aun existiendo una Excepci&oacute;n de No-Bloqueo activa</label>
+                        <h5 class="modal-title mb-0" id="op_titulo">Operaci&oacute;n Sensible</h5>
+                        <small class="text-white-50" id="op_subtitle">Requiere motivo obligatorio y genera auditor&iacute;a</small>
                     </div>
                 </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-sm btn-light border rounded-pill px-4 fw-semibold crm-mobile-touch-btn" data-bs-dismiss="modal">Cancelar</button>
-                    <button type="submit" class="btn btn-sm btn-danger rounded-pill px-4 fw-bold crm-mobile-touch-btn" id="btnConfirmarOpSensible">Confirmar Operaci&oacute;n</button>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <div class="modal-body d-flex flex-column gap-2">
+                <div class="alert alert-warning border-0 rounded-3 small mb-1" id="op_warning_box"></div>
+                <div>
+                    <label class="form-label-compact" for="op_cat">Categor&iacute;a de Motivo *</label>
+                    <select class="form-select form-control-compact" id="op_cat" name="categoria_motivo" required>
+                        <option value="falta_pago">Falta de pago</option>
+                        <option value="administrativo">Administrativo</option>
+                        <option value="voluntario">Voluntario (solicitud del cliente)</option>
+                        <option value="tecnico">T&eacute;cnico</option>
+                    </select>
                 </div>
-            </form>
-        </div>
+                <div>
+                    <label class="form-label-compact" for="op_motivo">Motivo detallado (Auditable) *</label>
+                    <textarea class="form-control" id="op_motivo" name="motivo" rows="3" required placeholder="Describa el motivo y la evidencia comercial..."></textarea>
+                </div>
+                <div class="form-check bg-danger-subtle border border-danger-subtle rounded-3 p-2 ps-4 d-none" id="wrapForzarExcep">
+                    <input class="form-check-input" type="checkbox" id="op_forzar_excep" name="forzar_excepcion" value="1">
+                    <label class="form-check-label small fw-bold text-danger" for="op_forzar_excep">Confirmo suspender aun existiendo una Excepci&oacute;n de No-Bloqueo activa</label>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-sm btn-light border rounded-pill px-4 fw-semibold crm-mobile-touch-btn" data-bs-dismiss="modal">Cancelar</button>
+                <button type="submit" class="btn btn-sm btn-danger rounded-pill px-4 fw-bold crm-mobile-touch-btn" id="btnConfirmarOpSensible">Confirmar Operaci&oacute;n</button>
+            </div>
+        </form>
     </div>
 </div>
 HTML
