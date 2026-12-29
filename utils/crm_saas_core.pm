@@ -341,23 +341,37 @@ sub obtener_badge_estado_crm {
     my $e = lc($estado // '');
     $e =~ s/^\s+|\s+$//g;
 
+    # Normalización de etiquetas técnicas snake_case -> texto legible en español
+    my %etiquetas_legibles = (
+        'habilitado'             => 'Habilitado',
+        'bloqueado'              => 'Bloqueado',
+        'pendiente'              => 'Pendiente',
+        'pendiente_bloqueo'      => 'Bloqueo solicitado',
+        'pendiente_reactivacion' => 'Reactivación solicitada',
+        'en_proceso'             => 'En proceso',
+        'solicitada'             => 'Solicitada',
+        'confirmada'             => 'Confirmada',
+        'error'                  => 'Error técnico',
+    );
+    my $lbl = $etiquetas_legibles{$e} // ($estado || '');
+
     # Mapa semántico oficial de la especificación (Color nunca es el único indicador: siempre ícono + texto)
-    return { clase => 'crm-sem-verde',    icono => 'bi-check-circle-fill',      texto => $estado || 'Activo' }
+    return { clase => 'crm-sem-verde',    icono => 'bi-check-circle-fill',         texto => $lbl || 'Activo' }
         if $e =~ /^(activa|activo|pagado|confirmada|habilitado|resuelto|cerrado|entregado)$/;
 
-    return { clase => 'crm-sem-azul',     icono => 'bi-info-circle-fill',       texto => $estado || 'En proceso' }
-        if $e =~ /^(prospecto|en proceso|solicitada|enviado|aceptado|abierto|parcial)$/;
+    return { clase => 'crm-sem-azul',     icono => 'bi-info-circle-fill',          texto => $lbl || 'En proceso' }
+        if $e =~ /^(prospecto|en proceso|en_proceso|solicitada|enviado|aceptado|abierto|parcial|pendiente_reactivacion)$/;
 
-    return { clase => 'crm-sem-amarillo', icono => 'bi-clock-history',          texto => $estado || 'Por vencer' }
+    return { clase => 'crm-sem-amarillo', icono => 'bi-clock-history',             texto => $lbl || 'Por vencer' }
         if $e =~ /^(por vencer|proximo|aviso)$/;
 
-    return { clase => 'crm-sem-naranja',  icono => 'bi-exclamation-triangle-fill', texto => $estado || 'Pendiente' }
-        if $e =~ /^(pendiente|en gracia|pendiente_bloqueo|pendiente_reactivacion)$/;
+    return { clase => 'crm-sem-naranja',  icono => 'bi-exclamation-triangle-fill', texto => $lbl || 'Pendiente' }
+        if $e =~ /^(pendiente|en gracia|pendiente_bloqueo)$/;
 
-    return { clase => 'crm-sem-rojo',     icono => 'bi-x-octagon-fill',         texto => $estado || 'Vencida' }
+    return { clase => 'crm-sem-rojo',     icono => 'bi-x-octagon-fill',            texto => $lbl || 'Vencida' }
         if $e =~ /^(vencida|vencido|suspendida|suspendido|bloqueado|error|rechazado|alta|critica)$/;
 
-    return { clase => 'crm-sem-gris',     icono => 'bi-dash-circle-fill',       texto => $estado || 'Finalizada' };
+    return { clase => 'crm-sem-gris',     icono => 'bi-dash-circle-fill',          texto => $lbl || 'Finalizada' };
 }
 
 sub calcular_estado_suscripcion {

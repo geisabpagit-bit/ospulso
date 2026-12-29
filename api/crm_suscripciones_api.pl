@@ -52,7 +52,7 @@ my $action = lc(_p('action', 'list'));
 my $perm_req = 'R';
 if ($action eq 'save') {
     $perm_req = _p('id_suscripcion') ne '' ? 'U' : 'C';
-} elsif ($action =~ /^(renew|change_plan|grant_grace|change_lifecycle)$/) {
+} elsif ($action =~ /^(renew|change_plan|grant_grace|change_lifecycle|confirm_access)$/) {
     $perm_req = 'U';
 }
 
@@ -659,11 +659,13 @@ if ($action eq 'change_lifecycle') {
                 });
             }
 
+            my $tiene_tenant = ($id_org ne '') ? 1 : 0;
+
             if    ($op eq 'activate')   { $nuevo_est = 'Activa';     $nuevo_acc = 'habilitado'; }
-            elsif ($op eq 'suspend')    { $nuevo_est = 'Suspendida'; $nuevo_acc = 'pendiente_bloqueo'; }
-            elsif ($op eq 'reactivate') { $nuevo_est = 'Activa';     $nuevo_acc = 'pendiente_reactivacion'; }
-            elsif ($op eq 'cancel')     { $nuevo_est = 'Cancelada';  $nuevo_acc = 'pendiente_bloqueo'; }
-            elsif ($op eq 'finish')     { $nuevo_est = 'Finalizada'; $nuevo_acc = 'pendiente_bloqueo'; }
+            elsif ($op eq 'suspend')    { $nuevo_est = 'Suspendida'; $nuevo_acc = $tiene_tenant ? 'pendiente_bloqueo' : 'bloqueado'; }
+            elsif ($op eq 'reactivate') { $nuevo_est = 'Activa';     $nuevo_acc = $tiene_tenant ? 'pendiente_reactivacion' : 'habilitado'; }
+            elsif ($op eq 'cancel')     { $nuevo_est = 'Cancelada';  $nuevo_acc = $tiene_tenant ? 'pendiente_bloqueo' : 'bloqueado'; }
+            elsif ($op eq 'finish')     { $nuevo_est = 'Finalizada'; $nuevo_acc = $tiene_tenant ? 'pendiente_bloqueo' : 'bloqueado'; }
 
             $r->[12] = $nuevo_est;
             $r->[13] = $nuevo_acc;
@@ -676,8 +678,9 @@ if ($action eq 'change_lifecycle') {
     _json_out({ status => 'error', message => 'Suscripción no encontrada.' }) unless $found;
     reescribir_crm_tabla('crm_suscripciones.dat', $rows);
 
-    # Si implica cambio técnico de acceso, encolar solicitud auditable en dat/crm/crm_access_log.dat
+    # Registrar trazabilidad de acceso en dat/crm/crm_access_log.dat
     if ($op eq 'suspend' || $op eq 'reactivate' || $op eq 'cancel') {
+        my $es_pend = ($nuevo_acc =~ /^pendiente_/) ? 1 : 0;
         $id_acc_log = siguiente_folio_crm('ACC', 5);
         guardar_crm_fila('crm_access_log.dat', [
             $id_acc_log,
@@ -686,11 +689,13 @@ if ($action eq 'change_lifecycle') {
             $id_org,
             uc($op),
             "[$cat_mot] $motivo",
-            'solicitada',
-            'En cola de confirmación técnica (SaaS Access Controller Fase 5; negocios.dat blindado)',
+            ($es_pend ? 'solicitada' : 'confirmada'),
+            ($es_pend
+                ? 'En espera de confirmación técnica sobre Tenant SaaS (negocios.dat blindado)'
+                : 'Confirmado automáticamente (suscripción sin tenant externo vinculado)'),
             $usuario,
             $ahora,
-            ''
+            ($es_pend ? '' : $ahora)
         ]);
     }
 
@@ -700,10 +705,79 @@ if ($action eq 'change_lifecycle') {
         detalle => { id_cliente => $id_cli, de => $prev_est, a => $nuevo_est, estado_acceso => $nuevo_acc, solicitud_acceso => $id_acc_log }
     );
 
-    my $msg = $id_acc_log ne ''
-        ? "Estado administrativo actualizado a '$nuevo_est' y solicitud técnica $id_acc_log registrada (sin alterar negocios.dat)."
-        : "Suscripción actualizada a '$nuevo_est'.";
+    my $msg = ($nuevo_acc =~ /^pendiente_/)
+        ? "Estado actualizado a '$nuevo_est'. Solicitud técnica $id_acc_log pendiente de confirmación (negocios.dat blindado)."
+        : "Suscripción actualizada a '$nuevo_est' y acceso técnico confirmado como '" . obtener_badge_estado_crm($nuevo_acc)->{texto} . "'.";
     _json_out({ status => 'success', estado_admin => $nuevo_est, estado_acceso => $nuevo_acc, id_access_log => $id_acc_log, message => $msg });
+}
+
+# ==============================================================================
+# 9. CONFIRMAR ACCESO TÉCNICO PENDIENTE (PENDIENTE_REACTIVACION -> HABILITADO / PENDIENTE_BLOQUEO -> BLOQUEADO)
+#    Nota de blindaje: Opera 100% sobre /dat/crm/ sin escribir en dat/negocios.dat
+# ==============================================================================
+if ($action eq 'confirm_access') {
+    my $id_sub = _p('id_suscripcion');
+    my $motivo = _p('motivo', 'Verificación y confirmación de estado técnico de acceso');
+    _json_out({ status => 'error', message => 'ID de suscripción requerido.' }) unless $id_sub ne '';
+
+    my $rows  = leer_crm_tabla('crm_suscripciones.dat');
+    my $found = 0;
+    my ($id_cli, $id_org, $acc_prev, $acc_new) = ('', '', '', '');
+
+    foreach my $r (@$rows) {
+        if (($r->[0] // '') eq $id_sub) {
+            if (!$is_global && ($r->[16] // '') ne $id_usuario) {
+                _json_out({ status => 'error', code => 403, message => 'Sin permiso sobre esta suscripción.' });
+            }
+            $id_cli   = $r->[1];
+            $id_org   = $r->[2] // '';
+            $acc_prev = $r->[13] // '';
+            if ($acc_prev eq 'pendiente_reactivacion' || ($r->[12] // '') eq 'Activa') {
+                $acc_new = 'habilitado';
+            } elsif ($acc_prev eq 'pendiente_bloqueo') {
+                $acc_new = 'bloqueado';
+            } else {
+                _json_out({ status => 'error', message => 'Esta suscripción no tiene una confirmación técnica pendiente.' });
+            }
+            $r->[13] = $acc_new;
+            $r->[18] = $ahora;
+            $found   = 1;
+            last;
+        }
+    }
+    _json_out({ status => 'error', message => 'Suscripción no encontrada.' }) unless $found;
+    reescribir_crm_tabla('crm_suscripciones.dat', $rows);
+
+    # Actualizar último registro pendiente en crm_access_log.dat a confirmada
+    my $acc_rows = leer_crm_tabla('crm_access_log.dat');
+    my $updated_log = 0;
+    for (my $i = $#$acc_rows; $i >= 0; $i--) {
+        if (($acc_rows->[$i][1] // '') eq $id_sub && ($acc_rows->[$i][6] // '') eq 'solicitada') {
+            $acc_rows->[$i][6]  = 'confirmada';
+            $acc_rows->[$i][7]  = "Confirmado manualmente por $usuario: $motivo";
+            $acc_rows->[$i][10] = $ahora;
+            $updated_log = 1;
+            last;
+        }
+    }
+    if ($updated_log) {
+        reescribir_crm_tabla('crm_access_log.dat', $acc_rows);
+    } else {
+        my $nid_acc = siguiente_folio_crm('ACC', 5);
+        guardar_crm_fila('crm_access_log.dat', [
+            $nid_acc, $id_sub, $id_cli, $id_org, 'CONFIRM_ACCESS', $motivo,
+            'confirmada', "Acceso confirmado como $acc_new", $usuario, $ahora, $ahora
+        ]);
+    }
+
+    registrar_auditoria_crm(
+        usuario => $usuario, rol => $role, entidad => 'ACCESO_SAAS',
+        id_entidad => $id_sub, accion => 'CONFIRM_ACCESS', motivo => $motivo,
+        detalle => { id_cliente => $id_cli, de => $acc_prev, a => $acc_new }
+    );
+
+    my $lbl = obtener_badge_estado_crm($acc_new)->{texto};
+    _json_out({ status => 'success', estado_acceso => $acc_new, message => "Acceso técnico confirmado como '$lbl'." });
 }
 
 _json_out({ status => 'error', message => "Acción no soportada: $action" });

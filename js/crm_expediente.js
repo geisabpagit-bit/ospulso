@@ -89,7 +89,7 @@
                 + '<td data-label="VIGENCIA"><div class="crm-cell-stack"><span class="crm-cell-main font-monospace">' + esc(s.FECHA_FIN) + '</span><span class="crm-cell-sub">Inicio: ' + esc(s.FECHA_INICIO) + '</span></div></td>'
                 + '<td data-label="IMPORTE"><strong>' + money(s.PRECIO_CONTRATADO) + '</strong></td>'
                 + '<td data-label="ESTADO ADMIN">' + badgeHtml(s.BADGE, s.ESTADO_EFECTIVO) + '</td>'
-                + '<td data-label="ACCESO SAAS"><span class="crm-sem-badge crm-sem-azul"><i class="bi bi-shield-check"></i>' + esc(s.ESTADO_ACCESO || 'habilitado') + '</span></td>'
+                + '<td data-label="ACCESO SAAS">' + badgeHtml(s.BADGE_ACCESO, s.ESTADO_ACCESO || 'Habilitado') + '</td>'
                 + '<td data-label="ACCIONES" class="text-end"><a href="' + urlSub + '" class="btn btn-sm btn-outline-primary rounded-pill px-3 fw-bold"><i class="bi bi-sliders me-1"></i>Gestionar</a></td>'
                 + '</tr>';
         }).join('');

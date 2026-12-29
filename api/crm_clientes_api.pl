@@ -260,6 +260,7 @@ if ($action eq 'get') {
             ESTADO_EFECTIVO => $calc->{estado_efectivo},
             DIAS_RESTANTES  => $calc->{dias_restantes},
             BADGE           => $calc->{badge},
+            BADGE_ACCESO    => obtener_badge_estado_crm($s->{ESTADO_ACCESO} || 'habilitado'),
         };
     }
 

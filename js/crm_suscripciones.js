@@ -299,6 +299,15 @@
 
         if (CAN_UPDATE) {
             items.push({ divider: true });
+            var accSt = sub.ESTADO_ACCESO || '';
+            if (accSt === 'pendiente_reactivacion' || accSt === 'pendiente_bloqueo') {
+                items.push({
+                    label: accSt === 'pendiente_reactivacion' ? 'Confirmar acceso habilitado' : 'Confirmar bloqueo técnico',
+                    icon: 'bi-shield-check text-primary',
+                    cls: 'text-primary',
+                    onClick: function () { confirmAccessTecnico(sub); }
+                });
+            }
             if (est === 'Pendiente') {
                 items.push({ label: 'Activar servicio', icon: 'bi-play-circle-fill text-success', cls: 'text-success', onClick: function () { openOpSensibleModal(sub, 'activate'); } });
             }
@@ -436,12 +445,17 @@
                 document.getElementById('crmDrawerSubInfo').textContent  = s.CLIENTE_NOMBRE + ' (' + s.ID_CLIENTE + ')';
 
                 var estAdm = s.ESTADO_ADMIN || '';
+                var accSt  = s.ESTADO_ACCESO || '';
                 var drawerActionsHtml = '';
                 if (CAN_UPDATE) {
+                    var btnConfAcc = (accSt === 'pendiente_reactivacion' || accSt === 'pendiente_bloqueo')
+                        ? '<button type="button" class="btn btn-sm btn-primary rounded-pill fw-bold crm-mobile-touch-btn js-drw-confirm-acc"><i class="bi bi-shield-check me-1"></i>' + (accSt === 'pendiente_reactivacion' ? 'Confirmar Acceso' : 'Confirmar Bloqueo') + '</button>'
+                        : '';
                     drawerActionsHtml = ''
                         + '<div class="bg-white border rounded-3 p-3">'
                         + '  <div class="small fw-bold text-navy mb-2"><i class="bi bi-sliders text-teal me-1"></i>Acciones de Ciclo de Vida</div>'
                         + '  <div class="crm-drawer-actions-grid">'
+                        +      btnConfAcc
                         + '    <button type="button" class="btn btn-sm btn-outline-primary rounded-pill fw-bold crm-mobile-touch-btn js-drw-edit"><i class="bi bi-pencil-fill me-1"></i>Editar</button>'
                         + '    <button type="button" class="btn btn-sm btn-success rounded-pill fw-bold crm-mobile-touch-btn js-drw-renew"><i class="bi bi-calendar-plus-fill me-1"></i>Renovar</button>'
                         + '    <button type="button" class="btn btn-sm btn-outline-info rounded-pill fw-bold crm-mobile-touch-btn js-drw-cplan"><i class="bi bi-shuffle me-1"></i>Cambiar Plan</button>'
@@ -467,7 +481,7 @@
                     + '<div class="bg-white border rounded-3 p-3">'
                     + '  <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">'
                     +      badgeHtml(s.BADGE, s.ESTADO_EFECTIVO)
-                    +      badgeHtml(s.BADGE_ACCESO, 'Acceso: ' + s.ESTADO_ACCESO)
+                    +      badgeHtml(s.BADGE_ACCESO, s.ESTADO_ACCESO)
                     + '  </div>'
                     + '  <div class="small mb-1"><strong>Producto:</strong> ' + esc(s.PRODUCTO_NOMBRE) + '</div>'
                     + '  <div class="small mb-1"><strong>Periodo:</strong> ' + esc(s.FECHA_INICIO) + ' al ' + esc(s.FECHA_FIN) + ' (' + esc(s.PERIODICIDAD) + ')</div>'
@@ -484,6 +498,37 @@
                     + '  <a href="crm_expediente.pl?id=' + encodeURIComponent(s.ID_CLIENTE) + '#tab-suscripciones" class="btn btn-sm btn-blue-deep rounded-pill fw-bold crm-mobile-touch-btn"><i class="bi bi-person-vcard me-1"></i>Ir al Expediente 360&deg;</a>'
                     + '</div>';
             });
+    }
+
+    function confirmAccessTecnico(sub) {
+        var esReact = (sub.ESTADO_ACCESO === 'pendiente_reactivacion');
+        Swal.fire({
+            title: esReact ? '¿Confirmar acceso habilitado?' : '¿Confirmar bloqueo técnico?',
+            text: esReact
+                ? 'Se confirmará el restablecimiento del acceso técnico de ' + sub.ID_SUSCRIPCION + ' en dat/crm/ (sin modificar negocios.dat).'
+                : 'Se confirmará el bloqueo técnico de ' + sub.ID_SUSCRIPCION + ' en dat/crm/ (sin modificar negocios.dat).',
+            icon: 'question',
+            showCancelButton: true,
+            confirmButtonColor: '#19B7A5',
+            confirmButtonText: 'Sí, confirmar',
+            cancelButtonText: 'Cancelar'
+        }).then(function (r) {
+            if (!r.isConfirmed) return;
+            var fd = new FormData();
+            fd.append('action', 'confirm_access');
+            fd.append('id_suscripcion', sub.ID_SUSCRIPCION);
+            fd.append('motivo', esReact ? 'Confirmación de reactivación de acceso' : 'Confirmación de bloqueo técnico');
+            fetch(API_URL, { method: 'POST', body: fd, credentials: 'same-origin' })
+                .then(function (res) { return res.json(); })
+                .then(function (d) {
+                    if (d.status === 'success') {
+                        Swal.fire({ icon: 'success', title: d.message, timer: 1400, showConfirmButton: false });
+                        if (dtSubs) dtSubs.ajax.reload(null, false);
+                    } else {
+                        Swal.fire('Aviso', d.message, 'warning');
+                    }
+                });
+        });
     }
 
     function submitFormModal(formEl, modalId) {
@@ -585,6 +630,7 @@
             if (!currentDrawerSub) return;
             var s = currentDrawerSub;
             var drawerInst = bootstrap.Offcanvas.getOrCreateInstance(document.getElementById('crmSubDrawer'));
+            if (ev.target.closest('.js-drw-confirm-acc')) { drawerInst.hide(); confirmAccessTecnico(s); return; }
             if (ev.target.closest('.js-drw-edit'))  { drawerInst.hide(); openSubModal(s); return; }
             if (ev.target.closest('.js-drw-renew')) { drawerInst.hide(); openRenewModal(s); return; }
             if (ev.target.closest('.js-drw-cplan')) { drawerInst.hide(); openChangePlanModal(s); return; }
