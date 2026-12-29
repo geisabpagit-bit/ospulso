@@ -870,18 +870,27 @@
     }
 
     /**
-     * Inicializador completo de la vista Deck Comercial (Listado + Borrado + Guiones + Log + Wizard)
+     * Inicializador completo de la vista Deck Comercial (DataTable Diamond + Borrado + Guiones + Log + Wizard)
      */
     function initDeckComercialView() {
         var appEl = document.getElementById('deckComercialApp');
         if (!appEl) return;
+
+        // [SDM FIX] Mover los 3 modales a document.body para aislar stacking context (igual que pacientes_spa.js)
+        ['modalWizardDeck', 'modalGuionesDeck', 'modalLogDecks'].forEach(function(mid) {
+            var m = document.getElementById(mid);
+            if (m && m.parentNode !== document.body) {
+                document.body.appendChild(m);
+            }
+        });
 
         var apiUrl = appEl.dataset.apiUrl || '../api/decks_comerciales_api.pl';
         var canCreate = appEl.dataset.canCreate === '1';
         var canDelete = appEl.dataset.canDelete === '1';
         var usuarioActivo = appEl.dataset.usuario || '';
 
-        var gridEl = document.getElementById('deckListaGrid');
+        var tablaWrapEl = document.getElementById('deckTablaWrap');
+        var tablaEl = document.getElementById('tablaDecksComerciales');
         var stateEl = document.getElementById('deckListaEstado');
         var searchEl = document.getElementById('deckSearchInput');
         var tierEl = document.getElementById('deckTierFilter');
@@ -891,8 +900,38 @@
 
         var allDocs = [];
         var activeFmt = 'ALL';
+        var dtDecks = null;
 
-        // ---- 1. LISTADO Y ACCIONES DE TARJETAS ----
+        global.triggerDecksExport = function(btnIndex) {
+            if (dtDecks && typeof dtDecks.button === 'function') {
+                dtDecks.button(btnIndex).trigger();
+            }
+        };
+
+        // Delegación de clics para Guiones y Borrado (funciona en todas las páginas de DataTables)
+        if (tablaEl && !tablaEl._crmDelegated) {
+            tablaEl.addEventListener('click', function(ev) {
+                var btnGuion = ev.target.closest('.js-btn-guiones-deck');
+                if (btnGuion) {
+                    var fnameG = btnGuion.dataset.file || '';
+                    var docObj = allDocs.find(function(d) { return d.archivo === fnameG; }) || { archivo: fnameG, titulo: fnameG, nivel: 'Básico' };
+                    openScriptsModal(docObj);
+                    return;
+                }
+                var btnDel = ev.target.closest('.js-btn-delete-deck');
+                if (btnDel) {
+                    confirmAndDeleteDeck(btnDel.dataset.file, btnDel.dataset.title, btnDel.dataset.pair);
+                }
+            });
+            tablaEl._crmDelegated = true;
+        }
+
+        function setCountText(id, val) {
+            var el = document.getElementById(id);
+            if (el) el.textContent = String(val || 0);
+        }
+
+        // ---- 1. LISTADO EN DATATABLE DIAMOND (HOMOLOGADO CON PACIENTES) ----
         function renderDocs() {
             var term = (searchEl ? searchEl.value : '').trim().toLowerCase();
             var tier = tierEl ? tierEl.value : 'ALL';
@@ -907,97 +946,115 @@
                 return true;
             });
 
+            if (dtDecks) {
+                dtDecks.destroy();
+                dtDecks = null;
+            }
+
             if (!filtered.length) {
-                gridEl.classList.add('d-none');
-                gridEl.innerHTML = '';
+                if (tablaWrapEl) tablaWrapEl.classList.add('d-none');
+                if (tablaEl) {
+                    var tbEmpty = tablaEl.querySelector('tbody');
+                    if (tbEmpty) tbEmpty.innerHTML = '';
+                }
                 stateEl.classList.remove('d-none');
                 stateEl.innerHTML =
-                    '<div class="card card-medentia-aura border-0 shadow-sm rounded-4 p-5">' +
-                        '<i class="bi bi-folder2-open display-4 text-muted opacity-50 d-block mb-3"></i>' +
-                        '<h5 class="fw-bold text-dark mb-1">Sin documentos coincidentes</h5>' +
-                        '<p class="text-muted small mb-0">No se encontraron archivos PDF o HTML con los filtros seleccionados.</p>' +
+                    '<div class="py-4">' +
+                        '<i class="bi bi-folder2-open display-5 text-muted opacity-50 d-block mb-2"></i>' +
+                        '<h6 class="fw-bold text-dark mb-1">Sin documentos coincidentes</h6>' +
+                        '<p class="text-muted small mb-0">No se encontraron archivos PDF o HTML con los filtros activos.</p>' +
                     '</div>';
                 return;
             }
 
-            var html = filtered.map(function(doc, idx) {
+            var rowsHtml = filtered.map(function(doc) {
                 var isPdf = (doc.extension === 'PDF');
-                var iconWrapCls = isPdf ? 'deck-icon-pdf' : 'deck-icon-html';
+                var iconWrapCls = isPdf ? 'crm-row-icon-pdf' : 'crm-row-icon-html';
                 var iconCls = isPdf ? 'bi-file-earmark-pdf-fill' : 'bi-filetype-html';
                 var badgeFmtCls = isPdf ? 'deck-badge-pdf' : 'deck-badge-html';
-                var openLabel = isPdf ? 'Abrir PDF' : 'Abrir HTML';
+                var openTitle = isPdf ? 'Abrir PDF en nueva pestaña' : 'Abrir presentación HTML';
 
                 var btnDeleteHtml = canDelete
-                    ? '<button type="button" class="btn btn-sm btn-outline-danger rounded-pill px-2 fw-semibold d-inline-flex align-items-center gap-1 js-btn-delete-deck" data-file="' + escapeHtml(doc.archivo) + '" data-title="' + escapeHtml(doc.titulo) + '" data-pair="' + escapeHtml((doc.archivos_par || []).join(', ')) + '" title="Eliminar documento (PDF + HTML)">' +
+                    ? '<button type="button" class="crm-act-btn crm-act-del js-btn-delete-deck" data-file="' + escapeHtml(doc.archivo) + '" data-title="' + escapeHtml(doc.titulo) + '" data-pair="' + escapeHtml((doc.archivos_par || []).join(', ')) + '" title="Eliminar paquete (PDF + HTML + guiones)">' +
                           '<i class="bi bi-trash3-fill"></i>' +
                       '</button>'
                     : '';
 
                 return (
-                    '<div class="col-12 col-xl-6">' +
-                        '<div class="deck-doc-card p-3 p-md-4 h-100 d-flex flex-column justify-content-between gap-3">' +
-                            '<div class="d-flex align-items-start gap-3">' +
-                                '<div class="deck-icon-box ' + iconWrapCls + '"><i class="bi ' + iconCls + '"></i></div>' +
-                                '<div class="flex-grow-1 min-w-0">' +
-                                    '<div class="d-flex flex-wrap align-items-center gap-2 mb-1">' +
-                                        '<span class="deck-badge-fmt ' + badgeFmtCls + '">' + escapeHtml(doc.extension) + '</span>' +
-                                        '<span class="deck-badge-tier">' + escapeHtml(doc.nivel) + '</span>' +
-                                        (doc.tiene_par ? '<span class="badge bg-light text-muted border rounded-pill">Par PDF+HTML</span>' : '') +
-                                    '</div>' +
-                                    '<h6 class="fw-bold text-dark mb-1">' + escapeHtml(doc.titulo) + '</h6>' +
-                                    '<div class="deck-doc-filename">' + escapeHtml(doc.archivo) + '</div>' +
+                    '<tr>' +
+                        '<td data-label="DOCUMENTO">' +
+                            '<div class="crm-identity-cell">' +
+                                '<span class="crm-row-icon ' + iconWrapCls + '"><i class="bi ' + iconCls + '"></i></span>' +
+                                '<div class="crm-row-stack">' +
+                                    '<span class="crm-row-title">' + escapeHtml(doc.titulo) + '</span>' +
+                                    '<span class="crm-row-sub">' + escapeHtml(doc.archivo) + (doc.tiene_par ? ' &bull; Par PDF+HTML' : '') + '</span>' +
                                 '</div>' +
                             '</div>' +
-                            '<div class="d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-2 pt-2 border-top">' +
-                                '<div class="deck-doc-meta d-flex flex-wrap gap-3">' +
-                                    '<span><i class="bi bi-hdd me-1 text-primary"></i>' + escapeHtml(doc.tamano_legible) + '</span>' +
-                                    '<span><i class="bi bi-clock me-1 text-teal"></i>' + escapeHtml(doc.fecha_mod) + '</span>' +
-                                '</div>' +
-                                '<div class="deck-doc-actions d-flex flex-wrap gap-2">' +
-                                    '<a href="' + escapeHtml(doc.url_abrir) + '" target="_blank" rel="noopener" class="btn btn-sm btn-blue-deep rounded-pill px-3 fw-bold d-inline-flex align-items-center gap-1">' +
-                                        '<i class="bi bi-box-arrow-up-right"></i><span>' + openLabel + '</span>' +
-                                    '</a>' +
-                                    '<a href="' + escapeHtml(doc.url_descargar) + '" class="btn btn-sm btn-outline-secondary rounded-pill px-3 fw-semibold d-inline-flex align-items-center gap-1">' +
-                                        '<i class="bi bi-download"></i><span>Descargar</span>' +
-                                    '</a>' +
-                                    '<button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3 fw-semibold d-inline-flex align-items-center gap-1 js-btn-guiones-deck" data-doc-idx="' + idx + '" data-file="' + escapeHtml(doc.archivo) + '" title="Ver guiones de Correo y WhatsApp">' +
-                                        '<i class="bi bi-chat-left-text-fill"></i><span>Guiones</span>' +
-                                    '</button>' +
-                                    btnDeleteHtml +
-                                '</div>' +
+                        '</td>' +
+                        '<td data-label="FORMATO / NIVEL">' +
+                            '<div class="d-flex flex-wrap align-items-center gap-1">' +
+                                '<span class="deck-badge-fmt ' + badgeFmtCls + '">' + escapeHtml(doc.extension) + '</span>' +
+                                '<span class="deck-badge-tier">' + escapeHtml(doc.nivel) + '</span>' +
                             '</div>' +
-                        '</div>' +
-                    '</div>'
+                        '</td>' +
+                        '<td data-label="TAMAÑO" data-order="' + Number(doc.tamano_bytes || 0) + '"><span class="crm-meta-val">' + escapeHtml(doc.tamano_legible) + '</span></td>' +
+                        '<td data-label="ACTUALIZACIÓN" data-order="' + Number(doc.mtime || 0) + '"><span class="crm-meta-val">' + escapeHtml(doc.fecha_mod) + '</span></td>' +
+                        '<td data-label="ACCIONES" class="text-end">' +
+                            '<div class="crm-actions-wrap">' +
+                                '<a href="' + escapeHtml(doc.url_abrir) + '" target="_blank" rel="noopener" class="crm-act-btn" title="' + openTitle + '">' +
+                                    '<i class="bi bi-box-arrow-up-right"></i>' +
+                                '</a>' +
+                                '<a href="' + escapeHtml(doc.url_descargar) + '" class="crm-act-btn crm-act-edit" title="Descargar archivo">' +
+                                    '<i class="bi bi-download"></i>' +
+                                '</a>' +
+                                '<button type="button" class="crm-act-btn crm-act-teal js-btn-guiones-deck" data-file="' + escapeHtml(doc.archivo) + '" title="Guiones Correo y WhatsApp">' +
+                                    '<i class="bi bi-chat-left-text-fill"></i>' +
+                                '</button>' +
+                                btnDeleteHtml +
+                            '</div>' +
+                        '</td>' +
+                    '</tr>'
                 );
             }).join('');
 
+            var tbody = tablaEl ? tablaEl.querySelector('tbody') : null;
+            if (tbody) tbody.innerHTML = rowsHtml;
+
             stateEl.classList.add('d-none');
-            gridEl.innerHTML = html;
-            gridEl.classList.remove('d-none');
+            if (tablaWrapEl) tablaWrapEl.classList.remove('d-none');
 
-            // Bind botones Guiones
-            gridEl.querySelectorAll('.js-btn-guiones-deck').forEach(function(btn) {
-                btn.addEventListener('click', function() {
-                    var fname = btn.dataset.file || '';
-                    var docObj = allDocs.find(function(d) { return d.archivo === fname; }) || { archivo: fname, titulo: fname, nivel: 'Básico' };
-                    openScriptsModal(docObj);
+            if (global.jQuery && global.jQuery.fn && global.jQuery.fn.DataTable && tablaEl) {
+                dtDecks = global.jQuery(tablaEl).DataTable({
+                    destroy: true,
+                    deferRender: true,
+                    pageLength: 10,
+                    ordering: true,
+                    order: [[3, 'desc']],
+                    language: { url: '//cdn.datatables.net/plug-ins/1.13.7/i18n/es-ES.json' },
+                    dom: 'Brt<"crm-dt-footer p-2 p-md-3 d-flex flex-column flex-md-row justify-content-between align-items-center gap-2"i p>',
+                    buttons: [
+                        { extend: 'copy',  exportOptions: { columns: [0, 1, 2, 3] } },
+                        { extend: 'excel', title: 'OSpulso - Inventario Deck Comercial', exportOptions: { columns: [0, 1, 2, 3] } },
+                        { extend: 'pdf',   title: 'OSpulso - Inventario Deck Comercial', exportOptions: { columns: [0, 1, 2, 3] } },
+                        { extend: 'print', title: 'OSpulso - Inventario Deck Comercial', exportOptions: { columns: [0, 1, 2, 3] } }
+                    ],
+                    initComplete: function() {
+                        var slot = document.getElementById('decksExportSlot');
+                        if (slot) {
+                            slot.innerHTML = '';
+                            this.api().buttons().container().appendTo(slot);
+                        }
+                    }
                 });
-            });
-
-            // Bind botones Borrar (emparejado PDF + HTML + guiones)
-            gridEl.querySelectorAll('.js-btn-delete-deck').forEach(function(btn) {
-                btn.addEventListener('click', function() {
-                    confirmAndDeleteDeck(btn.dataset.file, btn.dataset.title, btn.dataset.pair);
-                });
-            });
+            }
         }
 
         function loadDecks() {
             stateEl.classList.remove('d-none');
-            gridEl.classList.add('d-none');
+            if (tablaWrapEl) tablaWrapEl.classList.add('d-none');
             stateEl.innerHTML =
                 '<div class="spinner-border text-primary mb-3" role="status"></div>' +
-                '<p class="mb-0 fw-semibold">Cargando decks comerciales...</p>';
+                '<p class="mb-0 small fw-semibold">Cargando inventario de decks comerciales...</p>';
 
             fetch(apiUrl + '?action=list', { credentials: 'same-origin', cache: 'no-store' })
                 .then(function(res) {
@@ -1007,17 +1064,24 @@
                 .then(function(data) {
                     if (data.status !== 'success') throw new Error(data.message || 'Error al consultar decks.');
                     allDocs = Array.isArray(data.documentos) ? data.documentos : [];
-                    var elTot = document.getElementById('kpiTotalDecks');
-                    var elPdf = document.getElementById('kpiTotalPdf');
-                    var elHtml = document.getElementById('kpiTotalHtml');
-                    if (elTot) elTot.textContent = String(data.total || 0);
-                    if (elPdf) elPdf.textContent = String(data.total_pdf || 0);
-                    if (elHtml) elHtml.textContent = String(data.total_html || 0);
+
+                    setCountText('kpiTotalDecks', data.total);
+                    setCountText('kpiTotalPdf', data.total_pdf);
+                    setCountText('kpiTotalHtml', data.total_html);
+                    setCountText('pillDeckCntAll', data.total);
+                    setCountText('pillDeckCntPdf', data.total_pdf);
+                    setCountText('pillDeckCntHtml', data.total_html);
+
+                    var hdrBadge = document.getElementById('lbl_header_decks_total');
+                    if (hdrBadge) {
+                        hdrBadge.textContent = String(data.total || 0) + ' Documentos Disponibles';
+                    }
+
                     renderDocs();
                 })
                 .catch(function(err) {
                     stateEl.classList.remove('d-none');
-                    gridEl.classList.add('d-none');
+                    if (tablaWrapEl) tablaWrapEl.classList.add('d-none');
                     stateEl.innerHTML =
                         '<div class="alert alert-danger rounded-4 d-inline-block px-4 py-3 mb-0">' +
                             '<i class="bi bi-shield-exclamation me-2"></i>' + escapeHtml(err.message || 'No fue posible cargar el listado.') +
