@@ -28,7 +28,7 @@ Todas las tablas planas del nuevo CRM viven exclusivamente bajo **`dat/crm/`** (
 - **Dock Móvil Comercial (`utils/sub_bottom_nav.pl`)**:
   - Rama dedicada para `Ejecutivo Ventas` con 5 accesos táctiles (`Panel`, `Clientes`, `Tenants` FAB, `Planes`, `Cobros`).
 - **Estándar `perl-cgi-rendering` y `ui-mobile-css`**:
-  - Vista hub y wireframe funcional en `views/crm_saas_hub.pl` con JS aislado en `js/crm_saas_hub.js` (cero `<style>` embebido, cero interpolación de JS en HEREDOC, datos vía `data-*` y `<script type="application/json">`, `render_bottom_nav` antes de `</body></html>`, prohibición de `sub_footer.pl`).
+  - Vista hub y wireframe funcional en `views/crm_saas_hub.pl` con JS aislado en `js/crm_saas_hub.js` (cero `<style>` embebido, cero interpolación de JS en HEREDOC, datos vía `data-*` y `<script type="application/json">`, `render_bottom_nav` antes de `</body></html>`, prohibición de `sub_footer.pl`). Su cabecera Tier-2 expone únicamente los 7 submódulos operativos (sin píldora `Dashboard`, cuya navegación vive en el primer ítem del menú lateral).
   - Clases aditivas en `css/ospulso_master_v2.css`: 6 badges semánticos con ícono + etiqueta textual (`.crm-sem-verde`, `.crm-sem-azul`, `.crm-sem-amarillo`, `.crm-sem-naranja`, `.crm-sem-rojo`, `.crm-sem-gris`), tarjetas KPI (`.crm-kpi-grid`), alertas accionables (`.crm-alert-grid`), drawer lateral responsivo (`.crm-drawer-panel`), pestañas scrollables (`.crm-tabs-scroll`) y timeline (`.crm-timeline`).
 
 ---

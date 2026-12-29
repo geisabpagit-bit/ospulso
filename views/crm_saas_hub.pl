@@ -231,7 +231,6 @@ print <<HTML;
 HTML
 
 my @NAV_ORDER = (
-    ['dashboard',      'bi-speedometer2',         'Dashboard'],
     ['clientes',       'bi-building-check',       'Clientes'],
     ['planes',         'bi-layers-fill',          'Planes'],
     ['suscripciones',  'bi-arrow-repeat',         'Suscripciones'],
