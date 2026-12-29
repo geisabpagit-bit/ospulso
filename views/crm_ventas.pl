@@ -115,8 +115,20 @@ if ($regs_negocios) {
 utils::sub_sidebar::render_sidebar(role => $role, usuario => $usuario, pagina_actual => $pagina_actual);
 
 if ($seccion eq 'deck_comercial') {
+    my $can_create = utils::permisos_utils::tiene_permiso_modulo($id_empresa, $role, 'crm_ventas', 'C', $id_usuario) ? 1 : 0;
+    my $can_delete = utils::permisos_utils::tiene_permiso_modulo($id_empresa, $role, 'crm_ventas', 'D', $id_usuario) ? 1 : 0;
+    my $usuario_attr = $usuario // '';
+    $usuario_attr =~ s/&/&amp;/g;
+    $usuario_attr =~ s/"/&quot;/g;
+    $usuario_attr =~ s/</&lt;/g;
+    $usuario_attr =~ s/>/&gt;/g;
+
+    my $btn_wizard = $can_create
+        ? qq{<button type="button" id="btnAbrirWizardDeck" class="btn btn-light text-primary rounded-pill px-4 fw-bold shadow-sm btn-mobile-standard d-inline-flex align-items-center"><i class="bi bi-magic me-2 text-teal"></i><span>Wizard</span></button>}
+        : '';
+
     my $btn_volver_org = ($role eq 'Ejecutivo Ventas')
-        ? qq{<a href="crm_ventas.pl" class="btn btn-light rounded-pill px-3 fw-bold shadow-sm btn-mobile-standard d-inline-flex align-items-center"><i class="bi bi-shop me-2 text-primary"></i><span>CRM Ventas</span></a>}
+        ? qq{<a href="crm_ventas.pl" class="btn btn-outline-light rounded-pill px-3 fw-bold btn-mobile-standard d-inline-flex align-items-center"><i class="bi bi-shop me-2"></i><span>CRM Ventas</span></a>}
         : '';
 
     print <<HTML;
@@ -125,11 +137,15 @@ if ($seccion eq 'deck_comercial') {
             <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
                 <div>
                     <h2 class="fw-black mb-0"><i class="bi bi-file-earmark-easel-fill me-2"></i>Deck Comercial</h2>
-                    <p class="text-white-50 small mb-0 mt-1">Biblioteca oficial de presentaciones PDF y HTML para la Fuerza de Ventas</p>
+                    <p class="text-white-50 small mb-0 mt-1">Biblioteca oficial y generador Wizard de presentaciones PDF/HTML y guiones para la Fuerza de Ventas</p>
                 </div>
                 <div class="d-flex flex-wrap gap-2">
+                    $btn_wizard
+                    <button type="button" id="btnVerLogDecks" class="btn btn-outline-light rounded-pill px-3 fw-bold btn-mobile-standard d-inline-flex align-items-center">
+                        <i class="bi bi-journal-text me-2"></i><span>Log de Movimientos</span>
+                    </button>
                     $btn_volver_org
-                    <button type="button" id="btnRecargarDecks" class="btn btn-blue-deep rounded-pill px-4 fw-bold shadow-sm btn-mobile-standard d-inline-flex align-items-center">
+                    <button type="button" id="btnRecargarDecks" class="btn btn-blue-deep rounded-pill px-3 fw-bold shadow-sm btn-mobile-standard d-inline-flex align-items-center">
                         <i class="bi bi-arrow-clockwise me-2"></i><span>Actualizar</span>
                     </button>
                 </div>
@@ -137,7 +153,11 @@ if ($seccion eq 'deck_comercial') {
         </header>
 
         <!-- CONTAINER DECK COMERCIAL -->
-        <div class="container-fluid px-3 px-md-4 pb-5 container-mobile-flush" id="deckComercialApp" data-api-url="../api/decks_comerciales_api.pl">
+        <div class="container-fluid px-3 px-md-4 pb-5 container-mobile-flush" id="deckComercialApp"
+             data-api-url="../api/decks_comerciales_api.pl"
+             data-can-create="$can_create"
+             data-can-delete="$can_delete"
+             data-usuario="$usuario_attr">
             <div class="card card-medentia-aura border-0 shadow-sm rounded-4 card-mobile-flush mb-4">
                 <div class="card-body p-3 p-md-4">
                     <div class="d-flex flex-column flex-lg-row justify-content-between align-items-lg-center gap-3 mb-3">
@@ -146,7 +166,7 @@ if ($seccion eq 'deck_comercial') {
                             <span class="deck-kpi-chip"><i class="bi bi-file-earmark-pdf-fill text-danger"></i>PDF: <span class="deck-kpi-val" id="kpiTotalPdf">0</span></span>
                             <span class="deck-kpi-chip"><i class="bi bi-filetype-html text-teal"></i>HTML: <span class="deck-kpi-val" id="kpiTotalHtml">0</span></span>
                         </div>
-                        <div class="input-group" style="max-width: 340px;">
+                        <div class="input-group deck-search-box">
                             <span class="input-group-text bg-white border-end-0 text-muted"><i class="bi bi-search"></i></span>
                             <input type="search" id="deckSearchInput" class="form-control border-start-0" placeholder="Buscar deck por nombre o nivel...">
                         </div>
@@ -166,6 +186,10 @@ if ($seccion eq 'deck_comercial') {
                             <option value="Avanzado">Avanzado</option>
                             <option value="General">General</option>
                         </select>
+
+                        <a href="../api/decks_comerciales_api.pl?action=log_view" target="_blank" rel="noopener" class="ms-auto small fw-semibold text-decoration-none text-primary d-inline-flex align-items-center gap-1">
+                            <i class="bi bi-box-arrow-up-right"></i><span>Liga directa al Log</span>
+                        </a>
                     </div>
                 </div>
             </div>
@@ -177,160 +201,327 @@ if ($seccion eq 'deck_comercial') {
 
             <div class="row g-3 d-none" id="deckListaGrid"></div>
         </div>
+
+        <!-- MODAL: WIZARD COMERCIAL MULTI-SKILL -->
+        <div class="modal fade" id="modalWizardDeck" tabindex="-1" aria-labelledby="modalWizardDeckLabel" aria-hidden="true">
+            <div class="modal-dialog modal-xl modal-dialog-scrollable">
+                <div class="modal-content border-0 rounded-4 shadow-lg">
+                    <div class="modal-header bg-medentia-gradient text-white border-0 rounded-top-4 px-4 py-3">
+                        <div>
+                            <h5 class="modal-title fw-black mb-0" id="modalWizardDeckLabel"><i class="bi bi-magic me-2"></i>Wizard Comercial OSpulso</h5>
+                            <small class="text-white-50">Genera simultáneamente PDF Carta Horizontal + HTML portable y guiones de Correo y WhatsApp</small>
+                        </div>
+                        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+                    </div>
+                    <div class="modal-body p-4 bg-light">
+                        <!-- Indicador de pasos -->
+                        <div class="d-flex flex-wrap gap-2 mb-4">
+                            <span class="wizard-step-pill active" id="wizStepIndicator1">1. Skill / Nivel</span>
+                            <span class="wizard-step-pill" id="wizStepIndicator2">2. Preguntas del Skill</span>
+                            <span class="wizard-step-pill" id="wizStepIndicator3">3. Personalizar y Crear</span>
+                            <span class="wizard-step-pill" id="wizStepIndicator4">4. Documento y Guiones</span>
+                        </div>
+
+                        <!-- PASO 1: SELECCIÓN DE SKILL -->
+                        <div id="wizStepPane1">
+                            <p class="small text-muted mb-3 fw-semibold">Selecciona el skill comercial correspondiente al tamaño y perfil del prospecto:</p>
+                            <div class="row g-3">
+                                <div class="col-md-4">
+                                    <div class="wizard-skill-card active js-wiz-skill-card h-100" data-skill-id="basico">
+                                        <div class="d-flex justify-content-between align-items-center mb-2">
+                                            <span class="badge bg-success-subtle text-success rounded-pill">Nivel 1 · Básico</span>
+                                            <input class="form-check-input" type="radio" name="wizSkillRadio" value="basico" checked>
+                                        </div>
+                                        <h6 class="fw-bold text-dark mb-1">venta-ospulso-basico</h6>
+                                        <p class="small text-muted mb-0">Consultorio dental o médico individual (1 persona · SMB pequeñas MX). Role Switcher, Dictado Voz, Odontograma 3D, DICOM, Portal y Migración Excel.</p>
+                                    </div>
+                                </div>
+                                <div class="col-md-4">
+                                    <div class="wizard-skill-card js-wiz-skill-card h-100" data-skill-id="intermedio">
+                                        <div class="d-flex justify-content-between align-items-center mb-2">
+                                            <span class="badge bg-primary-subtle text-primary rounded-pill">Nivel 2 · Intermedio</span>
+                                            <input class="form-check-input" type="radio" name="wizSkillRadio" value="intermedio">
+                                        </div>
+                                        <h6 class="fw-bold text-dark mb-1">venta-ospulso-intermedio</h6>
+                                        <p class="small text-muted mb-0">Clínicas de 2+ personas, policlínicas y clínicas dentales multi-sillón. RBAC C/R/U/D, Agenda desacoplada, Multi-Tarifa, Honorarios y Resumen 2 págs.</p>
+                                    </div>
+                                </div>
+                                <div class="col-md-4">
+                                    <div class="wizard-skill-card js-wiz-skill-card h-100" data-skill-id="avanzado">
+                                        <div class="d-flex justify-content-between align-items-center mb-2">
+                                            <span class="badge bg-dark text-white rounded-pill">Nivel 3 · Avanzado</span>
+                                            <input class="form-check-input" type="radio" name="wizSkillRadio" value="avanzado">
+                                        </div>
+                                        <h6 class="fw-bold text-dark mb-1">venta-ospulso-avanzado</h6>
+                                        <p class="small text-muted mb-0">Hospitales, cadenas multi-sucursal (Diamond) e instituciones con CLUES. Zero-Trust, Régimen Mixto (Caja Real vs. CXC), Quirófano Kanban e INDAUTOR.</p>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- PASO 2: PREGUNTAS DEL SKILL (OPCIONES DE SELECCIÓN) -->
+                        <div id="wizStepPane2" class="d-none">
+                            <div class="alert alert-light border rounded-3 py-2 px-3 mb-3 small">
+                                <i class="bi bi-sliders text-teal me-2"></i>Skill activo: <strong id="wizSkillActivoLabel">venta-ospulso-basico</strong>
+                            </div>
+                            <div class="row g-3">
+                                <div class="col-md-6">
+                                    <label class="form-label small fw-bold" for="wizSubvertical">1. Sub-vertical del comprador</label>
+                                    <select id="wizSubvertical" class="form-select"></select>
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="form-label small fw-bold" for="wizConversacion">2. Tipo de conversación</label>
+                                    <select id="wizConversacion" class="form-select"></select>
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="form-label small fw-bold" for="wizObjetivo">3. Objetivo comercial</label>
+                                    <select id="wizObjetivo" class="form-select"></select>
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="form-label small fw-bold" for="wizDolor">4. Dolor detonante y Rapport</label>
+                                    <select id="wizDolor" class="form-select"></select>
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="form-label small fw-bold" for="wizSpin">5. Enfoque SPIN prioritario</label>
+                                    <select id="wizSpin" class="form-select"></select>
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="form-label small fw-bold" for="wizSlides">6. Extensión del Deck (genera PDF + HTML)</label>
+                                    <select id="wizSlides" class="form-select">
+                                        <option value="6">6 Láminas — Resumen Ejecutivo Rápido</option>
+                                        <option value="8" selected>8 Láminas — Deck Comercial Estándar</option>
+                                        <option value="10">10 Láminas — Deck Completo (+ Experiencia Paciente y Migración)</option>
+                                    </select>
+                                </div>
+                                <div class="col-12">
+                                    <label class="form-label small fw-bold" for="wizObjecion">7. Objeción principal prevista a desactivar</label>
+                                    <select id="wizObjecion" class="form-select mb-2"></select>
+                                    <div class="p-3 bg-white border rounded-3 small text-muted">
+                                        <strong class="text-primary d-block mb-1"><i class="bi bi-shield-check me-1"></i>Respuesta consultiva que se integrará al Deck y guiones:</strong>
+                                        <span id="wizObjecionPreview"></span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- PASO 3: PERSONALIZACIÓN Y CREACIÓN -->
+                        <div id="wizStepPane3" class="d-none">
+                            <div class="row g-3">
+                                <div class="col-md-6">
+                                    <label class="form-label small fw-bold" for="wizProspecto">Nombre del Prospecto / Doctor(a) (Opcional)</label>
+                                    <input type="text" id="wizProspecto" class="form-control" placeholder="Ej: Dra. Laura Méndez (vacío usa {{nombre}})">
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="form-label small fw-bold" for="wizClinica">Nombre del Consultorio / Clínica / Hospital (Opcional)</label>
+                                    <input type="text" id="wizClinica" class="form-control" placeholder="Ej: Clínica Dental Sonrisa MX">
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="form-label small fw-bold" for="wizFilenameBase">Nombre base del archivo (creará .pdf y .html)</label>
+                                    <input type="text" id="wizFilenameBase" class="form-control font-monospace" placeholder="OSpulso_Deck_Basico_Odontologia">
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="form-label small fw-bold" for="wizEjecutivo">Ejecutivo Asignado</label>
+                                    <input type="text" id="wizEjecutivo" class="form-control" placeholder="Nombre del ejecutivo">
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="form-label small fw-bold" for="wizTelefonoWa">WhatsApp de contacto (Opcional · 10 dígitos MX)</label>
+                                    <input type="text" id="wizTelefonoWa" class="form-control" placeholder="Ej: 5512345678 (vacío conserva [TELEFONO_WHATSAPP])">
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="form-label small fw-bold" for="wizLinkDemo">Enlace de Agenda / Demo (Opcional)</label>
+                                    <input type="text" id="wizLinkDemo" class="form-control" placeholder="Ej: https://ospulso.com/demo (vacío conserva [LINK_DEMO])">
+                                </div>
+                            </div>
+                            <div class="alert alert-info rounded-3 mt-3 mb-0 small">
+                                <i class="bi bi-info-circle-fill me-2"></i>Al hacer clic en <strong>Crear Documento y Guiones</strong>, se generarán automáticamente <strong>ambos formatos (PDF Carta Horizontal + HTML portable)</strong> y los guiones copiables de Correo Anti-SPAM y WhatsApp. El movimiento quedará registrado en el Log.
+                            </div>
+                            <div id="wizBuildProgress" class="alert alert-light border mt-3 mb-0 small fw-semibold d-none"></div>
+                        </div>
+
+                        <!-- PASO 4: RESULTADOS Y GUIONES INMEDIATOS -->
+                        <div id="wizStepPane4" class="d-none">
+                            <div class="alert alert-success rounded-4 d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
+                                <div>
+                                    <h6 class="fw-bold mb-1"><i class="bi bi-check-circle-fill me-2"></i>¡Paquete Comercial Generado y Guardado!</h6>
+                                    <div class="small font-monospace" id="wizResNombreBase"></div>
+                                </div>
+                                <div class="d-flex flex-wrap gap-2">
+                                    <a id="wizResAbrirPdf" href="#" target="_blank" rel="noopener" class="btn btn-sm btn-blue-deep rounded-pill px-3 fw-bold"><i class="bi bi-file-earmark-pdf-fill me-1"></i>Abrir PDF</a>
+                                    <a id="wizResAbrirHtml" href="#" target="_blank" rel="noopener" class="btn btn-sm btn-outline-primary rounded-pill px-3 fw-bold"><i class="bi bi-filetype-html me-1"></i>Abrir HTML</a>
+                                    <button type="button" id="btnWizNuevo" class="btn btn-sm btn-light rounded-pill px-3 fw-semibold">Crear Otro</button>
+                                </div>
+                            </div>
+
+                            <ul class="nav nav-pills gap-2 mb-3" role="tablist">
+                                <li class="nav-item" role="presentation">
+                                    <button class="nav-link active rounded-pill fw-bold" data-bs-toggle="pill" data-bs-target="#wizTabCorreo" type="button" role="tab"><i class="bi bi-envelope-fill me-1"></i>Guion Correo Anti-SPAM</button>
+                                </li>
+                                <li class="nav-item" role="presentation">
+                                    <button class="nav-link rounded-pill fw-bold" data-bs-toggle="pill" data-bs-target="#wizTabWa" type="button" role="tab"><i class="bi bi-whatsapp me-1"></i>Guion WhatsApp</button>
+                                </li>
+                                <li class="nav-item" role="presentation">
+                                    <button class="nav-link rounded-pill fw-bold" data-bs-toggle="pill" data-bs-target="#wizTabSpin" type="button" role="tab"><i class="bi bi-compass me-1"></i>Guía SPIN y Objeción</button>
+                                </li>
+                            </ul>
+
+                            <div class="tab-content bg-white border rounded-4 p-3">
+                                <div class="tab-pane fade show active" id="wizTabCorreo" role="tabpanel">
+                                    <label class="form-label small fw-bold">Asunto (Anti-SPAM &lt;55 caracteres)</label>
+                                    <div class="input-group input-group-sm mb-3">
+                                        <input type="text" id="wizResCorreoAsunto" class="form-control fw-semibold">
+                                        <button type="button" id="btnCopyWizCorreoAsunto" class="btn btn-outline-secondary"><i class="bi bi-clipboard me-1"></i><span>Copiar asunto</span></button>
+                                    </div>
+                                    <div class="d-flex justify-content-between align-items-center mb-1">
+                                        <label class="form-label small fw-bold mb-0">Cuerpo del Correo (compatible con Comunicación Masiva)</label>
+                                        <button type="button" id="btnCopyWizCorreoTexto" class="btn btn-sm btn-outline-primary rounded-pill px-3"><i class="bi bi-clipboard me-1"></i><span>Copiar Correo</span></button>
+                                    </div>
+                                    <textarea id="wizResCorreoTexto" class="form-control wizard-script-textarea" rows="8"></textarea>
+                                </div>
+
+                                <div class="tab-pane fade" id="wizTabWa" role="tabpanel">
+                                    <div class="row g-2 align-items-end mb-2">
+                                        <div class="col-sm-6">
+                                            <label class="form-label small fw-bold mb-1">Teléfono destino WhatsApp (Opcional)</label>
+                                            <input type="text" id="wizResWaTelefono" class="form-control form-control-sm" placeholder="Ej: 5512345678">
+                                        </div>
+                                        <div class="col-sm-6 d-flex flex-wrap justify-content-sm-end gap-2">
+                                            <button type="button" id="btnCopyWizWaTexto" class="btn btn-sm btn-outline-primary rounded-pill px-3"><i class="bi bi-clipboard me-1"></i><span>Copiar WhatsApp</span></button>
+                                            <button type="button" id="btnEnviarWizWa" class="btn btn-sm btn-success rounded-pill px-3 fw-bold"><i class="bi bi-whatsapp me-1"></i><span>Enviar a WhatsApp</span></button>
+                                        </div>
+                                    </div>
+                                    <textarea id="wizResWaTexto" class="form-control wizard-script-textarea" rows="7"></textarea>
+                                </div>
+
+                                <div class="tab-pane fade" id="wizTabSpin" role="tabpanel">
+                                    <label class="form-label small fw-bold">Preguntas SPIN y desactivación de objeción del skill</label>
+                                    <textarea id="wizResSpinTexto" class="form-control wizard-script-textarea" rows="8" readonly></textarea>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="modal-footer border-0 bg-white rounded-bottom-4 px-4 py-3 d-flex justify-content-between" id="wizFooterNav">
+                        <button type="button" class="btn btn-light rounded-pill px-4 fw-bold" data-bs-dismiss="modal">Cerrar</button>
+                        <div class="d-flex gap-2">
+                            <button type="button" id="btnWizPrev" class="btn btn-outline-secondary rounded-pill px-4 fw-bold d-none"><i class="bi bi-arrow-left me-1"></i>Anterior</button>
+                            <button type="button" id="btnWizNext" class="btn btn-blue-deep rounded-pill px-4 fw-bold">Siguiente<i class="bi bi-arrow-right ms-1"></i></button>
+                            <button type="button" id="btnWizGenerar" class="btn btn-success rounded-pill px-4 fw-bold d-none"><i class="bi bi-magic me-2"></i>Crear Documento y Guiones</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- MODAL: GUIONES DE CORREO Y WHATSAPP (DESDE LA LISTA) -->
+        <div class="modal fade" id="modalGuionesDeck" tabindex="-1" aria-labelledby="modalGuionesDeckLabel" aria-hidden="true">
+            <div class="modal-dialog modal-lg modal-dialog-scrollable">
+                <div class="modal-content border-0 rounded-4 shadow-lg">
+                    <div class="modal-header bg-medentia-gradient text-white border-0 rounded-top-4 px-4 py-3">
+                        <div>
+                            <h5 class="modal-title fw-black mb-0" id="modalGuionesDeckLabel"><i class="bi bi-chat-left-text-fill me-2"></i>Guiones Comerciales</h5>
+                            <small class="text-white-50" id="modalGuionesTituloDoc">Deck Comercial</small>
+                        </div>
+                        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+                    </div>
+                    <div class="modal-body p-4 bg-light">
+                        <ul class="nav nav-pills gap-2 mb-3" role="tablist">
+                            <li class="nav-item" role="presentation">
+                                <button class="nav-link active rounded-pill fw-bold" id="tab-guion-correo-btn" data-bs-toggle="pill" data-bs-target="#modalPaneCorreo" type="button" role="tab">
+                                    <i class="bi bi-envelope-fill me-1"></i>Correo Electrónico
+                                </button>
+                            </li>
+                            <li class="nav-item" role="presentation">
+                                <button class="nav-link rounded-pill fw-bold" id="tab-guion-wa-btn" data-bs-toggle="pill" data-bs-target="#modalPaneWa" type="button" role="tab">
+                                    <i class="bi bi-whatsapp me-1"></i>WhatsApp
+                                </button>
+                            </li>
+                        </ul>
+
+                        <div class="tab-content bg-white border rounded-4 p-3">
+                            <div class="tab-pane fade show active" id="modalPaneCorreo" role="tabpanel">
+                                <label class="form-label small fw-bold" for="modalGuionCorreoAsunto">Asunto sugerido</label>
+                                <div class="input-group input-group-sm mb-3">
+                                    <input type="text" id="modalGuionCorreoAsunto" class="form-control fw-semibold">
+                                    <button type="button" id="btnCopyModalCorreoAsunto" class="btn btn-outline-secondary" title="Copiar asunto"><i class="bi bi-clipboard me-1"></i><span>Copiar</span></button>
+                                </div>
+                                <div class="d-flex justify-content-between align-items-center mb-1">
+                                    <label class="form-label small fw-bold mb-0" for="modalGuionCorreoTexto">Texto del Correo</label>
+                                    <button type="button" id="btnCopyModalCorreoTexto" class="btn btn-sm btn-outline-primary rounded-pill px-3" title="Copiar correo al portapapeles"><i class="bi bi-clipboard me-1"></i><span>Copiar al portapapeles</span></button>
+                                </div>
+                                <textarea id="modalGuionCorreoTexto" class="form-control wizard-script-textarea" rows="9"></textarea>
+                            </div>
+
+                            <div class="tab-pane fade" id="modalPaneWa" role="tabpanel">
+                                <div class="row g-2 align-items-end mb-2">
+                                    <div class="col-sm-5">
+                                        <label class="form-label small fw-bold mb-1" for="modalGuionWaTelefono">Teléfono WhatsApp (Opcional)</label>
+                                        <input type="text" id="modalGuionWaTelefono" class="form-control form-control-sm" placeholder="Ej: 5512345678">
+                                    </div>
+                                    <div class="col-sm-7 d-flex flex-wrap justify-content-sm-end gap-2">
+                                        <button type="button" id="btnCopyModalWaTexto" class="btn btn-sm btn-outline-primary rounded-pill px-3" title="Copiar texto de WhatsApp"><i class="bi bi-clipboard me-1"></i><span>Copiar</span></button>
+                                        <button type="button" id="btnEnviarModalWa" class="btn btn-sm btn-success rounded-pill px-3 fw-bold"><i class="bi bi-whatsapp me-1"></i><span>Enviar a WhatsApp</span></button>
+                                    </div>
+                                </div>
+                                <label class="form-label small fw-bold mb-1" for="modalGuionWaTexto">Mensaje de WhatsApp</label>
+                                <textarea id="modalGuionWaTexto" class="form-control wizard-script-textarea" rows="8"></textarea>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="modal-footer border-0 bg-white rounded-bottom-4">
+                        <button type="button" class="btn btn-light rounded-pill px-4 fw-bold" data-bs-dismiss="modal">Cerrar</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- MODAL: LOG DE MOVIMIENTOS -->
+        <div class="modal fade" id="modalLogDecks" tabindex="-1" aria-labelledby="modalLogDecksLabel" aria-hidden="true">
+            <div class="modal-dialog modal-xl modal-dialog-scrollable">
+                <div class="modal-content border-0 rounded-4 shadow-lg">
+                    <div class="modal-header bg-medentia-gradient text-white border-0 rounded-top-4 px-4 py-3">
+                        <div>
+                            <h5 class="modal-title fw-black mb-0" id="modalLogDecksLabel"><i class="bi bi-journal-text me-2"></i>Log de Movimientos — Deck Comercial</h5>
+                            <small class="text-white-50">Historial auditable de creaciones y eliminaciones (RBAC Fuerza de Ventas)</small>
+                        </div>
+                        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+                    </div>
+                    <div class="modal-body p-0">
+                        <div class="table-responsive">
+                            <table class="table table-hover align-middle mb-0">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th class="small text-uppercase text-muted">Fecha y Hora</th>
+                                        <th class="small text-uppercase text-muted">Acción</th>
+                                        <th class="small text-uppercase text-muted">Usuario</th>
+                                        <th class="small text-uppercase text-muted">Rol</th>
+                                        <th class="small text-uppercase text-muted">Archivos</th>
+                                        <th class="small text-uppercase text-muted">Detalle</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="tbodyLogDecks">
+                                    <tr><td colspan="6" class="text-center py-4 text-muted">Cargando...</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                    <div class="modal-footer border-0 bg-light rounded-bottom-4 d-flex justify-content-between">
+                        <div class="d-flex flex-wrap gap-2">
+                            <a href="../api/decks_comerciales_api.pl?action=log_view" target="_blank" rel="noopener" class="btn btn-sm btn-outline-primary rounded-pill px-3 fw-semibold"><i class="bi bi-box-arrow-up-right me-1"></i>Abrir Log Completo</a>
+                            <a href="../api/decks_comerciales_api.pl?action=log_view&format=txt" target="_blank" rel="noopener" class="btn btn-sm btn-outline-secondary rounded-pill px-3 fw-semibold"><i class="bi bi-filetype-txt me-1"></i>Ver TXT</a>
+                        </div>
+                        <button type="button" class="btn btn-light rounded-pill px-4 fw-bold" data-bs-dismiss="modal">Cerrar</button>
+                    </div>
+                </div>
+            </div>
+        </div>
 HTML
 
     utils::sub_sidebar::render_sidebar_footer();
 
-    print <<'JS';
-<script>
-(function() {
-    var appEl = document.getElementById("deckComercialApp");
-    if (!appEl) return;
-
-    var apiUrl = appEl.dataset.apiUrl || "../api/decks_comerciales_api.pl";
-    var gridEl = document.getElementById("deckListaGrid");
-    var stateEl = document.getElementById("deckListaEstado");
-    var searchEl = document.getElementById("deckSearchInput");
-    var tierEl = document.getElementById("deckTierFilter");
-    var btnReload = document.getElementById("btnRecargarDecks");
-
-    var allDocs = [];
-    var activeFmt = "ALL";
-
-    function escapeHtml(str) {
-        return String(str || "")
-            .replace(/&/g, "&amp;")
-            .replace(/</g, "&lt;")
-            .replace(/>/g, "&gt;")
-            .replace(/"/g, "&quot;");
-    }
-
-    function renderDocs() {
-        var term = (searchEl ? searchEl.value : "").trim().toLowerCase();
-        var tier = tierEl ? tierEl.value : "ALL";
-
-        var filtered = allDocs.filter(function(doc) {
-            if (activeFmt !== "ALL" && doc.extension !== activeFmt) return false;
-            if (tier !== "ALL" && doc.nivel !== tier) return false;
-            if (term) {
-                var hay = (doc.titulo + " " + doc.archivo + " " + doc.nivel + " " + doc.extension).toLowerCase();
-                if (hay.indexOf(term) === -1) return false;
-            }
-            return true;
-        });
-
-        if (!filtered.length) {
-            gridEl.classList.add("d-none");
-            gridEl.innerHTML = "";
-            stateEl.classList.remove("d-none");
-            stateEl.innerHTML =
-                '<div class="card card-medentia-aura border-0 shadow-sm rounded-4 p-5">' +
-                    '<i class="bi bi-folder2-open display-4 text-muted opacity-50 d-block mb-3"></i>' +
-                    '<h5 class="fw-bold text-dark mb-1">Sin documentos coincidentes</h5>' +
-                    '<p class="text-muted small mb-0">No se encontraron archivos PDF o HTML con los filtros seleccionados.</p>' +
-                '</div>';
-            return;
-        }
-
-        var html = filtered.map(function(doc) {
-            var isPdf = (doc.extension === "PDF");
-            var iconWrapCls = isPdf ? "deck-icon-pdf" : "deck-icon-html";
-            var iconCls = isPdf ? "bi-file-earmark-pdf-fill" : "bi-filetype-html";
-            var badgeFmtCls = isPdf ? "deck-badge-pdf" : "deck-badge-html";
-            var openLabel = isPdf ? "Abrir PDF" : "Abrir HTML";
-
-            return (
-                '<div class="col-12 col-xl-6">' +
-                    '<div class="deck-doc-card p-3 p-md-4 h-100 d-flex flex-column justify-content-between gap-3">' +
-                        '<div class="d-flex align-items-start gap-3">' +
-                            '<div class="deck-icon-box ' + iconWrapCls + '"><i class="bi ' + iconCls + '"></i></div>' +
-                            '<div class="flex-grow-1 min-w-0">' +
-                                '<div class="d-flex flex-wrap align-items-center gap-2 mb-1">' +
-                                    '<span class="deck-badge-fmt ' + badgeFmtCls + '">' + escapeHtml(doc.extension) + '</span>' +
-                                    '<span class="deck-badge-tier">' + escapeHtml(doc.nivel) + '</span>' +
-                                '</div>' +
-                                '<h6 class="fw-bold text-dark mb-1">' + escapeHtml(doc.titulo) + '</h6>' +
-                                '<div class="deck-doc-filename">' + escapeHtml(doc.archivo) + '</div>' +
-                            '</div>' +
-                        '</div>' +
-                        '<div class="d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-2 pt-2 border-top">' +
-                            '<div class="deck-doc-meta d-flex flex-wrap gap-3">' +
-                                '<span><i class="bi bi-hdd me-1 text-primary"></i>' + escapeHtml(doc.tamano_legible) + '</span>' +
-                                '<span><i class="bi bi-clock me-1 text-teal"></i>' + escapeHtml(doc.fecha_mod) + '</span>' +
-                            '</div>' +
-                            '<div class="deck-doc-actions d-flex flex-wrap gap-2">' +
-                                '<a href="' + escapeHtml(doc.url_abrir) + '" target="_blank" rel="noopener" class="btn btn-sm btn-blue-deep rounded-pill px-3 fw-bold d-inline-flex align-items-center gap-1">' +
-                                    '<i class="bi bi-box-arrow-up-right"></i><span>' + openLabel + '</span>' +
-                                '</a>' +
-                                '<a href="' + escapeHtml(doc.url_descargar) + '" class="btn btn-sm btn-outline-secondary rounded-pill px-3 fw-semibold d-inline-flex align-items-center gap-1">' +
-                                    '<i class="bi bi-download"></i><span>Descargar</span>' +
-                                '</a>' +
-                            '</div>' +
-                        '</div>' +
-                    '</div>' +
-                '</div>'
-            );
-        }).join("");
-
-        stateEl.classList.add("d-none");
-        gridEl.innerHTML = html;
-        gridEl.classList.remove("d-none");
-    }
-
-    function loadDecks() {
-        stateEl.classList.remove("d-none");
-        gridEl.classList.add("d-none");
-        stateEl.innerHTML =
-            '<div class="spinner-border text-primary mb-3" role="status"></div>' +
-            '<p class="mb-0 fw-semibold">Cargando decks comerciales...</p>';
-
-        fetch(apiUrl + "?action=list", { credentials: "same-origin", cache: "no-store" })
-            .then(function(res) {
-                if (!res.ok) throw new Error("HTTP " + res.status);
-                return res.json();
-            })
-            .then(function(data) {
-                if (data.status !== "success") {
-                    throw new Error(data.message || "Error al consultar decks comerciales.");
-                }
-                allDocs = Array.isArray(data.documentos) ? data.documentos : [];
-                var elTot = document.getElementById("kpiTotalDecks");
-                var elPdf = document.getElementById("kpiTotalPdf");
-                var elHtml = document.getElementById("kpiTotalHtml");
-                if (elTot) elTot.textContent = String(data.total || 0);
-                if (elPdf) elPdf.textContent = String(data.total_pdf || 0);
-                if (elHtml) elHtml.textContent = String(data.total_html || 0);
-                renderDocs();
-            })
-            .catch(function(err) {
-                stateEl.classList.remove("d-none");
-                gridEl.classList.add("d-none");
-                stateEl.innerHTML =
-                    '<div class="alert alert-danger rounded-4 d-inline-block px-4 py-3 mb-0">' +
-                        '<i class="bi bi-shield-exclamation me-2"></i>' + escapeHtml(err.message || "No fue posible cargar el listado.") +
-                    '</div>';
-            });
-    }
-
-    document.querySelectorAll("[data-filter-fmt]").forEach(function(btn) {
-        btn.addEventListener("click", function() {
-            document.querySelectorAll("[data-filter-fmt]").forEach(function(b) { b.classList.remove("active"); });
-            btn.classList.add("active");
-            activeFmt = btn.dataset.filterFmt || "ALL";
-            renderDocs();
-        });
-    });
-
-    if (searchEl) searchEl.addEventListener("input", renderDocs);
-    if (tierEl) tierEl.addEventListener("change", renderDocs);
-    if (btnReload) btnReload.addEventListener("click", loadDecks);
-
-    loadDecks();
-})();
-</script>
-JS
-
     print <<HTML;
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="../js/doc_wysiwyg_pdf.js?v=$^T"></script>
+<script src="../js/deck_wizard_engine.js?v=$^T"></script>
 </body>
 </html>
 HTML

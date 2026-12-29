@@ -210,15 +210,18 @@
 
     /**
      * Genera un PDF Carta WYSIWYG a partir de una lista explícita de hojas pre-maquetadas
-     * (ej. Nota Médica SOAP de 2 hojas Carta en views/consulta_detalles.pl).
+     * (ej. Nota Médica SOAP de 2 hojas Carta en views/consulta_detalles.pl o Decks Comerciales Carta Horizontal).
      * Cada hoja se ajusta limpiamente a 1 página Carta exacta sin fracturar el diseño.
      */
     async function buildMultiSheetLetterPdf(elements, options) {
         const opts = options || {};
         const filename = opts.filename || 'Documento_OSpulso.pdf';
+        const orientation = (opts.orientation === 'landscape') ? 'landscape' : 'portrait';
+        const pageW = (orientation === 'landscape') ? LETTER_H_MM : LETTER_W_MM;
+        const pageH = (orientation === 'landscape') ? LETTER_W_MM : LETTER_H_MM;
         const marginMm = typeof opts.marginMm === 'number' ? opts.marginMm : 6;
-        const usableW = LETTER_W_MM - (marginMm * 2);
-        const usableH = LETTER_H_MM - (marginMm * 2);
+        const usableW = pageW - (marginMm * 2);
+        const usableH = pageH - (marginMm * 2);
 
         const JsPDF = getJsPDFCtor();
         if (!JsPDF) throw new Error('jsPDF no está cargado en esta vista.');
@@ -228,21 +231,23 @@
         const pdf = new JsPDF({
             unit: 'mm',
             format: 'letter',
-            orientation: 'portrait',
+            orientation: orientation,
             compress: true
         });
 
         for (let idx = 0; idx < list.length; idx++) {
-            if (idx > 0) pdf.addPage('letter', 'portrait');
+            if (idx > 0) pdf.addPage('letter', orientation);
             const canvas = await captureElementCanvas(list[idx], opts.scale || 2);
             const imgW = Math.max(1, canvas.width);
             const imgH = Math.max(1, canvas.height);
             const fitScale = Math.min(usableW / imgW, usableH / imgH);
             const drawW = imgW * fitScale;
             const drawH = imgH * fitScale;
-            const offsetX = (LETTER_W_MM - drawW) / 2;
-            const offsetY = marginMm;
-            const dataUrl = canvas.toDataURL('image/jpeg', 0.96);
+            const offsetX = (pageW - drawW) / 2;
+            const offsetY = (orientation === 'landscape' && marginMm === 0)
+                ? (pageH - drawH) / 2
+                : marginMm;
+            const dataUrl = canvas.toDataURL('image/jpeg', 0.94);
             pdf.addImage(dataUrl, 'JPEG', offsetX, offsetY, drawW, drawH, undefined, 'FAST');
         }
 
