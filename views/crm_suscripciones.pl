@@ -90,7 +90,7 @@ utils::sub_sidebar::render_sidebar(
 
 print <<HTML;
 <div id="crmSuscripcionesApp"
-     class="content-wrapper container-mobile-flush p-1 p-md-3"
+     class="content-wrapper container-mobile-flush crm-saas-root p-1 p-md-3"
      data-api-url="../api/crm_suscripciones_api.pl"
      data-can-create="$can_create"
      data-can-update="$can_update"
@@ -192,20 +192,17 @@ print <<HTML;
         <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3 fw-bold" id="btnLimpiarFiltroCliente">Ver todas las suscripciones</button>
     </div>
 
-    <!-- TABLA SERVER-SIDE DE SUSCRIPCIONES -->
-    <section class="card card-mobile-flush shadow-sm mb-4 crm-table-card">
+    <!-- TABLA SERVER-SIDE DE SUSCRIPCIONES (7 COLUMNAS COMPACTAS SIN DESBORDAMIENTO) -->
+    <section class="card card-mobile-flush shadow-sm mb-4 crm-saas-card">
         <div class="card-body p-2 p-md-3">
-            <div class="table-responsive">
-                <table id="tablaCrmSuscripciones" class="table table-diamond w-100 m-0 border-0">
+            <div class="crm-saas-table-wrap">
+                <table id="tablaCrmSuscripciones" class="table table-diamond crm-saas-table w-100 m-0 border-0">
                     <thead>
                         <tr>
-                            <th>ID</th>
-                            <th>CLIENTE</th>
-                            <th>PRODUCTO</th>
-                            <th>PLAN / PERIODICIDAD</th>
-                            <th>INICIO</th>
-                            <th>VENCIMIENTO</th>
-                            <th>IMPORTE</th>
+                            <th>SUSCRIPCI&Oacute;N / CLIENTE</th>
+                            <th>PRODUCTO / PLAN</th>
+                            <th>VIGENCIA</th>
+                            <th>IMPORTE / MRR</th>
                             <th>ESTADO ADMIN</th>
                             <th>ACCESO SAAS</th>
                             <th class="text-end">ACCIONES</th>
@@ -560,6 +557,7 @@ print <<HTML;
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.1.53/vfs_fonts.js"></script>
 <script src="https://cdn.datatables.net/buttons/2.4.2/js/buttons.html5.min.js"></script>
 <script src="https://cdn.datatables.net/buttons/2.4.2/js/buttons.print.min.js"></script>
+<script src="../js/crm_context_menu.js?v=$^T"></script>
 <script src="../js/crm_suscripciones.js?v=$^T"></script>
 HTML
 

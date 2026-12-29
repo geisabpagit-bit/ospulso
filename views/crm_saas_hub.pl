@@ -195,7 +195,7 @@ my $hta_badge   = $repo_info->{htaccess_ok}
 
 print <<HTML;
 <div id="crmSaasHubApp"
-     class="content-wrapper container-mobile-flush p-1 p-md-3"
+     class="content-wrapper container-mobile-flush crm-saas-root p-1 p-md-3"
      data-active-mod="$mod_attr"
      data-role="$role_esc"
      data-usuario="$user_esc">
@@ -403,7 +403,7 @@ HTML
 # ==============================================================================
 elsif ($mod eq 'clientes') {
     print <<HTML;
-    <section class="card card-mobile-flush shadow-sm mb-3 crm-table-card">
+    <section class="card card-mobile-flush shadow-sm mb-3 crm-saas-card">
         <div class="card-body p-2 p-md-3">
             <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
                 <div class="tier2-view-group" role="group" id="wfClientStatusPills">
@@ -417,8 +417,8 @@ elsif ($mod eq 'clientes') {
                 </div>
             </div>
 
-            <div class="table-responsive">
-                <table class="table table-diamond w-100 m-0 border-0" id="wfTablaClientes">
+            <div class="crm-saas-table-wrap">
+                <table class="table table-diamond crm-saas-table w-100 m-0 border-0" id="wfTablaClientes">
                     <thead>
                         <tr>
                             <th>ID</th>
@@ -508,14 +508,14 @@ HTML
 # INSPECTOR COLAPSABLE DEL REPOSITORIO /dat/crm/ (VERIFICACIÓN FASE 0)
 # ==============================================================================
 print <<HTML;
-    <section class="card card-mobile-flush shadow-sm mb-4 crm-table-card d-none" id="crmRepoInspectorCard">
+    <section class="card card-mobile-flush shadow-sm mb-4 crm-saas-card d-none" id="crmRepoInspectorCard">
         <div class="card-body p-2 p-md-3">
             <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
                 <h6 class="fw-bold text-navy mb-0"><i class="bi bi-hdd-stack-fill text-teal me-2"></i>Auditor&iacute;a de B&oacute;veda Aislada (<code>dat/crm/</code>)</h6>
                 $hta_badge
             </div>
-            <div class="table-responsive">
-                <table class="table table-diamond table-sm w-100 m-0 border-0">
+            <div class="crm-saas-table-wrap">
+                <table class="table table-diamond crm-saas-table table-sm w-100 m-0 border-0">
                     <thead>
                         <tr>
                             <th>ARCHIVO</th>

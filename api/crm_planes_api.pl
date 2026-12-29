@@ -208,10 +208,10 @@ if ($action eq 'list_planes') {
         push @enriched, $row;
     }
 
-    # Ordenamiento DataTables Server-Side
+    # Ordenamiento DataTables Server-Side (6 columnas compactas)
     my $order_col = int(_p('order[0][column]', 0));
     my $order_dir = lc(_p('order[0][dir]', 'desc')) eq 'asc' ? 1 : -1;
-    my @col_keys  = qw(ID_PLAN PRODUCTO_NOMBRE NOMBRE PERIODICIDAD PRECIO_BASE MRR_EQUIVALENTE ACTIVO);
+    my @col_keys  = qw(NOMBRE PRODUCTO_NOMBRE PERIODICIDAD PRECIO_BASE ACTIVO);
     my $sort_key  = $col_keys[$order_col] // 'ID_PLAN';
 
     @enriched = sort {

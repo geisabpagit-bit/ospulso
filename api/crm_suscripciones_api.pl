@@ -257,7 +257,7 @@ if ($action eq 'list') {
 
     my $order_col = int(_p('order[0][column]', 0));
     my $order_dir = lc(_p('order[0][dir]', 'desc')) eq 'asc' ? 1 : -1;
-    my @col_keys  = qw(ID_SUSCRIPCION CLIENTE_NOMBRE PRODUCTO_NOMBRE PLAN_NOMBRE FECHA_INICIO FECHA_FIN IMPORTE_NETO ESTADO_EFECTIVO ESTADO_ACCESO);
+    my @col_keys  = qw(ID_SUSCRIPCION PLAN_NOMBRE FECHA_FIN IMPORTE_NETO ESTADO_EFECTIVO ESTADO_ACCESO);
     my $sort_key  = $col_keys[$order_col] // 'ID_SUSCRIPCION';
 
     @rows_out = sort {

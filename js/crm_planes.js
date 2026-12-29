@@ -123,15 +123,16 @@
             processing: true,
             serverSide: true,
             deferRender: true,
+            autoWidth: false,
             pageLength: 10,
-            order: [[0, 'desc']],
+            order: [[0, 'asc']],
             language: { url: '//cdn.datatables.net/plug-ins/1.13.7/i18n/es-ES.json' },
             dom: 'Brt<"crm-dt-footer p-2 p-md-3 d-flex flex-column flex-md-row justify-content-between align-items-center gap-2"i p>',
             buttons: [
-                { extend: 'copy',  exportOptions: { columns: [0, 1, 2, 3, 4, 5, 6] } },
-                { extend: 'excel', title: 'OSpulso CRM - Planes SaaS', exportOptions: { columns: [0, 1, 2, 3, 4, 5, 6] } },
-                { extend: 'pdf',   title: 'OSpulso CRM - Planes SaaS', exportOptions: { columns: [0, 1, 2, 3, 4, 5, 6] } },
-                { extend: 'print', title: 'OSpulso CRM - Planes SaaS', exportOptions: { columns: [0, 1, 2, 3, 4, 5, 6] } }
+                { extend: 'copy',  exportOptions: { columns: [0, 1, 2, 3, 4] } },
+                { extend: 'excel', title: 'OSpulso CRM - Planes SaaS', exportOptions: { columns: [0, 1, 2, 3, 4] } },
+                { extend: 'pdf',   title: 'OSpulso CRM - Planes SaaS', exportOptions: { columns: [0, 1, 2, 3, 4] } },
+                { extend: 'print', title: 'OSpulso CRM - Planes SaaS', exportOptions: { columns: [0, 1, 2, 3, 4] } }
             ],
             initComplete: function () {
                 var slot = document.getElementById('planesExportSlot');
@@ -160,11 +161,14 @@
             },
             columns: [
                 {
-                    data: 'CODIGO',
-                    createdCell: function (td) { td.setAttribute('data-label', 'CÓDIGO / ID'); },
+                    data: 'NOMBRE',
+                    createdCell: function (td) { td.setAttribute('data-label', 'PLAN / CÓDIGO'); },
                     render: function (d, type, row) {
-                        return '<div class="fw-bold text-navy font-monospace">' + esc(row.CODIGO) + '</div>'
-                            + '<div class="small text-muted">' + esc(row.ID_PLAN) + '</div>';
+                        var caps = row.CAPACIDADES_PRESET ? (' &bull; ' + row.CAPACIDADES_PRESET) : '';
+                        return '<div class="crm-cell-stack">'
+                            + '<span class="crm-cell-main">' + esc(row.NOMBRE) + '</span>'
+                            + '<span class="crm-cell-sub font-monospace">' + esc(row.CODIGO) + ' (' + esc(row.ID_PLAN) + ')' + esc(caps) + '</span>'
+                            + '</div>';
                     }
                 },
                 {
@@ -173,33 +177,23 @@
                     render: function (d) { return '<span class="fw-semibold text-dark small">' + esc(d) + '</span>'; }
                 },
                 {
-                    data: 'NOMBRE',
-                    createdCell: function (td) { td.setAttribute('data-label', 'PLAN Y CAPACIDADES'); },
-                    render: function (d, type, row) {
-                        return '<div class="crm-row-title">' + esc(row.NOMBRE) + '</div>'
-                            + '<div class="crm-row-sub">' + esc(row.CAPACIDADES_PRESET || 'Sin preset de capacidades') + '</div>';
-                    }
-                },
-                {
                     data: 'PERIODICIDAD',
-                    createdCell: function (td) { td.setAttribute('data-label', 'PERIODICIDAD'); },
+                    createdCell: function (td) { td.setAttribute('data-label', 'PERIODICIDAD / GRACIA'); },
                     render: function (d, type, row) {
-                        return '<span class="crm-sem-badge crm-sem-azul"><i class="bi bi-calendar3"></i>' + esc(d) + '</span>'
-                            + '<div class="small text-muted mt-1">Gracia: ' + esc(row.DIAS_GRACIA_DEFAULT || 0) + ' d&iacute;as</div>';
+                        return '<div class="crm-cell-stack">'
+                            + '<div><span class="crm-sem-badge crm-sem-azul"><i class="bi bi-calendar3"></i>' + esc(d) + '</span></div>'
+                            + '<span class="crm-cell-sub">Gracia: ' + esc(row.DIAS_GRACIA_DEFAULT || 0) + ' d&iacute;as</span>'
+                            + '</div>';
                     }
                 },
                 {
                     data: 'PRECIO_BASE',
-                    createdCell: function (td) { td.setAttribute('data-label', 'PRECIO BASE'); },
+                    createdCell: function (td) { td.setAttribute('data-label', 'PRECIO / MRR'); },
                     render: function (d, type, row) {
-                        return '<span class="fw-bold text-navy">' + money(d, row.MONEDA) + '</span>';
-                    }
-                },
-                {
-                    data: 'MRR_EQUIVALENTE',
-                    createdCell: function (td) { td.setAttribute('data-label', 'MRR EQ.'); },
-                    render: function (d, type, row) {
-                        return '<span class="fw-semibold text-teal">' + money(d) + '/mes</span>';
+                        return '<div class="crm-cell-stack">'
+                            + '<span class="crm-cell-main">' + money(d, row.MONEDA) + '</span>'
+                            + '<span class="crm-cell-sub text-teal fw-semibold">MRR ' + money(row.MRR_EQUIVALENTE) + '/mes</span>'
+                            + '</div>';
                     }
                 },
                 {

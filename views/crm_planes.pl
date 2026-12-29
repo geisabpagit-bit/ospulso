@@ -92,7 +92,7 @@ utils::sub_sidebar::render_sidebar(
 
 print <<HTML;
 <div id="crmPlanesApp"
-     class="content-wrapper container-mobile-flush p-1 p-md-3"
+     class="content-wrapper container-mobile-flush crm-saas-root p-1 p-md-3"
      data-api-url="../api/crm_planes_api.pl"
      data-can-create="$can_create"
      data-can-update="$can_update"
@@ -187,7 +187,7 @@ print <<HTML;
     </header>
 
     <!-- TARJETAS DE PRODUCTOS SAAS -->
-    <section class="card card-mobile-flush shadow-sm mb-3 crm-table-card">
+    <section class="card card-mobile-flush shadow-sm mb-3 crm-saas-card">
         <div class="card-body p-2 p-md-3">
             <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
                 <h6 class="fw-bold text-navy mb-0"><i class="bi bi-box-seam-fill text-teal me-2"></i>Productos SaaS Registrados</h6>
@@ -199,19 +199,17 @@ print <<HTML;
         </div>
     </section>
 
-    <!-- TABLA SERVER-SIDE DE PLANES Y PRECIOS -->
-    <section class="card card-mobile-flush shadow-sm mb-4 crm-table-card">
+    <!-- TABLA SERVER-SIDE DE PLANES Y PRECIOS (6 COLUMNAS COMPACTAS SIN DESBORDAMIENTO) -->
+    <section class="card card-mobile-flush shadow-sm mb-4 crm-saas-card">
         <div class="card-body p-2 p-md-3">
-            <div class="table-responsive">
-                <table id="tablaCrmPlanes" class="table table-diamond w-100 m-0 border-0">
+            <div class="crm-saas-table-wrap">
+                <table id="tablaCrmPlanes" class="table table-diamond crm-saas-table w-100 m-0 border-0">
                     <thead>
                         <tr>
-                            <th>C&Oacute;DIGO / ID</th>
+                            <th>PLAN / C&Oacute;DIGO</th>
                             <th>PRODUCTO</th>
-                            <th>PLAN Y CAPACIDADES</th>
-                            <th>PERIODICIDAD</th>
-                            <th>PRECIO BASE</th>
-                            <th>MRR EQ.</th>
+                            <th>PERIODICIDAD / GRACIA</th>
+                            <th>PRECIO / MRR</th>
                             <th>ESTADO</th>
                             <th class="text-end">ACCIONES</th>
                         </tr>

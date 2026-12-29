@@ -79,16 +79,14 @@
         document.getElementById('cntTabSubs').textContent = (list || []).length;
         if (!tbody) return;
         if (!list || !list.length) {
-            tbody.innerHTML = '<tr><td colspan="8" class="text-center py-4 text-muted">Este cliente a&uacute;n no tiene suscripciones registradas en <code>dat/crm/crm_suscripciones.dat</code>.</td></tr>';
+            tbody.innerHTML = '<tr><td colspan="6" class="text-center py-4 text-muted">Este cliente a&uacute;n no tiene suscripciones registradas en <code>dat/crm/crm_suscripciones.dat</code>.</td></tr>';
             return;
         }
         tbody.innerHTML = list.map(function (s) {
             var urlSub = 'crm_suscripciones.pl?cliente=' + encodeURIComponent(ID_CLIENTE) + '&ver=' + encodeURIComponent(s.ID_SUSCRIPCION);
             return '<tr>'
-                + '<td data-label="ID"><strong class="font-monospace text-navy">' + esc(s.ID_SUSCRIPCION) + '</strong></td>'
-                + '<td data-label="PRODUCTO / PLAN"><div class="fw-bold small text-navy">' + esc(s.PRODUCTO_NOMBRE) + '</div><div class="small text-muted">' + esc(s.PLAN_NOMBRE) + ' (' + esc(s.PERIODICIDAD) + ')</div></td>'
-                + '<td data-label="INICIO">' + esc(s.FECHA_INICIO) + '</td>'
-                + '<td data-label="VENCIMIENTO">' + esc(s.FECHA_FIN) + '</td>'
+                + '<td data-label="SUSCRIPCIÓN / PLAN"><div class="crm-cell-stack"><span class="crm-cell-main">' + esc(s.PLAN_NOMBRE) + '</span><span class="crm-cell-sub font-monospace">' + esc(s.ID_SUSCRIPCION) + ' &bull; ' + esc(s.PRODUCTO_NOMBRE) + ' (' + esc(s.PERIODICIDAD) + ')</span></div></td>'
+                + '<td data-label="VIGENCIA"><div class="crm-cell-stack"><span class="crm-cell-main font-monospace">' + esc(s.FECHA_FIN) + '</span><span class="crm-cell-sub">Inicio: ' + esc(s.FECHA_INICIO) + '</span></div></td>'
                 + '<td data-label="IMPORTE"><strong>' + money(s.PRECIO_CONTRATADO) + '</strong></td>'
                 + '<td data-label="ESTADO ADMIN">' + badgeHtml(s.BADGE, s.ESTADO_EFECTIVO) + '</td>'
                 + '<td data-label="ACCESO SAAS"><span class="crm-sem-badge crm-sem-azul"><i class="bi bi-shield-check"></i>' + esc(s.ESTADO_ACCESO || 'habilitado') + '</span></td>'
@@ -104,7 +102,7 @@
             wrap.innerHTML = '<div class="alert alert-light border rounded-3 mb-0">Sin cargos ni pagos registrados a&uacute;n en <code>dat/crm/crm_cargos.dat</code> y <code>dat/crm/crm_pagos.dat</code>.</div>';
             return;
         }
-        var html = '<div class="table-responsive"><table class="table table-diamond table-sm w-100 m-0 border-0">'
+        var html = '<div class="crm-saas-table-wrap"><table class="table table-diamond crm-saas-table table-sm w-100 m-0 border-0">'
             + '<thead><tr><th>FOLIO</th><th>CONCEPTO</th><th>L&Iacute;MITE</th><th>IMPORTE</th><th>PAGADO</th><th>SALDO</th><th>ESTADO</th></tr></thead><tbody>';
         (cargos || []).forEach(function (c) {
             html += '<tr>'

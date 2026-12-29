@@ -100,7 +100,7 @@ utils::sub_sidebar::render_sidebar(
 
 print <<HTML;
 <div id="crmClientesApp"
-     class="content-wrapper container-mobile-flush p-1 p-md-3"
+     class="content-wrapper container-mobile-flush crm-saas-root p-1 p-md-3"
      data-api-url="../api/crm_clientes_api.pl"
      data-can-create="$can_create"
      data-can-update="$can_update"
@@ -202,23 +202,19 @@ print <<HTML;
         </div>
     </header>
 
-    <!-- TABLA PRINCIPAL SERVER-SIDE (10 COLUMNAS + CHECKBOX) -->
-    <section class="card card-mobile-flush shadow-sm mb-4 crm-table-card">
+    <!-- TABLA PRINCIPAL SERVER-SIDE (7 COLUMNAS COMPACTAS SIN DESBORDAMIENTO) -->
+    <section class="card card-mobile-flush shadow-sm mb-4 crm-saas-card">
         <div class="card-body p-2 p-md-3">
-            <div class="table-responsive">
-                <table id="tablaCrmClientes" class="table table-diamond w-100 m-0 border-0">
+            <div class="crm-saas-table-wrap">
+                <table id="tablaCrmClientes" class="table table-diamond crm-saas-table w-100 m-0 border-0">
                     <thead>
                         <tr>
                             <th style="width:32px;"><input type="checkbox" class="form-check-input" id="chkAllClientes" aria-label="Seleccionar todos"></th>
-                            <th>ID</th>
-                            <th>CLIENTE</th>
-                            <th>CONTACTO</th>
-                            <th>CORREO</th>
-                            <th>TEL&Eacute;FONO</th>
-                            <th>SUSCRIPCIONES</th>
+                            <th>CLIENTE / ID</th>
+                            <th>CONTACTO Y CANALES</th>
+                            <th>SUSCRIPCIONES / VENC.</th>
                             <th>ESTADO</th>
                             <th>SALDO PEND.</th>
-                            <th>PR&Oacute;X. VENC.</th>
                             <th class="text-end">ACCIONES</th>
                         </tr>
                     </thead>
@@ -351,6 +347,7 @@ print <<HTML;
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.1.53/vfs_fonts.js"></script>
 <script src="https://cdn.datatables.net/buttons/2.4.2/js/buttons.html5.min.js"></script>
 <script src="https://cdn.datatables.net/buttons/2.4.2/js/buttons.print.min.js"></script>
+<script src="../js/crm_context_menu.js?v=$^T"></script>
 <script src="../js/crm_clientes.js?v=$^T"></script>
 HTML
 

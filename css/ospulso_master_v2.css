@@ -5242,10 +5242,158 @@ body.agenda-page-layout .agenda-view-container.d-none {
     padding: 0.4rem;
 }
 
+/* ============================================================================
+   CRM SAAS — CONTENCIÓN ANTI-DESBORDAMIENTO DE TABLAS Y PORTAL CONTEXTUAL
+   (Clases aditivas exclusivas para vistas CRM SaaS; no altera legacy)
+   ============================================================================ */
+.crm-saas-root {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    overflow-x: hidden;
+}
+
+.crm-saas-card {
+    width: 100%;
+    max-width: 100%;
+    border-radius: 14px !important;
+    border: 1px solid rgba(10, 42, 102, 0.09) !important;
+    background: #ffffff;
+    overflow: hidden;
+}
+
+.crm-saas-table-wrap {
+    width: 100%;
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+}
+
+.crm-saas-table-wrap .dataTables_wrapper {
+    width: 100% !important;
+    max-width: 100% !important;
+}
+
+.crm-saas-table-wrap table.crm-saas-table {
+    width: 100% !important;
+    max-width: 100% !important;
+    margin: 0 !important;
+    overflow: visible !important;
+    border-collapse: separate !important;
+    border-spacing: 0 6px !important;
+    box-shadow: none !important;
+    border: 0 !important;
+}
+
+.crm-saas-table-wrap table.crm-saas-table thead th {
+    font-size: 0.69rem !important;
+    font-weight: 700 !important;
+    letter-spacing: 0.04em !important;
+    text-transform: uppercase !important;
+    white-space: normal !important;
+    line-height: 1.25 !important;
+    padding: 0.6rem 0.55rem !important;
+    vertical-align: middle !important;
+}
+
+.crm-saas-table-wrap table.crm-saas-table tbody td {
+    padding: 0.6rem 0.55rem !important;
+    vertical-align: middle !important;
+    font-size: 0.82rem;
+    word-break: break-word;
+}
+
+.crm-saas-table-wrap table.crm-saas-table tbody tr {
+    background: #ffffff !important;
+    box-shadow: 0 1px 4px rgba(10, 42, 102, 0.05);
+}
+
+.crm-saas-table-wrap table.crm-saas-table .crm-cell-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.crm-saas-table-wrap table.crm-saas-table .crm-cell-main {
+    font-weight: 700;
+    color: var(--md-blue-deep, #0A2A66);
+    line-height: 1.25;
+}
+
+.crm-saas-table-wrap table.crm-saas-table .crm-cell-sub {
+    font-size: 0.74rem;
+    color: #64748b;
+    line-height: 1.25;
+}
+
+/* Portal Contextual montado directamente en document.body (cero recorte posible) */
+.crm-portal-menu {
+    position: fixed;
+    z-index: 99999 !important;
+    min-width: 230px;
+    max-width: min(290px, calc(100vw - 16px));
+    max-height: calc(100vh - 24px);
+    overflow-y: auto;
+    background: #ffffff;
+    border: 1px solid rgba(10, 42, 102, 0.12);
+    border-radius: 14px;
+    padding: 0.4rem;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.crm-portal-item {
+    width: 100%;
+    border: 0;
+    background: transparent;
+    border-radius: 9px;
+    padding: 0.48rem 0.7rem;
+    font-size: 0.81rem;
+    font-weight: 600;
+    color: #1e293b;
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    text-align: left;
+    cursor: pointer;
+    transition: background 0.14s ease, color 0.14s ease;
+}
+
+.crm-portal-item:hover {
+    background: rgba(25, 183, 165, 0.10);
+    color: var(--md-blue-deep, #0A2A66);
+}
+
+.crm-portal-item i {
+    font-size: 0.95rem;
+    width: 18px;
+    text-align: center;
+    flex-shrink: 0;
+}
+
+.crm-portal-divider {
+    height: 1px;
+    background: #e2e8f0;
+    margin: 0.25rem 0.4rem;
+}
+
 .crm-drawer-actions-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 0.5rem;
+}
+
+@media (max-width: 767.98px) {
+    .crm-portal-item {
+        min-height: 44px;
+        font-size: 0.86rem;
+    }
+
+    .crm-saas-table-wrap {
+        overflow-x: visible;
+    }
 }
 
 @media (max-width: 575.98px) {

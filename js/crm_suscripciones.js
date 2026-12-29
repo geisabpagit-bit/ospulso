@@ -161,16 +161,17 @@
             processing: true,
             serverSide: true,
             deferRender: true,
+            autoWidth: false,
             pageLength: 10,
             order: [[0, 'desc']],
             language: { url: '//cdn.datatables.net/plug-ins/1.13.7/i18n/es-ES.json' },
             dom: 'Brt<"crm-dt-footer p-2 p-md-3 d-flex flex-column flex-md-row justify-content-between align-items-center gap-2"i p>',
             buttons: [
-                { extend: 'copy',  exportOptions: { columns: [0, 1, 2, 3, 4, 5, 6, 7, 8] } },
-                { extend: 'excel', title: 'OSpulso CRM - Suscripciones SaaS', exportOptions: { columns: [0, 1, 2, 3, 4, 5, 6, 7, 8] } },
-                { extend: 'csv',   title: 'OSpulso_CRM_Suscripciones', exportOptions: { columns: [0, 1, 2, 3, 4, 5, 6, 7, 8] } },
-                { extend: 'pdf',   title: 'OSpulso CRM - Suscripciones SaaS', orientation: 'landscape', exportOptions: { columns: [0, 1, 2, 3, 4, 5, 6, 7, 8] } },
-                { extend: 'print', title: 'OSpulso CRM - Suscripciones SaaS', exportOptions: { columns: [0, 1, 2, 3, 4, 5, 6, 7, 8] } }
+                { extend: 'copy',  exportOptions: { columns: [0, 1, 2, 3, 4, 5] } },
+                { extend: 'excel', title: 'OSpulso CRM - Suscripciones SaaS', exportOptions: { columns: [0, 1, 2, 3, 4, 5] } },
+                { extend: 'csv',   title: 'OSpulso_CRM_Suscripciones', exportOptions: { columns: [0, 1, 2, 3, 4, 5] } },
+                { extend: 'pdf',   title: 'OSpulso CRM - Suscripciones SaaS', orientation: 'landscape', exportOptions: { columns: [0, 1, 2, 3, 4, 5] } },
+                { extend: 'print', title: 'OSpulso CRM - Suscripciones SaaS', exportOptions: { columns: [0, 1, 2, 3, 4, 5] } }
             ],
             initComplete: function () {
                 var slot = document.getElementById('subExportSlot');
@@ -208,56 +209,48 @@
             columns: [
                 {
                     data: 'ID_SUSCRIPCION',
-                    createdCell: function (td) { td.setAttribute('data-label', 'ID'); },
+                    createdCell: function (td) { td.setAttribute('data-label', 'SUSCRIPCIÓN / CLIENTE'); },
                     render: function (id, type, row) {
                         var ex = String(row.EXCEPCION_NO_BLOQUEAR) === '1'
-                            ? '<div class="small text-primary"><i class="bi bi-shield-fill-check me-1"></i>No-Bloqueo</div>' : '';
-                        return '<strong class="font-monospace text-navy">' + esc(id) + '</strong>' + ex;
+                            ? ' <span class="badge bg-primary-subtle text-primary rounded-pill">No-Bloqueo</span>' : '';
+                        return '<div class="crm-cell-stack">'
+                            + '<a href="crm_expediente.pl?id=' + encodeURIComponent(row.ID_CLIENTE) + '" class="crm-cell-main text-decoration-none">' + esc(row.CLIENTE_NOMBRE) + '</a>'
+                            + '<span class="crm-cell-sub font-monospace">' + esc(id) + ' &bull; ' + esc(row.ID_CLIENTE) + ex + '</span>'
+                            + '</div>';
                     }
-                },
-                {
-                    data: 'CLIENTE_NOMBRE',
-                    createdCell: function (td) { td.setAttribute('data-label', 'CLIENTE'); },
-                    render: function (nom, type, row) {
-                        return '<a href="crm_expediente.pl?id=' + encodeURIComponent(row.ID_CLIENTE) + '" class="fw-bold text-navy text-decoration-none d-block">' + esc(nom) + '</a>'
-                            + '<span class="small text-muted font-monospace">' + esc(row.ID_CLIENTE) + '</span>';
-                    }
-                },
-                {
-                    data: 'PRODUCTO_NOMBRE',
-                    createdCell: function (td) { td.setAttribute('data-label', 'PRODUCTO'); },
-                    render: function (d) { return '<span class="small fw-semibold text-dark">' + esc(d) + '</span>'; }
                 },
                 {
                     data: 'PLAN_NOMBRE',
-                    createdCell: function (td) { td.setAttribute('data-label', 'PLAN / PERIODICIDAD'); },
+                    createdCell: function (td) { td.setAttribute('data-label', 'PRODUCTO / PLAN'); },
                     render: function (d, type, row) {
-                        return '<div class="crm-row-title">' + esc(d) + '</div>'
-                            + '<div class="crm-row-sub">' + esc(row.PERIODICIDAD) + ' &bull; ' + esc(row.POLITICA_RENOVACION) + '</div>';
+                        return '<div class="crm-cell-stack">'
+                            + '<span class="crm-cell-main">' + esc(d) + '</span>'
+                            + '<span class="crm-cell-sub">' + esc(row.PRODUCTO_NOMBRE) + ' &bull; ' + esc(row.PERIODICIDAD) + ' (' + esc(row.POLITICA_RENOVACION) + ')</span>'
+                            + '</div>';
                     }
                 },
                 {
-                    data: 'FECHA_INICIO',
-                    createdCell: function (td) { td.setAttribute('data-label', 'INICIO'); },
-                    render: function (d) { return '<span class="crm-meta-val">' + esc(d) + '</span>'; }
-                },
-                {
                     data: 'FECHA_FIN',
-                    createdCell: function (td) { td.setAttribute('data-label', 'VENCIMIENTO'); },
+                    createdCell: function (td) { td.setAttribute('data-label', 'VIGENCIA'); },
                     render: function (d, type, row) {
                         var sub = (row.DIAS_RESTANTES !== null && row.DIAS_RESTANTES !== undefined)
                             ? (row.DIAS_RESTANTES >= 0 ? ('En ' + row.DIAS_RESTANTES + ' d&iacute;a(s)') : ('Hace ' + Math.abs(row.DIAS_RESTANTES) + ' d&iacute;a(s)'))
                             : '';
-                        return '<div class="crm-meta-val">' + esc(d) + '</div><div class="small text-muted">' + sub + '</div>';
+                        return '<div class="crm-cell-stack">'
+                            + '<span class="crm-cell-main font-monospace">' + esc(d) + '</span>'
+                            + '<span class="crm-cell-sub">Inicio: ' + esc(row.FECHA_INICIO) + (sub ? ' &bull; ' + sub : '') + '</span>'
+                            + '</div>';
                     }
                 },
                 {
                     data: 'IMPORTE_NETO',
-                    createdCell: function (td) { td.setAttribute('data-label', 'IMPORTE'); },
+                    createdCell: function (td) { td.setAttribute('data-label', 'IMPORTE / MRR'); },
                     render: function (d, type, row) {
                         var desc = parseFloat(row.DESCUENTO_PCT || 0) > 0 ? (' (-' + esc(row.DESCUENTO_PCT) + '%)') : '';
-                        return '<div class="fw-bold text-navy">' + money(d) + '</div>'
-                            + '<div class="small text-teal">MRR ' + money(row.MRR_NORMALIZADO) + desc + '</div>';
+                        return '<div class="crm-cell-stack">'
+                            + '<span class="crm-cell-main">' + money(d) + '</span>'
+                            + '<span class="crm-cell-sub text-teal fw-semibold">MRR ' + money(row.MRR_NORMALIZADO) + desc + '</span>'
+                            + '</div>';
                     }
                 },
                 {
@@ -277,41 +270,49 @@
                     createdCell: function (td) { td.setAttribute('data-label', 'ACCIONES'); },
                     render: function (d, type, row) {
                         var sid = esc(row.ID_SUSCRIPCION);
-                        var est = row.ESTADO_ADMIN || '';
                         return '<div class="crm-actions-wrap">'
-                            + '<button type="button" class="crm-act-btn crm-act-teal js-sub-drawer" data-id="' + sid + '" title="Ver detalle y trazabilidad"><i class="bi bi-layout-sidebar-inset-reverse"></i></button>'
-                            + '<div class="dropdown d-inline-block">'
-                            + '  <button type="button" class="crm-act-btn crm-act-edit js-ctx-dropdown" data-bs-toggle="dropdown" aria-expanded="false" title="Acciones de suscripci&oacute;n"><i class="bi bi-three-dots-vertical"></i></button>'
-                            + '  <ul class="dropdown-menu dropdown-menu-end shadow-lg border-0 rounded-4 small crm-context-menu">'
-                            + '    <li><button type="button" class="dropdown-item py-1 js-sub-drawer" data-id="' + sid + '"><i class="bi bi-eye text-primary me-2"></i>Ver detalle e historial</button></li>'
-                            + (CAN_UPDATE ? '<li><button type="button" class="dropdown-item py-1 js-sub-edit" data-id="' + sid + '"><i class="bi bi-pencil-fill text-teal me-2"></i>Editar condiciones</button></li>' : '')
-                            + (CAN_UPDATE ? '<li><button type="button" class="dropdown-item py-1 js-sub-renew" data-id="' + sid + '"><i class="bi bi-calendar-plus-fill text-success me-2"></i>Renovar periodo</button></li>' : '')
-                            + (CAN_UPDATE ? '<li><button type="button" class="dropdown-item py-1 js-sub-cplan" data-id="' + sid + '"><i class="bi bi-shuffle text-info me-2"></i>Cambiar plan</button></li>' : '')
-                            + (CAN_UPDATE ? '<li><button type="button" class="dropdown-item py-1 js-sub-grace" data-id="' + sid + '"><i class="bi bi-hourglass-split text-warning me-2"></i>Gracia / Excepci&oacute;n</button></li>' : '')
-                            + '    <li><hr class="dropdown-divider my-1"></li>'
-                            + '    <li><a class="dropdown-item py-1" href="crm_saas_hub.pl?mod=cobranza&suscripcion=' + encodeURIComponent(row.ID_SUSCRIPCION) + '"><i class="bi bi-cash-coin text-warning me-2"></i>Adeudos / Registrar pago</a></li>'
-                            + '    <li><a class="dropdown-item py-1" href="crm_saas_hub.pl?mod=comunicaciones&suscripcion=' + encodeURIComponent(row.ID_SUSCRIPCION) + '"><i class="bi bi-envelope-fill text-teal me-2"></i>Enviar recordatorio</a></li>'
-                            + '    <li><a class="dropdown-item py-1" href="crm_expediente.pl?id=' + encodeURIComponent(row.ID_CLIENTE) + '"><i class="bi bi-person-vcard text-primary me-2"></i>Ver expediente cliente</a></li>'
-                            + (CAN_UPDATE ? '<li><hr class="dropdown-divider my-1"></li>' : '')
-                            + (CAN_UPDATE && est === 'Pendiente' ? '<li><button type="button" class="dropdown-item py-1 text-success fw-semibold js-sub-op" data-op="activate" data-id="' + sid + '"><i class="bi bi-play-circle-fill me-2"></i>Activar servicio</button></li>' : '')
-                            + (CAN_UPDATE && est !== 'Suspendida' && est !== 'Cancelada' ? '<li><button type="button" class="dropdown-item py-1 text-danger js-sub-op" data-op="suspend" data-id="' + sid + '"><i class="bi bi-pause-octagon-fill me-2"></i>Suspender</button></li>' : '')
-                            + (CAN_UPDATE && (est === 'Suspendida' || est === 'Vencida') ? '<li><button type="button" class="dropdown-item py-1 text-success fw-semibold js-sub-op" data-op="reactivate" data-id="' + sid + '"><i class="bi bi-arrow-counterclockwise me-2"></i>Reactivar</button></li>' : '')
-                            + (CAN_UPDATE && est !== 'Cancelada' ? '<li><button type="button" class="dropdown-item py-1 text-secondary js-sub-op" data-op="cancel" data-id="' + sid + '"><i class="bi bi-x-circle-fill me-2"></i>Cancelar contrataci&oacute;n</button></li>' : '')
-                            + '  </ul>'
-                            + '</div></div>';
+                            + '<button type="button" class="crm-act-btn crm-act-teal js-sub-drawer" data-id="' + sid + '" title="Ver detalle y acciones en Drawer"><i class="bi bi-layout-sidebar-inset-reverse"></i></button>'
+                            + '<button type="button" class="crm-act-btn crm-act-edit js-sub-menu" data-id="' + sid + '" aria-expanded="false" title="Men&uacute; de acciones"><i class="bi bi-three-dots-vertical"></i></button>'
+                            + '</div>';
                     }
                 }
-            ],
-            drawCallback: function () {
-                if (window.bootstrap && window.bootstrap.Dropdown) {
-                    document.querySelectorAll('#tablaCrmSuscripciones .js-ctx-dropdown').forEach(function (btn) {
-                        window.bootstrap.Dropdown.getOrCreateInstance(btn, {
-                            popperConfig: { strategy: 'fixed' }
-                        });
-                    });
-                }
-            }
+            ]
         });
+    }
+
+    function openSubContextMenu(btn, sub) {
+        if (!window.CrmContextMenu || !sub) return;
+        var est = sub.ESTADO_ADMIN || '';
+        var items = [
+            { label: 'Ver detalle e historial', icon: 'bi-eye text-primary', onClick: function () { openSubDrawer(sub.ID_SUSCRIPCION); } }
+        ];
+        if (CAN_UPDATE) {
+            items.push({ label: 'Editar condiciones', icon: 'bi-pencil-fill text-teal', onClick: function () { openSubModal(sub); } });
+            items.push({ label: 'Renovar periodo', icon: 'bi-calendar-plus-fill text-success', onClick: function () { openRenewModal(sub); } });
+            items.push({ label: 'Cambiar plan', icon: 'bi-shuffle text-info', onClick: function () { openChangePlanModal(sub); } });
+            items.push({ label: 'Gracia / Excepción', icon: 'bi-hourglass-split text-warning', onClick: function () { openGraceModal(sub); } });
+        }
+        items.push({ divider: true });
+        items.push({ label: 'Adeudos / Registrar pago', icon: 'bi-cash-coin text-warning', href: 'crm_saas_hub.pl?mod=cobranza&suscripcion=' + encodeURIComponent(sub.ID_SUSCRIPCION) });
+        items.push({ label: 'Enviar recordatorio', icon: 'bi-envelope-fill text-teal', href: 'crm_saas_hub.pl?mod=comunicaciones&suscripcion=' + encodeURIComponent(sub.ID_SUSCRIPCION) });
+        items.push({ label: 'Ver expediente cliente', icon: 'bi-person-vcard text-primary', href: 'crm_expediente.pl?id=' + encodeURIComponent(sub.ID_CLIENTE) });
+
+        if (CAN_UPDATE) {
+            items.push({ divider: true });
+            if (est === 'Pendiente') {
+                items.push({ label: 'Activar servicio', icon: 'bi-play-circle-fill text-success', cls: 'text-success', onClick: function () { openOpSensibleModal(sub, 'activate'); } });
+            }
+            if (est !== 'Suspendida' && est !== 'Cancelada') {
+                items.push({ label: 'Suspender', icon: 'bi-pause-octagon-fill text-danger', cls: 'text-danger', onClick: function () { openOpSensibleModal(sub, 'suspend'); } });
+            }
+            if (est === 'Suspendida' || est === 'Vencida') {
+                items.push({ label: 'Reactivar', icon: 'bi-arrow-counterclockwise text-success', cls: 'text-success', onClick: function () { openOpSensibleModal(sub, 'reactivate'); } });
+            }
+            if (est !== 'Cancelada') {
+                items.push({ label: 'Cancelar contratación', icon: 'bi-x-circle-fill text-secondary', cls: 'text-secondary', onClick: function () { openOpSensibleModal(sub, 'cancel'); } });
+            }
+        }
+        window.CrmContextMenu.open(btn, items);
     }
 
     function openSubModal(sub) {
@@ -572,34 +573,11 @@
             var drw = ev.target.closest('.js-sub-drawer');
             if (drw) { openSubDrawer(drw.getAttribute('data-id')); return; }
 
-            var ed = ev.target.closest('.js-sub-edit');
-            if (ed) {
-                var s = pageRowsCache.find(function (x) { return x.ID_SUSCRIPCION === ed.getAttribute('data-id'); });
-                if (s) openSubModal(s);
-                return;
-            }
-            var ren = ev.target.closest('.js-sub-renew');
-            if (ren) {
-                var s2 = pageRowsCache.find(function (x) { return x.ID_SUSCRIPCION === ren.getAttribute('data-id'); });
-                if (s2) openRenewModal(s2);
-                return;
-            }
-            var cp = ev.target.closest('.js-sub-cplan');
-            if (cp) {
-                var s3 = pageRowsCache.find(function (x) { return x.ID_SUSCRIPCION === cp.getAttribute('data-id'); });
-                if (s3) openChangePlanModal(s3);
-                return;
-            }
-            var gr = ev.target.closest('.js-sub-grace');
-            if (gr) {
-                var s4 = pageRowsCache.find(function (x) { return x.ID_SUSCRIPCION === gr.getAttribute('data-id'); });
-                if (s4) openGraceModal(s4);
-                return;
-            }
-            var opBtn = ev.target.closest('.js-sub-op');
-            if (opBtn) {
-                var s5 = pageRowsCache.find(function (x) { return x.ID_SUSCRIPCION === opBtn.getAttribute('data-id'); });
-                if (s5) openOpSensibleModal(s5, opBtn.getAttribute('data-op'));
+            var menuBtn = ev.target.closest('.js-sub-menu');
+            if (menuBtn) {
+                ev.stopPropagation();
+                var subObj = pageRowsCache.find(function (x) { return x.ID_SUSCRIPCION === menuBtn.getAttribute('data-id'); });
+                if (subObj) openSubContextMenu(menuBtn, subObj);
             }
         });
 

@@ -58,16 +58,17 @@
             processing: true,
             serverSide: true,
             deferRender: true,
+            autoWidth: false,
             pageLength: 10,
             order: [[1, 'desc']],
             language: { url: '//cdn.datatables.net/plug-ins/1.13.7/i18n/es-ES.json' },
             dom: 'Brt<"crm-dt-footer p-2 p-md-3 d-flex flex-column flex-md-row justify-content-between align-items-center gap-2"i p>',
             buttons: [
-                { extend: 'copy',  exportOptions: { columns: [1, 2, 3, 4, 5, 6, 7, 8, 9] } },
-                { extend: 'excel', title: 'OSpulso CRM - Clientes y Prospectos', exportOptions: { columns: [1, 2, 3, 4, 5, 6, 7, 8, 9] } },
-                { extend: 'csv',   title: 'OSpulso_CRM_Clientes', exportOptions: { columns: [1, 2, 3, 4, 5, 6, 7, 8, 9] } },
-                { extend: 'pdf',   title: 'OSpulso CRM - Clientes y Prospectos', orientation: 'landscape', exportOptions: { columns: [1, 2, 3, 4, 5, 6, 7, 8, 9] } },
-                { extend: 'print', title: 'OSpulso CRM - Clientes y Prospectos', exportOptions: { columns: [1, 2, 3, 4, 5, 6, 7, 8, 9] } }
+                { extend: 'copy',  exportOptions: { columns: [1, 2, 3, 4, 5] } },
+                { extend: 'excel', title: 'OSpulso CRM - Clientes y Prospectos', exportOptions: { columns: [1, 2, 3, 4, 5] } },
+                { extend: 'csv',   title: 'OSpulso_CRM_Clientes', exportOptions: { columns: [1, 2, 3, 4, 5] } },
+                { extend: 'pdf',   title: 'OSpulso CRM - Clientes y Prospectos', orientation: 'landscape', exportOptions: { columns: [1, 2, 3, 4, 5] } },
+                { extend: 'print', title: 'OSpulso CRM - Clientes y Prospectos', exportOptions: { columns: [1, 2, 3, 4, 5] } }
             ],
             initComplete: function () {
                 var slot = document.getElementById('cliExportSlot');
@@ -111,50 +112,40 @@
                     }
                 },
                 {
-                    data: 'ID_CLIENTE',
-                    createdCell: function (td) { td.setAttribute('data-label', 'ID'); },
-                    render: function (id, type, row) {
-                        var sub = row.ID_ORG_SAAS ? '<div class="small text-teal font-monospace">Tenant #' + esc(row.ID_ORG_SAAS) + '</div>' : '';
-                        return '<a href="crm_expediente.pl?id=' + encodeURIComponent(id) + '" class="fw-bold text-navy text-decoration-none font-monospace">' + esc(id) + '</a>' + sub;
-                    }
-                },
-                {
                     data: 'NOMBRE_COMERCIAL',
-                    createdCell: function (td) { td.setAttribute('data-label', 'CLIENTE'); },
+                    createdCell: function (td) { td.setAttribute('data-label', 'CLIENTE / ID'); },
                     render: function (nom, type, row) {
-                        var rfc = row.RFC ? 'RFC: ' + row.RFC : (row.TIPO_CLIENTE || 'Cliente');
+                        var rfc = row.RFC ? ('RFC: ' + row.RFC) : (row.TIPO_CLIENTE || 'Cliente');
+                        var tnt = row.ID_ORG_SAAS ? (' &bull; Tenant #' + row.ID_ORG_SAAS) : '';
                         return '<div class="crm-identity-cell">'
                             + '<span class="crm-row-icon crm-row-icon-org"><i class="bi bi-building"></i></span>'
-                            + '<div class="crm-row-stack">'
-                            + '  <a href="crm_expediente.pl?id=' + encodeURIComponent(row.ID_CLIENTE) + '" class="crm-row-title text-decoration-none">' + esc(nom) + '</a>'
-                            + '  <span class="crm-row-sub">' + esc(rfc) + '</span>'
+                            + '<div class="crm-cell-stack">'
+                            + '  <a href="crm_expediente.pl?id=' + encodeURIComponent(row.ID_CLIENTE) + '" class="crm-cell-main text-decoration-none">' + esc(nom) + '</a>'
+                            + '  <span class="crm-cell-sub font-monospace">' + esc(row.ID_CLIENTE) + ' &bull; ' + esc(rfc) + esc(tnt) + '</span>'
                             + '</div></div>';
                     }
                 },
                 {
                     data: 'CONTACTO_PRINCIPAL',
-                    createdCell: function (td) { td.setAttribute('data-label', 'CONTACTO'); },
+                    createdCell: function (td) { td.setAttribute('data-label', 'CONTACTO Y CANALES'); },
                     render: function (d, type, row) {
-                        return '<div class="small fw-semibold text-dark">' + esc(d) + '</div>'
-                            + '<div class="small text-muted">' + esc(row.EJECUTIVO_NOMBRE || '') + '</div>';
+                        var tel = row.TELEFONO ? (' &bull; ' + esc(row.TELEFONO)) : '';
+                        return '<div class="crm-cell-stack">'
+                            + '<span class="crm-cell-main">' + esc(d) + '</span>'
+                            + '<span class="crm-cell-sub">' + esc(row.CORREO) + tel + '</span>'
+                            + '</div>';
                     }
                 },
                 {
-                    data: 'CORREO',
-                    createdCell: function (td) { td.setAttribute('data-label', 'CORREO'); },
-                    render: function (d) { return '<span class="small text-dark">' + esc(d) + '</span>'; }
-                },
-                {
-                    data: 'TELEFONO',
-                    createdCell: function (td) { td.setAttribute('data-label', 'TELÉFONO'); },
-                    render: function (d) { return '<span class="small text-muted">' + esc(d || '—') + '</span>'; }
-                },
-                {
                     data: 'SUSCRIPCIONES_TOTAL',
-                    createdCell: function (td) { td.setAttribute('data-label', 'SUSCRIPCIONES'); },
+                    createdCell: function (td) { td.setAttribute('data-label', 'SUSCRIPCIONES / VENC.'); },
                     render: function (d, type, row) {
                         var act = row.SUSCRIPCIONES_ACTIVAS || 0;
-                        return '<span class="crm-sem-badge ' + (act > 0 ? 'crm-sem-verde' : 'crm-sem-gris') + '"><i class="bi bi-arrow-repeat"></i>' + esc(act) + ' / ' + esc(d || 0) + '</span>';
+                        var venc = row.PROXIMO_VENCIMIENTO || 'Sin vencimiento';
+                        return '<div class="crm-cell-stack">'
+                            + '<div><span class="crm-sem-badge ' + (act > 0 ? 'crm-sem-verde' : 'crm-sem-gris') + '"><i class="bi bi-arrow-repeat"></i>' + esc(act) + ' / ' + esc(d || 0) + '</span></div>'
+                            + '<span class="crm-cell-sub">Pr&oacute;x: ' + esc(venc) + '</span>'
+                            + '</div>';
                     }
                 },
                 {
@@ -164,16 +155,11 @@
                 },
                 {
                     data: 'SALDO_PENDIENTE',
-                    createdCell: function (td) { td.setAttribute('data-label', 'SALDO PENDIENTE'); },
+                    createdCell: function (td) { td.setAttribute('data-label', 'SALDO PEND.'); },
                     render: function (d) {
                         var n = parseFloat(d || 0);
                         return '<span class="fw-bold ' + (n > 0 ? 'text-danger' : 'text-success') + '">' + money(n) + '</span>';
                     }
-                },
-                {
-                    data: 'PROXIMO_VENCIMIENTO',
-                    createdCell: function (td) { td.setAttribute('data-label', 'PRÓX. VENCIMIENTO'); },
-                    render: function (d) { return '<span class="crm-meta-val">' + esc(d || 'Sin vencimiento') + '</span>'; }
                 },
                 {
                     data: null,
@@ -182,38 +168,35 @@
                     createdCell: function (td) { td.setAttribute('data-label', 'ACCIONES'); },
                     render: function (d, type, row) {
                         var cid = esc(row.ID_CLIENTE);
-                        var urlExp = 'crm_expediente.pl?id=' + encodeURIComponent(row.ID_CLIENTE);
                         return '<div class="crm-actions-wrap">'
                             + '<button type="button" class="crm-act-btn crm-act-teal js-open-drawer" data-id="' + cid + '" title="Consulta r&aacute;pida (Drawer)"><i class="bi bi-layout-sidebar-inset-reverse"></i></button>'
-                            + '<div class="dropdown d-inline-block">'
-                            + '  <button type="button" class="crm-act-btn crm-act-edit js-ctx-dropdown" data-bs-toggle="dropdown" aria-expanded="false" title="Men&uacute; contextual"><i class="bi bi-three-dots-vertical"></i></button>'
-                            + '  <ul class="dropdown-menu dropdown-menu-end shadow-lg border-0 rounded-4 small crm-context-menu">'
-                            + '    <li><a class="dropdown-item py-1" href="' + urlExp + '"><i class="bi bi-person-vcard text-primary me-2"></i>Ver expediente 360&deg;</a></li>'
-                            + (CAN_UPDATE ? '<li><button type="button" class="dropdown-item py-1 js-edit-cli" data-id="' + cid + '"><i class="bi bi-pencil-fill text-teal me-2"></i>Editar cliente</button></li>' : '')
-                            + '    <li><hr class="dropdown-divider my-1"></li>'
-                            + '    <li><a class="dropdown-item py-1" href="' + urlExp + '#tab-suscripciones"><i class="bi bi-arrow-repeat text-success me-2"></i>Ver suscripciones</a></li>'
-                            + '    <li><a class="dropdown-item py-1" href="crm_suscripciones.pl?cliente=' + encodeURIComponent(row.ID_CLIENTE) + '&nuevo=1"><i class="bi bi-plus-circle text-success me-2"></i>Nueva suscripci&oacute;n</a></li>'
-                            + '    <li><a class="dropdown-item py-1" href="' + urlExp + '#tab-cobranza"><i class="bi bi-wallet2 text-warning me-2"></i>Estado de cuenta</a></li>'
-                            + '    <li><a class="dropdown-item py-1" href="crm_saas_hub.pl?mod=cobranza&cliente=' + encodeURIComponent(row.ID_CLIENTE) + '"><i class="bi bi-cash-coin text-warning me-2"></i>Registrar pago</a></li>'
-                            + '    <li><hr class="dropdown-divider my-1"></li>'
-                            + '    <li><a class="dropdown-item py-1" href="crm_saas_hub.pl?mod=comunicaciones&cliente=' + encodeURIComponent(row.ID_CLIENTE) + '"><i class="bi bi-envelope-fill text-teal me-2"></i>Enviar correo</a></li>'
-                            + '    <li><a class="dropdown-item py-1" href="' + urlExp + '#tab-actividad"><i class="bi bi-clock-history text-secondary me-2"></i>Historial / Actividad</a></li>'
-                            + '    <li><a class="dropdown-item py-1" href="crm_saas_hub.pl?mod=tickets&cliente=' + encodeURIComponent(row.ID_CLIENTE) + '"><i class="bi bi-life-preserver text-primary me-2"></i>Crear ticket</a></li>'
-                            + '  </ul>'
-                            + '</div></div>';
+                            + '<button type="button" class="crm-act-btn crm-act-edit js-cli-menu" data-id="' + cid + '" aria-expanded="false" title="Men&uacute; contextual"><i class="bi bi-three-dots-vertical"></i></button>'
+                            + '</div>';
                     }
                 }
-            ],
-            drawCallback: function () {
-                if (window.bootstrap && window.bootstrap.Dropdown) {
-                    document.querySelectorAll('#tablaCrmClientes .js-ctx-dropdown').forEach(function (btn) {
-                        window.bootstrap.Dropdown.getOrCreateInstance(btn, {
-                            popperConfig: { strategy: 'fixed' }
-                        });
-                    });
-                }
-            }
+            ]
         });
+    }
+
+    function openClienteContextMenu(btn, cli) {
+        if (!window.CrmContextMenu || !cli) return;
+        var urlExp = 'crm_expediente.pl?id=' + encodeURIComponent(cli.ID_CLIENTE);
+        var items = [
+            { label: 'Ver expediente 360°', icon: 'bi-person-vcard text-primary', href: urlExp }
+        ];
+        if (CAN_UPDATE) {
+            items.push({ label: 'Editar cliente', icon: 'bi-pencil-fill text-teal', onClick: function () { openClienteModal(cli); } });
+        }
+        items.push({ divider: true });
+        items.push({ label: 'Ver suscripciones', icon: 'bi-arrow-repeat text-success', href: urlExp + '#tab-suscripciones' });
+        items.push({ label: 'Nueva suscripción', icon: 'bi-plus-circle text-success', href: 'crm_suscripciones.pl?cliente=' + encodeURIComponent(cli.ID_CLIENTE) + '&nuevo=1' });
+        items.push({ label: 'Estado de cuenta', icon: 'bi-wallet2 text-warning', href: urlExp + '#tab-cobranza' });
+        items.push({ label: 'Registrar pago', icon: 'bi-cash-coin text-warning', href: 'crm_saas_hub.pl?mod=cobranza&cliente=' + encodeURIComponent(cli.ID_CLIENTE) });
+        items.push({ divider: true });
+        items.push({ label: 'Enviar correo', icon: 'bi-envelope-fill text-teal', href: 'crm_saas_hub.pl?mod=comunicaciones&cliente=' + encodeURIComponent(cli.ID_CLIENTE) });
+        items.push({ label: 'Historial / Actividad', icon: 'bi-clock-history text-secondary', href: urlExp + '#tab-actividad' });
+        items.push({ label: 'Crear ticket', icon: 'bi-life-preserver text-primary', href: 'crm_saas_hub.pl?mod=tickets&cliente=' + encodeURIComponent(cli.ID_CLIENTE) });
+        window.CrmContextMenu.open(btn, items);
     }
 
     function openClienteModal(cli) {
@@ -389,11 +372,11 @@
                 openDrawer(drwBtn.getAttribute('data-id'));
                 return;
             }
-            var edBtn = ev.target.closest('.js-edit-cli');
-            if (edBtn) {
-                var id = edBtn.getAttribute('data-id');
-                var row = pageRowsCache.find(function (x) { return x.ID_CLIENTE === id; });
-                if (row) openClienteModal(row);
+            var menuBtn = ev.target.closest('.js-cli-menu');
+            if (menuBtn) {
+                ev.stopPropagation();
+                var row = pageRowsCache.find(function (x) { return x.ID_CLIENTE === menuBtn.getAttribute('data-id'); });
+                if (row) openClienteContextMenu(menuBtn, row);
             }
         });
 

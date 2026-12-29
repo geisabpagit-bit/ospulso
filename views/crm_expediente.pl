@@ -107,7 +107,7 @@ utils::sub_sidebar::render_sidebar(
 
 print <<HTML;
 <div id="crmExpedienteApp"
-     class="content-wrapper container-mobile-flush p-1 p-md-3"
+     class="content-wrapper container-mobile-flush crm-saas-root p-1 p-md-3"
      data-api-url="../api/crm_clientes_api.pl"
      data-id-cliente="$id_esc"
      data-can-update="$can_update"
@@ -274,20 +274,18 @@ print <<HTML;
 
         <!-- 2. SUSCRIPCIONES -->
         <div class="tab-pane fade" id="tab-suscripciones" role="tabpanel">
-            <div class="card card-mobile-flush shadow-sm crm-table-card">
+            <div class="card card-mobile-flush shadow-sm crm-saas-card">
                 <div class="card-body p-3">
                     <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
                         <h6 class="fw-bold text-navy mb-0"><i class="bi bi-arrow-repeat text-teal me-2"></i>Suscripciones Contratadas (1:N)</h6>
                         <a href="crm_suscripciones.pl?cliente=$id_esc&nuevo=1" class="btn btn-sm btn-blue-deep rounded-pill px-3 fw-bold crm-mobile-touch-btn"><i class="bi bi-plus-circle me-1"></i>Nueva / Gestionar Suscripciones</a>
                     </div>
-                    <div class="table-responsive">
-                        <table class="table table-diamond w-100 m-0 border-0">
+                    <div class="crm-saas-table-wrap">
+                        <table class="table table-diamond crm-saas-table w-100 m-0 border-0">
                             <thead>
                                 <tr>
-                                    <th>ID</th>
-                                    <th>PRODUCTO / PLAN</th>
-                                    <th>INICIO</th>
-                                    <th>VENCIMIENTO</th>
+                                    <th>SUSCRIPCI&Oacute;N / PLAN</th>
+                                    <th>VIGENCIA</th>
                                     <th>IMPORTE</th>
                                     <th>ESTADO ADMIN</th>
                                     <th>ACCESO SAAS</th>
@@ -295,7 +293,7 @@ print <<HTML;
                                 </tr>
                             </thead>
                             <tbody id="expSubsBody">
-                                <tr><td colspan="8" class="text-center py-4 text-muted">Cargando...</td></tr>
+                                <tr><td colspan="6" class="text-center py-4 text-muted">Cargando...</td></tr>
                             </tbody>
                         </table>
                     </div>

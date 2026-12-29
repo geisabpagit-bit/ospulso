@@ -181,10 +181,10 @@ if ($action eq 'list') {
         push @rows_out, $item;
     }
 
-    # Ordenamiento DataTables Server-Side (col 0 es checkbox en UI; col 1..9 son datos)
+    # Ordenamiento DataTables Server-Side (col 0 checkbox; cols 1..5 datos)
     my $order_col = int(_p('order[0][column]', 1));
     my $order_dir = lc(_p('order[0][dir]', 'desc')) eq 'asc' ? 1 : -1;
-    my @col_keys  = qw(ID_CLIENTE ID_CLIENTE NOMBRE_COMERCIAL CONTACTO_PRINCIPAL CORREO TELEFONO SUSCRIPCIONES_TOTAL ESTADO_COMERCIAL SALDO_PENDIENTE PROXIMO_VENCIMIENTO);
+    my @col_keys  = qw(ID_CLIENTE NOMBRE_COMERCIAL CONTACTO_PRINCIPAL SUSCRIPCIONES_TOTAL ESTADO_COMERCIAL SALDO_PENDIENTE);
     my $sort_key  = $col_keys[$order_col] // 'ID_CLIENTE';
 
     @rows_out = sort {
