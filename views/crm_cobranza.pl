@@ -271,12 +271,12 @@ print <<HTML;
 <div class="offcanvas offcanvas-end crm-drawer-panel" tabindex="-1" id="crmCargoDrawer" aria-labelledby="crmDrawerCrgTitle">
     <div class="offcanvas-header crm-drawer-header">
         <div>
-            <h6 class="offcanvas-title fw-bold mb-0" id="crmDrawerCrgTitle">Detalle del Cargo</h6>
-            <small class="text-white-50" id="crmDrawerCrgSub">Cargando...</small>
+            <h6 class="offcanvas-title mb-0" id="crmDrawerCrgTitle">Detalle del Cargo</h6>
+            <span class="crm-drawer-sub" id="crmDrawerCrgSub">Cargando...</span>
         </div>
         <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Cerrar"></button>
     </div>
-    <div class="offcanvas-body bg-light d-flex flex-column gap-3" id="crmDrawerCrgBody">
+    <div class="offcanvas-body crm-drawer-body" id="crmDrawerCrgBody">
         <div class="text-center py-5 text-muted"><div class="spinner-border text-primary"></div></div>
     </div>
 </div>

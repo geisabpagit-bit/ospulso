@@ -29,6 +29,7 @@ use utils::crm_saas_core qw(
     leer_organizaciones_saas_readonly
     leer_config_organizacion_readonly
     obtener_cliente_unificado
+    es_tenant_protegido_satelite
 );
 
 my $sd = check_session();
@@ -55,8 +56,10 @@ my $action = lc(_p('action', 'list'));
 my $perm_req = 'R';
 if ($action eq 'save') {
     $perm_req = _p('id_cliente') ne '' ? 'U' : 'C';
-} elsif ($action =~ /^(change_status|bulk_status|save_contacto|delete_contacto|sync_from_negocios)$/) {
+} elsif ($action =~ /^(change_status|bulk_status|save_contacto|delete_contacto|sync_from_negocios|restore)$/) {
     $perm_req = ($action eq 'delete_contacto') ? 'D' : 'U';
+} elsif ($action =~ /^(soft_delete|hard_delete|delete_preview)$/) {
+    $perm_req = 'D';
 }
 
 my ($ok_rbac, $msg_rbac) = validar_acceso_crm($sd, 'crm_clientes', $perm_req);
@@ -132,24 +135,32 @@ if ($action eq 'list') {
         $saldo_by_cli{$cid} += ($c->{SALDO} // 0) + 0;
     }
 
-    my $f_estado = _p('estado', 'ALL');       # ALL | Prospecto | Activo | Inactivo
+    my $f_estado = _p('estado', 'ALL');       # ALL | Prospecto | Activo | Inactivo | Eliminado
     my $f_desde  = _p('fecha_desde', '');
     my $f_hasta  = _p('fecha_hasta', '');
     my $search   = lc(_p('search[value]', _p('q', '')));
 
-    my ($cnt_all, $cnt_pros, $cnt_act, $cnt_ina) = (0, 0, 0, 0);
+    my ($cnt_all, $cnt_pros, $cnt_act, $cnt_ina, $cnt_elim) = (0, 0, 0, 0, 0);
     my @rows_out = ();
 
     foreach my $cl (@$clientes) {
         next unless _puede_ver_cliente($cl);
 
         my $est = $cl->{ESTADO_COMERCIAL} || 'Prospecto';
-        $cnt_all++;
-        if    ($est eq 'Prospecto') { $cnt_pros++; }
-        elsif ($est eq 'Activo')    { $cnt_act++;  }
-        else                        { $cnt_ina++;  }
+        if ($est eq 'Eliminado') {
+            $cnt_elim++;
+        } else {
+            $cnt_all++;
+            if    ($est eq 'Prospecto') { $cnt_pros++; }
+            elsif ($est eq 'Activo')    { $cnt_act++;  }
+            else                        { $cnt_ina++;  }
+        }
 
-        next if $f_estado ne 'ALL' && lc($est) ne lc($f_estado);
+        if ($f_estado eq 'ALL') {
+            next if $est eq 'Eliminado';
+        } else {
+            next if lc($est) ne lc($f_estado);
+        }
 
         my $freg = substr($cl->{FECHA_REGISTRO} // '', 0, 10);
         next if $f_desde ne '' && $freg ne '' && $freg lt $f_desde;
@@ -160,6 +171,7 @@ if ($action eq 'list') {
         my $s_act = int($sub_stats{$cid}{activas} // 0);
         my $pvenc = $sub_stats{$cid}{prox_venc} // '';
         my $saldo = sprintf('%.2f', ($saldo_by_cli{$cid} // 0) + 0);
+        my $es_sat = es_tenant_protegido_satelite($cl->{ID_ORG_SAAS} // '') ? 1 : 0;
 
         my $item = {
             %$cl,
@@ -168,6 +180,7 @@ if ($action eq 'list') {
             SUSCRIPCIONES_ACTIVAS => $s_act,
             SALDO_PENDIENTE       => $saldo,
             PROXIMO_VENCIMIENTO   => $pvenc,
+            ES_SATELITE_PROTEGIDO => $es_sat,
             BADGE                 => obtener_badge_estado_crm($est),
         };
 
@@ -214,7 +227,7 @@ if ($action eq 'list') {
         draw            => $draw,
         recordsTotal    => $cnt_all,
         recordsFiltered => $filtered,
-        counters        => { all => $cnt_all, prospectos => $cnt_pros, activos => $cnt_act, inactivos => $cnt_ina },
+        counters        => { all => $cnt_all, prospectos => $cnt_pros, activos => $cnt_act, inactivos => $cnt_ina, eliminados => $cnt_elim },
         ejecutivos      => $ej_list,
         data            => \@page,
     });
@@ -314,6 +327,7 @@ if ($action eq 'get') {
             SUSCRIPCIONES_ACTIVAS => $subs_activas,
             SALDO_PENDIENTE       => sprintf('%.2f', $saldo_total),
             PROXIMO_VENCIMIENTO   => $prox_venc,
+            ES_SATELITE_PROTEGIDO => (es_tenant_protegido_satelite($cli->{ID_ORG_SAAS} // '') ? 1 : 0),
             BADGE                 => obtener_badge_estado_crm($cli->{ESTADO_COMERCIAL} || 'Prospecto'),
         },
         perfil         => $perf,
@@ -792,6 +806,398 @@ if ($action eq 'sync_from_negocios') {
         importados => $importados,
         omitidos   => $omitidos,
         message    => "Sincronización solo-lectura completada: $importados cliente(s) importado(s), $omitidos ya existente(s)."
+    });
+}
+
+# ==============================================================================
+# 7. BORRADO SOFT (ARCHIVADO REVERSIBLE) Y RESTAURACIÓN
+# ==============================================================================
+if ($action eq 'soft_delete') {
+    my $id_cli     = _p('id_cliente');
+    my $motivo     = _p('motivo');
+    my $canc_subs  = _p('cancelar_suscripciones', '0') eq '1' ? 1 : 0;
+
+    _json_out({ status => 'error', message => 'ID de cliente y motivo obligatorio son requeridos.' })
+        unless $id_cli ne '' && length($motivo) >= 4;
+
+    my $rows  = leer_crm_tabla('crm_clientes.dat');
+    my $found = 0;
+    my ($prev_est, $nom_cli, $id_org_v) = ('', '', '');
+
+    foreach my $r (@$rows) {
+        if (($r->[0] // '') eq $id_cli) {
+            if (!$is_global && ($r->[9] // '') ne $id_usuario) {
+                _json_out({ status => 'error', code => 403, message => 'Solo puede archivar clientes de su cartera.' });
+            }
+            $prev_est = $r->[8] // '';
+            $nom_cli  = $r->[2] // $id_cli;
+            $id_org_v = $r->[10] // '';
+            $r->[8]   = 'Eliminado';
+            $r->[13]  = $ahora;
+            $found    = 1;
+            last;
+        }
+    }
+    _json_out({ status => 'error', message => 'Cliente no encontrado.' }) unless $found;
+
+    reescribir_crm_tabla('crm_clientes.dat', $rows);
+
+    # Cancelar suscripciones CRM si se solicitó (salvo tenant satélite productivo blindado)
+    my $subs_canceladas = 0;
+    if ($canc_subs && !es_tenant_protegido_satelite($id_org_v)) {
+        my $srows = leer_crm_tabla('crm_suscripciones.dat');
+        my $mod_s = 0;
+        foreach my $sr (@$srows) {
+            if (($sr->[1] // '') eq $id_cli && ($sr->[12] // '') !~ /^(Cancelada|Finalizada)$/) {
+                $sr->[12] = 'Cancelada';
+                $sr->[15] = "Baja Soft de cliente: $motivo";
+                $sr->[18] = $ahora;
+                $subs_canceladas++;
+                $mod_s = 1;
+            }
+        }
+        reescribir_crm_tabla('crm_suscripciones.dat', $srows) if $mod_s;
+    }
+
+    registrar_auditoria_crm(
+        usuario => $usuario, rol => $role, entidad => 'CLIENTE',
+        id_entidad => $id_cli, accion => 'SOFT_DELETE', motivo => $motivo,
+        detalle => {
+            nombre => $nom_cli, estado_anterior => $prev_est, id_org_saas => $id_org_v,
+            satelite_protegido => es_tenant_protegido_satelite($id_org_v) ? 1 : 0,
+            suscripciones_canceladas => $subs_canceladas
+        }
+    );
+
+    _json_out({
+        status  => 'success',
+        message => "Cliente '$nom_cli' enviado a papelera (Soft Delete). Ningún archivo ni tabla de organización fue eliminado."
+    });
+}
+
+if ($action eq 'restore') {
+    my $id_cli  = _p('id_cliente');
+    my $destino = _p('estado_destino', 'Prospecto');
+    my $motivo  = _p('motivo', 'Restauración desde papelera Soft Delete');
+    $destino = 'Prospecto' unless $destino =~ /^(Prospecto|Activo|Inactivo)$/;
+
+    _json_out({ status => 'error', message => 'ID de cliente requerido.' }) unless $id_cli ne '';
+
+    my $rows  = leer_crm_tabla('crm_clientes.dat');
+    my $found = 0;
+    my $nom   = '';
+    foreach my $r (@$rows) {
+        if (($r->[0] // '') eq $id_cli) {
+            if (!$is_global && ($r->[9] // '') ne $id_usuario) {
+                _json_out({ status => 'error', code => 403, message => 'Solo puede restaurar clientes de su cartera.' });
+            }
+            $nom    = $r->[2] // $id_cli;
+            $r->[8] = $destino;
+            $r->[13] = $ahora;
+            $found  = 1;
+            last;
+        }
+    }
+    _json_out({ status => 'error', message => 'Cliente no encontrado.' }) unless $found;
+    reescribir_crm_tabla('crm_clientes.dat', $rows);
+
+    registrar_auditoria_crm(
+        usuario => $usuario, rol => $role, entidad => 'CLIENTE',
+        id_entidad => $id_cli, accion => 'RESTORE', motivo => $motivo,
+        detalle => { nombre => $nom, estado_destino => $destino }
+    );
+    _json_out({ status => 'success', message => "Cliente '$nom' restaurado a estado '$destino'." });
+}
+
+# ==============================================================================
+# 8. PREVIEW DE IMPACTO Y BORRADO HARD INTEGRAL (SOLO ADMINISTRADOR GLOBAL)
+#    Incluye árbol de organización, bóveda multitenant, archivos y tablas CRM.
+#    CANDADO INMUTABLE: Prohíbe tocar #723800, #965257 y matriz 0.
+# ==============================================================================
+sub _inspeccionar_impacto_cliente {
+    my ($id_cli) = @_;
+    my $all_c = leer_crm_tabla_hashes('crm_clientes.dat');
+    my ($cli) = grep { ($_->{ID_CLIENTE} // '') eq $id_cli } @$all_c;
+    return undef unless $cli;
+
+    my $id_org    = $cli->{ID_ORG_SAAS} // '';
+    my $protegido = es_tenant_protegido_satelite($id_org) ? 1 : 0;
+
+    my $cnt_ctc  = scalar(grep { ($_->{ID_CLIENTE} // '') eq $id_cli } @{ leer_crm_tabla_hashes('crm_contactos.dat') });
+    my $cnt_sub  = scalar(grep { ($_->{ID_CLIENTE} // '') eq $id_cli } @{ leer_crm_tabla_hashes('crm_suscripciones.dat') });
+    my $cnt_crg  = scalar(grep { ($_->{ID_CLIENTE} // '') eq $id_cli } @{ leer_crm_tabla_hashes('crm_cargos.dat') });
+    my $cnt_pag  = scalar(grep { ($_->{ID_CLIENTE} // '') eq $id_cli } @{ leer_crm_tabla_hashes('crm_pagos.dat') });
+    my $cnt_cmp  = scalar(grep { ($_->{ID_CLIENTE} // '') eq $id_cli } @{ leer_crm_tabla_hashes('crm_comprobantes.dat') });
+    my $cnt_tkt  = scalar(grep { ($_->{ID_CLIENTE} // '') eq $id_cli } @{ leer_crm_tabla_hashes('crm_tickets.dat') });
+    my $cnt_com  = scalar(grep { ($_->{ID_CLIENTE} // '') eq $id_cli } @{ leer_crm_tabla_hashes('crm_comunicaciones_log.dat') });
+
+    my %org_imp = (
+        existe               => 0,
+        id_org               => $id_org,
+        sucursales           => [],
+        bovedas              => [],
+        pacientes            => 0,
+        usuarios             => 0,
+        archivos_org         => [],
+        clues_exclusivo      => [],
+        estudios_rx_dirs     => 0,
+        archivos_pac_dirs    => 0,
+        odontogramas_json    => 0,
+        consentimientos_json => 0,
+        tablas_boveda        => 0,
+    );
+
+    if ($id_org ne '' && !$protegido) {
+        my $dat_dir  = File::Spec->catdir($FindBin::Bin, '..', 'dat');
+        my $neg_file = File::Spec->catfile($dat_dir, 'negocios.dat');
+        my %ids_org  = ($id_org => 1);
+        my %clues_obj = ();
+        my %clues_aje = ();
+
+        if (-e $neg_file && open(my $nf, '<:encoding(UTF-8)', $neg_file)) {
+            <$nf>;
+            while (my $ln = <$nf>) {
+                $ln =~ s/\r?\n$//;
+                next if $ln =~ /^\s*$/;
+                my @c = split(/\|/, $ln, -1);
+                my $nid  = $c[0] // ''; $nid =~ s/^\s+|\s+$//g;
+                my $nmat = $c[2] // '0'; $nmat =~ s/^\s+|\s+$//g;
+                my $clue = $c[18] // ''; $clue =~ s/[^A-Za-z0-9_-]//g;
+                if ($nid eq $id_org || $nmat eq $id_org) {
+                    $org_imp{existe} = 1;
+                    $ids_org{$nid} = 1 if $nid ne '';
+                    push @{$org_imp{sucursales}}, { id => $nid, nombre => ($c[1] // '') } if $nid ne $id_org;
+                    $clues_obj{$clue} = 1 if $clue ne '' && $clue ne '0';
+                } elsif ($clue ne '' && $clue ne '0') {
+                    $clues_aje{$clue} = 1;
+                }
+            }
+            close($nf);
+        }
+
+        my %ids_pac = ();
+        for my $oid (sort keys %ids_org) {
+            my $t_dir = File::Spec->catdir($dat_dir, 'tenants', $oid);
+            if (-d $t_dir) {
+                push @{$org_imp{bovedas}}, "dat/tenants/$oid/";
+                if (opendir(my $dh, $t_dir)) {
+                    my @f = grep { /\.dat$/ } readdir($dh);
+                    closedir($dh);
+                    $org_imp{tablas_boveda} += scalar(@f);
+                }
+                my $t_pac = File::Spec->catfile($t_dir, 'pacientes.dat');
+                if (-e $t_pac && open(my $pf, '<:encoding(UTF-8)', $t_pac)) {
+                    <$pf>;
+                    while (my $ln = <$pf>) {
+                        $ln =~ s/\r?\n$//;
+                        next if $ln =~ /^\s*$/;
+                        my ($pid) = split(/\|/, $ln, 2);
+                        $ids_pac{$pid} = 1 if defined $pid && $pid ne '';
+                    }
+                    close($pf);
+                }
+            }
+            for my $fname (
+                "productos_${oid}.dat", "servicios_${oid}.dat", "catalogo_odontograma_${oid}.dat",
+                "contadores_recibos_privados_${oid}.dat", "agenda_config_sucursal_${oid}.dat",
+                "permisos_roles_${oid}.dat", "permisos_usuarios_${oid}.dat"
+            ) {
+                push @{$org_imp{archivos_org}}, $fname if -e File::Spec->catfile($dat_dir, $fname);
+            }
+        }
+
+        my $usr_file = File::Spec->catfile($dat_dir, 'usuarios.dat');
+        if (-e $usr_file && open(my $uf, '<:encoding(UTF-8)', $usr_file)) {
+            <$uf>;
+            while (my $ln = <$uf>) {
+                $ln =~ s/\r?\n$//;
+                next if $ln =~ /^\s*$/;
+                my @u = split(/!/, $ln, -1);
+                next unless @u >= 7;
+                my ($uo, $us) = split(/:/, $u[6] // '');
+                $org_imp{usuarios}++ if $ids_org{$uo // ''} || $ids_org{$us // ''};
+            }
+            close($uf);
+        }
+
+        $org_imp{pacientes} = scalar(keys %ids_pac);
+        for my $pid (keys %ids_pac) {
+            $org_imp{estudios_rx_dirs}++     if -d File::Spec->catdir($dat_dir, 'estudiosRX', $pid);
+            $org_imp{archivos_pac_dirs}++    if -d File::Spec->catdir($dat_dir, 'archivos_pacientes', $pid);
+            $org_imp{odontogramas_json}++    if -e File::Spec->catfile($dat_dir, 'odontogramas', "paciente_${pid}.json");
+            $org_imp{consentimientos_json}++ if -e File::Spec->catfile($dat_dir, 'consentimientos', "paciente_${pid}.json");
+        }
+        for my $clue (sort keys %clues_obj) {
+            next if $clues_aje{$clue};
+            push @{$org_imp{clues_exclusivo}}, $clue if -d File::Spec->catdir($dat_dir, 'catalogos_CLUE', $clue);
+        }
+    }
+
+    return {
+        id_cliente            => $id_cli,
+        nombre                => $cli->{NOMBRE_COMERCIAL} // $id_cli,
+        estado_comercial      => $cli->{ESTADO_COMERCIAL} // '',
+        id_org_saas           => $id_org,
+        es_satelite_protegido => $protegido,
+        crm                   => {
+            contactos      => $cnt_ctc,
+            suscripciones  => $cnt_sub,
+            cargos         => $cnt_crg,
+            pagos          => $cnt_pag,
+            comprobantes   => $cnt_cmp,
+            tickets        => $cnt_tkt,
+            comunicaciones => $cnt_com,
+        },
+        organizacion => \%org_imp,
+    };
+}
+
+if ($action eq 'delete_preview') {
+    _json_out({ status => 'error', code => 403, message => 'Solo Administrador Global puede ejecutar análisis de borrado Hard.' })
+        unless $is_global;
+    my $id_cli = _p('id_cliente');
+    _json_out({ status => 'error', message => 'ID de cliente requerido.' }) unless $id_cli ne '';
+
+    my $imp = _inspeccionar_impacto_cliente($id_cli);
+    _json_out({ status => 'error', message => 'Cliente no encontrado.' }) unless $imp;
+
+    _json_out({ status => 'success', impacto => $imp });
+}
+
+if ($action eq 'hard_delete') {
+    _json_out({ status => 'error', code => 403, message => 'Solo Administrador Global puede ejecutar un borrado Hard definitivo.' })
+        unless $is_global;
+
+    my $id_cli         = _p('id_cliente');
+    my $confirm_folio  = uc(_p('confirm_folio'));
+    my $motivo         = _p('motivo');
+    my $purgar_tenant  = _p('purgar_tenant', '1') eq '1' ? 1 : 0;
+    my $crear_respaldo = _p('crear_respaldo', '1') eq '1' ? 1 : 0;
+
+    _json_out({ status => 'error', message => 'ID de cliente y motivo detallado son obligatorios.' })
+        unless $id_cli ne '' && length($motivo) >= 5;
+    _json_out({ status => 'error', message => "Confirmación inválida: debe escribir exactamente '$id_cli'." })
+        unless $confirm_folio eq uc($id_cli);
+
+    my $imp = _inspeccionar_impacto_cliente($id_cli);
+    _json_out({ status => 'error', message => 'Cliente no encontrado.' }) unless $imp;
+
+    my $id_org = $imp->{id_org_saas} // '';
+    if (es_tenant_protegido_satelite($id_org)) {
+        _json_out({
+            status  => 'error',
+            code    => 'TENANT_PRODUCCION_PROTEGIDO',
+            message => "BLOQUEO DE SEGURIDAD: El Tenant #$id_org está protegido en Modo Satélite de Producción (#723800 / #965257). El borrado Hard está permanentemente prohibido para este cliente."
+        });
+    }
+
+    my $offb_res = undef;
+    my $consent_purgados = 0;
+
+    if ($id_org ne '' && $purgar_tenant) {
+        my $dat_dir = File::Spec->catdir($FindBin::Bin, '..', 'dat');
+        # Recolectar IDs de pacientes antes de purgar la bóveda para limpiar también dat/consentimientos/paciente_<pid>.json
+        my @pids_consent = ();
+        my $t_pac = File::Spec->catfile($dat_dir, 'tenants', $id_org, 'pacientes.dat');
+        if (-e $t_pac && open(my $pf, '<:encoding(UTF-8)', $t_pac)) {
+            <$pf>;
+            while (my $ln = <$pf>) {
+                $ln =~ s/\r?\n$//;
+                my ($pid) = split(/\|/, $ln, 2);
+                push @pids_consent, $pid if defined $pid && $pid ne '';
+            }
+            close($pf);
+        }
+
+        require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'org_offboarding_utils.pl');
+        $offb_res = utils::org_offboarding_utils::purgar_organizacion_integral(
+            id_org         => $id_org,
+            usuario        => $usuario,
+            crear_respaldo => $crear_respaldo,
+        );
+        unless ($offb_res && $offb_res->{ok}) {
+            _json_out({
+                status  => 'error',
+                message => 'Error al purgar la organización vinculada: ' . ($offb_res->{error} // 'falla desconocida')
+            });
+        }
+
+        for my $pid (@pids_consent) {
+            my $cf = File::Spec->catfile($dat_dir, 'consentimientos', "paciente_${pid}.json");
+            if (-e $cf && unlink($cf)) {
+                $consent_purgados++;
+            }
+        }
+    }
+
+    # Purga atómica en todas las tablas operativas de /dat/crm/ (preservando crm_auditoria.dat)
+    my %crm_purg = ();
+    my @pag_ids_del = ();
+    my @tkt_ids_del = ();
+
+    for my $p (@{ leer_crm_tabla_hashes('crm_pagos.dat') }) {
+        push @pag_ids_del, $p->{ID_PAGO} if ($p->{ID_CLIENTE} // '') eq $id_cli;
+    }
+    for my $t (@{ leer_crm_tabla_hashes('crm_tickets.dat') }) {
+        push @tkt_ids_del, $t->{ID_TICKET} if ($t->{ID_CLIENTE} // '') eq $id_cli;
+    }
+    my %pag_set = map { $_ => 1 } @pag_ids_del;
+    my %tkt_set = map { $_ => 1 } @tkt_ids_del;
+
+    my @crm_specs = (
+        [ 'crm_clientes.dat',            0, sub { ($_[0]->[0] // '') eq $id_cli } ],
+        [ 'crm_clientes_perfil.dat',     0, sub { ($_[0]->[0] // '') eq $id_cli } ],
+        [ 'crm_contactos.dat',           1, sub { ($_[0]->[1] // '') eq $id_cli } ],
+        [ 'crm_suscripciones.dat',       1, sub { ($_[0]->[1] // '') eq $id_cli } ],
+        [ 'crm_cargos.dat',              1, sub { ($_[0]->[1] // '') eq $id_cli } ],
+        [ 'crm_pagos.dat',               1, sub { ($_[0]->[1] // '') eq $id_cli } ],
+        [ 'crm_aplicaciones_pago.dat',   1, sub { $pag_set{$_[0]->[1] // ''} ? 1 : 0 } ],
+        [ 'crm_comprobantes.dat',        3, sub { ($_[0]->[3] // '') eq $id_cli } ],
+        [ 'crm_comunicaciones_log.dat',  1, sub { ($_[0]->[1] // '') eq $id_cli } ],
+        [ 'crm_tickets.dat',             1, sub { ($_[0]->[1] // '') eq $id_cli } ],
+        [ 'crm_ticket_seguimientos.dat', 1, sub { $tkt_set{$_[0]->[1] // ''} ? 1 : 0 } ],
+        [ 'crm_access_log.dat',          2, sub { ($_[0]->[2] // '') eq $id_cli } ],
+    );
+
+    for my $sp (@crm_specs) {
+        my ($tbl, undef, $pred) = @$sp;
+        my $trows = leer_crm_tabla($tbl);
+        my @kept  = ();
+        my $rem   = 0;
+        for my $r (@$trows) {
+            if ($pred->($r)) { $rem++; }
+            else             { push @kept, $r; }
+        }
+        if ($rem > 0) {
+            reescribir_crm_tabla($tbl, \@kept);
+            $crm_purg{$tbl} = $rem;
+        }
+    }
+
+    registrar_auditoria_crm(
+        usuario => $usuario, rol => $role, entidad => 'CLIENTE',
+        id_entidad => $id_cli, accion => 'HARD_DELETE', motivo => $motivo,
+        detalle => {
+            nombre              => $imp->{nombre},
+            id_org_saas         => $id_org,
+            purgo_organizacion  => ($offb_res ? 1 : 0),
+            respaldo_custodia   => ($offb_res ? ($offb_res->{respaldo} // '') : ''),
+            consentimientos_del => $consent_purgados,
+            crm_purgados        => \%crm_purg,
+            org_stats           => ($offb_res ? $offb_res->{stats} : {}),
+        }
+    );
+
+    my $extra_msg = $offb_res
+        ? " Organización #$id_org eliminada íntegramente (Custodia NOM-004: " . ($offb_res->{respaldo} || 'sin respaldo') . ")."
+        : '';
+
+    _json_out({
+        status    => 'success',
+        respaldo  => ($offb_res ? ($offb_res->{respaldo} // '') : ''),
+        crm_stats => \%crm_purg,
+        org_stats => ($offb_res ? $offb_res->{stats} : undef),
+        message   => "Eliminación definitiva (Hard Delete) de '$imp->{nombre}' ($id_cli) completada sin residuos.$extra_msg"
     });
 }
 

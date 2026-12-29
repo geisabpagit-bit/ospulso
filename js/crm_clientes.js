@@ -10,6 +10,7 @@
 
     var API_URL     = root.dataset.apiUrl || '../api/crm_clientes_api.pl';
     var CAN_UPDATE  = root.dataset.canUpdate === '1';
+    var CAN_DELETE  = root.dataset.canDelete === '1';
     var IS_GLOBAL   = root.dataset.isGlobal === '1';
     var EDITAR_INIT = root.dataset.editarInit || '';
 
@@ -356,6 +357,8 @@
                         document.getElementById('cntCliPros').textContent  = json.counters.prospectos || 0;
                         document.getElementById('cntCliAct').textContent   = json.counters.activos || 0;
                         document.getElementById('cntCliIna').textContent   = json.counters.inactivos || 0;
+                        var elElim = document.getElementById('cntCliElim');
+                        if (elElim) elElim.textContent = json.counters.eliminados || 0;
                         document.getElementById('kpiCliTotal').textContent = json.counters.all || 0;
                         document.getElementById('kpiCliPros').textContent  = json.counters.prospectos || 0;
                         document.getElementById('kpiCliAct').textContent   = json.counters.activos || 0;
@@ -384,10 +387,13 @@
                     render: function (nom, type, row) {
                         var rfc = row.RFC ? ('RFC: ' + row.RFC) : (row.TIPO_CLIENTE || 'Cliente');
                         var tnt = row.ID_ORG_SAAS ? (' &bull; Tenant #' + row.ID_ORG_SAAS) : '';
+                        var sat = row.ES_SATELITE_PROTEGIDO
+                            ? ' <span class="badge bg-info-subtle text-navy border border-info-subtle rounded-pill ms-1" title="Tenant Productivo Blindado (Modo Satélite)"><i class="bi bi-shield-lock-fill me-1"></i>Sat&eacute;lite</span>'
+                            : '';
                         return '<div class="crm-identity-cell">'
                             + '<span class="crm-row-icon crm-row-icon-org"><i class="bi bi-building"></i></span>'
                             + '<div class="crm-cell-stack">'
-                            + '  <a href="crm_expediente.pl?id=' + encodeURIComponent(row.ID_CLIENTE) + '" class="crm-cell-main text-decoration-none">' + esc(nom) + '</a>'
+                            + '  <span><a href="crm_expediente.pl?id=' + encodeURIComponent(row.ID_CLIENTE) + '" class="crm-cell-main text-decoration-none">' + esc(nom) + '</a>' + sat + '</span>'
                             + '  <span class="crm-cell-sub font-monospace">' + esc(row.ID_CLIENTE) + ' &bull; ' + esc(rfc) + esc(tnt) + '</span>'
                             + '</div></div>';
                     }
@@ -447,23 +453,157 @@
 
     function openClienteContextMenu(btn, cli) {
         if (!window.CrmContextMenu || !cli) return;
-        var urlExp = 'crm_expediente.pl?id=' + encodeURIComponent(cli.ID_CLIENTE);
-        var items = [
+        var urlExp   = 'crm_expediente.pl?id=' + encodeURIComponent(cli.ID_CLIENTE);
+        var esElim   = (cli.ESTADO_COMERCIAL === 'Eliminado');
+        var esSat    = !!cli.ES_SATELITE_PROTEGIDO;
+        var items    = [
             { label: 'Ver expediente 360°', icon: 'bi-person-vcard text-primary', href: urlExp }
         ];
-        if (CAN_UPDATE) {
+        if (CAN_UPDATE && !esElim) {
             items.push({ label: 'Editar en Configurador SaaS', icon: 'bi-pencil-fill text-teal', onClick: function () { editarClienteFullPage(cli.ID_CLIENTE); } });
         }
-        items.push({ divider: true });
-        items.push({ label: 'Ver suscripciones', icon: 'bi-arrow-repeat text-success', href: urlExp + '#tab-suscripciones' });
-        items.push({ label: 'Nueva suscripción', icon: 'bi-plus-circle text-success', href: 'crm_suscripciones.pl?cliente=' + encodeURIComponent(cli.ID_CLIENTE) + '&nuevo=1' });
-        items.push({ label: 'Estado de cuenta', icon: 'bi-wallet2 text-warning', href: urlExp + '#tab-cobranza' });
-        items.push({ label: 'Registrar pago', icon: 'bi-cash-coin text-warning', href: 'crm_cobranza.pl?cliente=' + encodeURIComponent(cli.ID_CLIENTE) });
-        items.push({ divider: true });
-        items.push({ label: 'Enviar correo', icon: 'bi-envelope-fill text-teal', href: 'crm_saas_hub.pl?mod=comunicaciones&cliente=' + encodeURIComponent(cli.ID_CLIENTE) });
-        items.push({ label: 'Historial / Actividad', icon: 'bi-clock-history text-secondary', href: urlExp + '#tab-actividad' });
-        items.push({ label: 'Crear ticket', icon: 'bi-life-preserver text-primary', href: 'crm_saas_hub.pl?mod=tickets&cliente=' + encodeURIComponent(cli.ID_CLIENTE) });
+        if (!esElim) {
+            items.push({ divider: true });
+            items.push({ label: 'Ver suscripciones', icon: 'bi-arrow-repeat text-success', href: urlExp + '#tab-suscripciones' });
+            items.push({ label: 'Nueva suscripción', icon: 'bi-plus-circle text-success', href: 'crm_suscripciones.pl?cliente=' + encodeURIComponent(cli.ID_CLIENTE) + '&nuevo=1' });
+            items.push({ label: 'Estado de cuenta', icon: 'bi-wallet2 text-warning', href: urlExp + '#tab-cobranza' });
+            items.push({ label: 'Registrar pago', icon: 'bi-cash-coin text-warning', href: 'crm_cobranza.pl?cliente=' + encodeURIComponent(cli.ID_CLIENTE) });
+            items.push({ divider: true });
+            items.push({ label: 'Enviar correo', icon: 'bi-envelope-fill text-teal', href: 'crm_saas_hub.pl?mod=comunicaciones&cliente=' + encodeURIComponent(cli.ID_CLIENTE) });
+            items.push({ label: 'Historial / Actividad', icon: 'bi-clock-history text-secondary', href: urlExp + '#tab-actividad' });
+            items.push({ label: 'Crear ticket', icon: 'bi-life-preserver text-primary', href: 'crm_saas_hub.pl?mod=tickets&cliente=' + encodeURIComponent(cli.ID_CLIENTE) });
+        }
+        if (CAN_DELETE || (esElim && CAN_UPDATE)) {
+            items.push({ divider: true });
+            if (esElim && CAN_UPDATE) {
+                items.push({ label: 'Restaurar cliente', icon: 'bi-arrow-counterclockwise text-success', cls: 'text-success', onClick: function () { restaurarCliente(cli); } });
+            } else if (!esElim && CAN_DELETE) {
+                items.push({ label: 'Archivar / Eliminar (Soft)', icon: 'bi-archive text-warning', onClick: function () { openSoftDeleteModal(cli); } });
+            }
+            if (IS_GLOBAL && CAN_DELETE) {
+                if (esSat) {
+                    items.push({ label: 'Hard Delete bloqueado (Satélite)', icon: 'bi-shield-lock-fill text-muted', onClick: function () {
+                        Swal.fire('Tenant de Producción Blindado', 'El Tenant #' + cli.ID_ORG_SAAS + ' opera en Modo Satélite Protegido. El borrado Hard está permanentemente deshabilitado para proteger su operación productiva.', 'info');
+                    } });
+                } else {
+                    items.push({ label: 'Eliminar definitivamente (Hard)', icon: 'bi-trash3-fill text-danger', cls: 'text-danger', onClick: function () { openHardDeleteModal(cli); } });
+                }
+            }
+        }
         window.CrmContextMenu.open(btn, items);
+    }
+
+    function openSoftDeleteModal(cli) {
+        var form = document.getElementById('formSoftDeleteCli');
+        if (!form || !cli) return;
+        form.reset();
+        document.getElementById('sd_id_cliente').value = cli.ID_CLIENTE;
+        document.getElementById('sd_subtitle').textContent = cli.NOMBRE_COMERCIAL + ' (' + cli.ID_CLIENTE + ')';
+        var esSat = !!cli.ES_SATELITE_PROTEGIDO;
+        document.getElementById('sd_satelite_aviso').classList.toggle('d-none', !esSat);
+        document.getElementById('sd_wrap_canc_subs').classList.toggle('d-none', esSat);
+        bootstrap.Modal.getOrCreateInstance(document.getElementById('modalSoftDeleteCli')).show();
+    }
+
+    function restaurarCliente(cli) {
+        Swal.fire({
+            title: 'Restaurar cliente',
+            text: 'Seleccione el estado comercial al que regresará ' + cli.NOMBRE_COMERCIAL + ':',
+            input: 'select',
+            inputOptions: { Prospecto: 'Prospecto', Activo: 'Activo', Inactivo: 'Inactivo' },
+            inputValue: 'Prospecto',
+            showCancelButton: true,
+            confirmButtonColor: '#0A2A66',
+            confirmButtonText: 'Restaurar',
+            cancelButtonText: 'Cancelar'
+        }).then(function (r) {
+            if (!r.isConfirmed) return;
+            var fd = new FormData();
+            fd.append('action', 'restore');
+            fd.append('id_cliente', cli.ID_CLIENTE);
+            fd.append('estado_destino', r.value || 'Prospecto');
+            fetch(API_URL, { method: 'POST', body: fd, credentials: 'same-origin' })
+                .then(function (res) { return res.json(); })
+                .then(function (d) {
+                    if (d.status === 'success') {
+                        Swal.fire({ icon: 'success', title: d.message, timer: 1400, showConfirmButton: false });
+                        if (dtClientes) dtClientes.ajax.reload(null, false);
+                    } else {
+                        Swal.fire('Error', d.message, 'error');
+                    }
+                });
+        });
+    }
+
+    function openHardDeleteModal(cli) {
+        var form = document.getElementById('formHardDeleteCli');
+        if (!form || !cli) return;
+        form.reset();
+        document.getElementById('hd_id_cliente').value = cli.ID_CLIENTE;
+        document.getElementById('hd_subtitle').textContent = cli.NOMBRE_COMERCIAL + ' (' + cli.ID_CLIENTE + ')';
+        document.getElementById('hd_folio_expected').textContent = cli.ID_CLIENTE;
+        document.getElementById('hd_confirm_folio').setAttribute('placeholder', cli.ID_CLIENTE);
+        document.getElementById('hd_controls_wrap').classList.add('d-none');
+        document.getElementById('btnConfirmHardDelete').disabled = true;
+        var box = document.getElementById('hd_impact_box');
+        box.innerHTML = '<div class="text-center py-3"><div class="spinner-border spinner-border-sm text-danger me-2"></div>Inspeccionando &aacute;rbol de directorios y tablas vinculadas...</div>';
+        bootstrap.Modal.getOrCreateInstance(document.getElementById('modalHardDeleteCli')).show();
+
+        fetch(API_URL + '?action=delete_preview&id_cliente=' + encodeURIComponent(cli.ID_CLIENTE), { credentials: 'same-origin' })
+            .then(function (r) { return r.json(); })
+            .then(function (res) {
+                if (res.status !== 'success') {
+                    box.innerHTML = '<div class="alert alert-danger mb-0">' + esc(res.message || 'No se pudo analizar el impacto.') + '</div>';
+                    return;
+                }
+                var imp = res.impacto;
+                if (imp.es_satelite_protegido) {
+                    box.innerHTML = '<div class="alert alert-info border-0 rounded-3 mb-0">'
+                        + '<i class="bi bi-shield-lock-fill me-2"></i><strong>BLOQUEO DE PRODUCCI&Oacute;N ACTIVO:</strong> El Tenant <code>#' + esc(imp.id_org_saas) + '</code> est&aacute; protegido en Modo Sat&eacute;lite (#723800 / #965257). El borrado Hard est&aacute; permanentemente deshabilitado. Utilice &uacute;nicamente Borrado Soft si desea archivar su ficha en el CRM.'
+                        + '</div>';
+                    return;
+                }
+
+                var crm = imp.crm || {};
+                var org = imp.organizacion || {};
+                var html = '<div class="alert alert-danger border-0 rounded-3 mb-2">'
+                    + '<i class="bi bi-exclamation-octagon-fill me-2"></i>Esta operaci&oacute;n es <strong>irreversible</strong>. Se eliminar&aacute;n los siguientes elementos:</div>';
+                html += '<div class="row g-2">';
+                html += '<div class="col-md-6"><div class="border rounded-3 p-2 bg-light h-100">'
+                    + '<div class="small text-navy mb-1"><strong>1. B&oacute;veda CRM (<code>dat/crm/</code>)</strong></div>'
+                    + '<ul class="mb-0 ps-3 small">'
+                    + '<li>Ficha comercial y perfil t&eacute;cnico SaaS</li>'
+                    + '<li>Contactos: ' + esc(crm.contactos || 0) + ' &bull; Suscripciones: ' + esc(crm.suscripciones || 0) + '</li>'
+                    + '<li>Cargos: ' + esc(crm.cargos || 0) + ' &bull; Pagos: ' + esc(crm.pagos || 0) + ' &bull; Comprobantes: ' + esc(crm.comprobantes || 0) + '</li>'
+                    + '<li>Tickets: ' + esc(crm.tickets || 0) + ' &bull; Correos log: ' + esc(crm.comunicaciones || 0) + '</li>'
+                    + '</ul></div></div>';
+
+                if (imp.id_org_saas && org.existe) {
+                    html += '<div class="col-md-6"><div class="border border-danger-subtle rounded-3 p-2 bg-light h-100">'
+                        + '<div class="small text-danger mb-1"><strong>2. Organizaci&oacute;n SaaS #' + esc(imp.id_org_saas) + '</strong></div>'
+                        + '<ul class="mb-0 ps-3 small">'
+                        + '<li>B&oacute;vedas: ' + esc((org.bovedas || []).join(', ') || 'Sin directorio') + ' (' + esc(org.tablas_boveda || 0) + ' tablas .dat: citas, consultas, recetas, odontogramas, correos...)</li>'
+                        + '<li>Sucursales hijas: ' + esc((org.sucursales || []).length) + ' &bull; Usuarios: ' + esc(org.usuarios || 0) + ' &bull; Pacientes: ' + esc(org.pacientes || 0) + '</li>'
+                        + '<li>Carpetas f&iacute;sicas: estudiosRX (' + esc(org.estudios_rx_dirs || 0) + '), archivos (' + esc(org.archivos_pac_dirs || 0) + '), odontogramas JSON (' + esc(org.odontogramas_json || 0) + '), consentimientos JSON (' + esc(org.consentimientos_json || 0) + ')</li>'
+                        + '<li>Cat&aacute;logos locales per-org: ' + esc((org.archivos_org || []).length) + ((org.clues_exclusivo || []).length ? ' &bull; CLUE exclusivo: ' + esc(org.clues_exclusivo.join(', ')) : '') + '</li>'
+                        + '</ul></div></div>';
+                    document.getElementById('hd_wrap_purgar_tenant').classList.remove('d-none');
+                    document.getElementById('hd_wrap_respaldo').classList.remove('d-none');
+                    document.getElementById('hd_purgar_tenant').checked = true;
+                } else {
+                    html += '<div class="col-md-6"><div class="border rounded-3 p-2 bg-light h-100">'
+                        + '<div class="small text-navy mb-1"><strong>2. Organizaci&oacute;n SaaS</strong></div>'
+                        + '<div class="small text-muted">Este cliente no tiene un Tenant activo en <code>dat/negocios.dat</code>. Solo se purgar&aacute;n sus registros en <code>dat/crm/</code>.</div>'
+                        + '</div></div>';
+                    document.getElementById('hd_wrap_purgar_tenant').classList.add('d-none');
+                    document.getElementById('hd_wrap_respaldo').classList.add('d-none');
+                    document.getElementById('hd_purgar_tenant').checked = false;
+                }
+                html += '</div>';
+                box.innerHTML = html;
+                document.getElementById('hd_controls_wrap').classList.remove('d-none');
+                document.getElementById('btnConfirmHardDelete').disabled = false;
+            });
     }
 
     function openDrawer(idCliente) {
@@ -486,37 +626,78 @@
                 }
                 var c = res.cliente;
                 var p = res.perfil || {};
+                var esElim = (c.ESTADO_COMERCIAL === 'Eliminado');
+                var esSat  = !!c.ES_SATELITE_PROTEGIDO;
                 titleEl.textContent = c.NOMBRE_COMERCIAL;
-                subEl.textContent   = c.ID_CLIENTE + ' • ' + (p.tipo_organizacion || c.TIPO_CLIENTE);
+                subEl.textContent   = c.ID_CLIENTE + ' • ' + (p.tipo_organizacion || c.TIPO_CLIENTE) + (c.ID_ORG_SAAS ? (' • Tenant #' + c.ID_ORG_SAAS) : '');
 
                 var capsHtml = (p.capacidades && p.capacidades.length)
-                    ? p.capacidades.map(function (cap) { return '<span class="badge bg-info-subtle text-navy rounded-pill">' + esc(cap) + '</span>'; }).join(' ')
+                    ? p.capacidades.map(function (cap) { return '<span class="badge bg-info-subtle text-navy rounded-pill fw-normal">' + esc(cap) + '</span>'; }).join(' ')
                     : '<span class="small text-muted">Sin capacidades seleccionadas</span>';
 
+                var satBadge = esSat
+                    ? '<span class="crm-sem-badge crm-sem-azul"><i class="bi bi-shield-lock-fill"></i>Sat&eacute;lite Blindado</span>'
+                    : '';
+
+                // Bloque único de botones estandarizados todos juntos (antes del historial auditable)
+                var btnsHtml = ''
+                    + '<a href="crm_expediente.pl?id=' + encodeURIComponent(c.ID_CLIENTE) + '" class="crm-drw-btn crm-drw-btn-primary crm-drw-btn-full"><i class="bi bi-person-vcard"></i><span>Abrir Expediente 360&deg;</span></a>';
+                if (CAN_UPDATE && !esElim) {
+                    btnsHtml += '<button type="button" class="crm-drw-btn crm-drw-btn-neutral js-drawer-edit" data-id="' + esc(c.ID_CLIENTE) + '"><i class="bi bi-pencil"></i><span>Configurador SaaS</span></button>';
+                }
+                if (!esElim) {
+                    btnsHtml += '<a href="crm_suscripciones.pl?cliente=' + encodeURIComponent(c.ID_CLIENTE) + '&nuevo=1" class="crm-drw-btn crm-drw-btn-neutral"><i class="bi bi-arrow-repeat"></i><span>Suscripciones</span></a>';
+                    btnsHtml += '<a href="crm_cobranza.pl?cliente=' + encodeURIComponent(c.ID_CLIENTE) + '" class="crm-drw-btn crm-drw-btn-neutral"><i class="bi bi-cash-coin"></i><span>Cobranza</span></a>';
+                }
+                if (esElim && CAN_UPDATE) {
+                    btnsHtml += '<button type="button" class="crm-drw-btn crm-drw-btn-primary js-drawer-restore" data-id="' + esc(c.ID_CLIENTE) + '"><i class="bi bi-arrow-counterclockwise"></i><span>Restaurar Cliente</span></button>';
+                } else if (!esElim && CAN_DELETE) {
+                    btnsHtml += '<button type="button" class="crm-drw-btn crm-drw-btn-danger js-drawer-softdel" data-id="' + esc(c.ID_CLIENTE) + '"><i class="bi bi-archive"></i><span>Archivar (Soft)</span></button>';
+                }
+                if (IS_GLOBAL && CAN_DELETE && !esSat) {
+                    btnsHtml += '<button type="button" class="crm-drw-btn crm-drw-btn-danger crm-drw-btn-full js-drawer-harddel" data-id="' + esc(c.ID_CLIENTE) + '"><i class="bi bi-trash3"></i><span>Eliminar Definitivamente (Hard)</span></button>';
+                }
+
+                // Historial Auditable siempre al final
+                var audHtml = (res.auditoria && res.auditoria.length)
+                    ? '<div class="crm-timeline">' + res.auditoria.slice(0, 8).map(function (a) {
+                        return '<div class="crm-timeline-item">'
+                            + '<div class="d-flex justify-content-between align-items-baseline gap-2 small">'
+                            + '  <span class="text-navy fw-medium">' + esc(a.ACCION) + '</span>'
+                            + '  <span class="text-muted font-monospace">' + esc(a.FECHA_HORA) + '</span>'
+                            + '</div>'
+                            + '<div class="small text-secondary mt-1">' + esc(a.MOTIVO || 'Movimiento registrado') + '</div>'
+                            + '<div class="small text-muted mt-1">' + esc(a.USUARIO) + '</div></div>';
+                    }).join('') + '</div>'
+                    : '<div class="small text-muted">Sin movimientos registrados.</div>';
+
                 bodyEl.innerHTML = ''
-                    + '<div class="bg-white border rounded-3 p-3">'
-                    + '  <div class="d-flex justify-content-between align-items-center mb-2">'
-                    + '    <span class="small fw-bold text-uppercase text-muted">Identidad y Perfil SaaS</span>'
+                    + '<div class="crm-drawer-card">'
+                    + '  <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">'
                     +      badgeHtml(c.BADGE, c.ESTADO_COMERCIAL)
+                    +      satBadge
                     + '  </div>'
-                    + '  <div class="small mb-1"><strong>Admin / Contacto:</strong> ' + esc(c.CONTACTO_PRINCIPAL) + '</div>'
-                    + '  <div class="small mb-1"><strong>Correo:</strong> ' + esc(c.CORREO) + '</div>'
-                    + '  <div class="small mb-1"><strong>Tel&eacute;fono:</strong> ' + esc(c.TELEFONO || '—') + '</div>'
-                    + '  <div class="small mb-1"><strong>Naturaleza / Tipo:</strong> ' + esc(p.naturaleza_juridica || 'Privado') + ' &bull; ' + esc(p.tipo_organizacion || c.TIPO_CLIENTE) + '</div>'
-                    + '  <div class="small mb-1"><strong>CLUES / C.P.:</strong> ' + esc(p.clues_org || 'Sin CLUES') + ' &bull; C.P. ' + esc(p.cp_org || '—') + '</div>'
-                    + '  <div class="small mb-0"><strong>Origen:</strong> ' + esc(c.ORIGEN || 'Directo') + '</div>'
+                    + '  <div class="crm-drawer-kv-list">'
+                    + '    <div class="crm-drawer-kv"><span class="crm-drawer-kv-label">Admin / Contacto</span><span class="crm-drawer-kv-val">' + esc(c.CONTACTO_PRINCIPAL) + '</span></div>'
+                    + '    <div class="crm-drawer-kv"><span class="crm-drawer-kv-label">Correo</span><span class="crm-drawer-kv-val">' + esc(c.CORREO) + '</span></div>'
+                    + '    <div class="crm-drawer-kv"><span class="crm-drawer-kv-label">Tel&eacute;fono</span><span class="crm-drawer-kv-val">' + esc(c.TELEFONO || '—') + '</span></div>'
+                    + '    <div class="crm-drawer-kv"><span class="crm-drawer-kv-label">Naturaleza / Tipo</span><span class="crm-drawer-kv-val">' + esc(p.naturaleza_juridica || 'Privado') + ' &bull; ' + esc(p.tipo_organizacion || c.TIPO_CLIENTE) + '</span></div>'
+                    + '    <div class="crm-drawer-kv"><span class="crm-drawer-kv-label">CLUES / C.P.</span><span class="crm-drawer-kv-val">' + esc(p.clues_org || 'Sin CLUES') + ' &bull; C.P. ' + esc(p.cp_org || '—') + '</span></div>'
+                    + '    <div class="crm-drawer-kv"><span class="crm-drawer-kv-label">Suscripciones</span><span class="crm-drawer-kv-val">' + esc(c.SUSCRIPCIONES_ACTIVAS) + ' activa(s) de ' + esc(c.SUSCRIPCIONES_TOTAL) + '</span></div>'
+                    + '    <div class="crm-drawer-kv"><span class="crm-drawer-kv-label">Saldo pendiente</span><span class="crm-drawer-kv-val ' + (parseFloat(c.SALDO_PENDIENTE) > 0 ? 'text-danger' : 'text-success') + '">' + money(c.SALDO_PENDIENTE) + '</span></div>'
+                    + '  </div>'
                     + '</div>'
-                    + '<div class="bg-white border rounded-3 p-3">'
-                    + '  <div class="small fw-bold text-navy mb-2"><i class="bi bi-box-seam text-teal me-1"></i>Capacidades SaaS</div>'
+                    + '<div class="crm-drawer-card">'
+                    + '  <div class="crm-drawer-section-title"><i class="bi bi-box-seam text-teal"></i><span>Capacidades SaaS</span></div>'
                     + '  <div class="d-flex flex-wrap gap-1">' + capsHtml + '</div>'
                     + '</div>'
-                    + '<div class="row g-2">'
-                    + '  <div class="col-6"><div class="bg-white border rounded-3 p-2 text-center"><div class="small text-muted">Suscripciones</div><div class="fw-bold text-navy fs-5">' + esc(c.SUSCRIPCIONES_ACTIVAS) + ' / ' + esc(c.SUSCRIPCIONES_TOTAL) + '</div></div></div>'
-                    + '  <div class="col-6"><div class="bg-white border rounded-3 p-2 text-center"><div class="small text-muted">Saldo Pendiente</div><div class="fw-bold fs-5 ' + (parseFloat(c.SALDO_PENDIENTE) > 0 ? 'text-danger' : 'text-success') + '">' + money(c.SALDO_PENDIENTE) + '</div></div></div>'
+                    + '<div class="crm-drawer-card">'
+                    + '  <div class="crm-drawer-section-title"><i class="bi bi-sliders text-teal"></i><span>Acciones del Cliente</span></div>'
+                    + '  <div class="crm-drawer-actions-grid">' + btnsHtml + '</div>'
                     + '</div>'
-                    + '<div class="d-grid gap-2">'
-                    + '  <a href="crm_expediente.pl?id=' + encodeURIComponent(c.ID_CLIENTE) + '" class="btn btn-sm btn-blue-deep rounded-pill fw-bold crm-mobile-touch-btn"><i class="bi bi-person-vcard me-1"></i>Abrir Expediente 360&deg;</a>'
-                    + (CAN_UPDATE ? '<button type="button" class="btn btn-sm btn-outline-primary rounded-pill fw-bold crm-mobile-touch-btn js-drawer-edit" data-id="' + esc(c.ID_CLIENTE) + '"><i class="bi bi-pencil-fill me-1"></i>Editar en Configurador SaaS</button>' : '')
+                    + '<div class="crm-drawer-card">'
+                    + '  <div class="crm-drawer-section-title"><i class="bi bi-clock-history text-teal"></i><span>Historial Auditable</span></div>'
+                    +    audHtml
                     + '</div>';
             });
     }
@@ -687,10 +868,75 @@
 
         document.getElementById('crmDrawerCliBody')?.addEventListener('click', function (ev) {
             var edBtn = ev.target.closest('.js-drawer-edit');
-            if (!edBtn) return;
-            var id = edBtn.getAttribute('data-id');
-            bootstrap.Offcanvas.getOrCreateInstance(document.getElementById('crmClienteDrawer')).hide();
-            editarClienteFullPage(id);
+            if (edBtn) {
+                var id = edBtn.getAttribute('data-id');
+                bootstrap.Offcanvas.getOrCreateInstance(document.getElementById('crmClienteDrawer')).hide();
+                editarClienteFullPage(id);
+                return;
+            }
+            var sdBtn = ev.target.closest('.js-drawer-softdel');
+            if (sdBtn) {
+                var rowSd = pageRowsCache.find(function (x) { return x.ID_CLIENTE === sdBtn.getAttribute('data-id'); });
+                bootstrap.Offcanvas.getOrCreateInstance(document.getElementById('crmClienteDrawer')).hide();
+                if (rowSd) openSoftDeleteModal(rowSd);
+                return;
+            }
+            var rsBtn = ev.target.closest('.js-drawer-restore');
+            if (rsBtn) {
+                var rowRs = pageRowsCache.find(function (x) { return x.ID_CLIENTE === rsBtn.getAttribute('data-id'); });
+                bootstrap.Offcanvas.getOrCreateInstance(document.getElementById('crmClienteDrawer')).hide();
+                if (rowRs) restaurarCliente(rowRs);
+                return;
+            }
+            var hdBtn = ev.target.closest('.js-drawer-harddel');
+            if (hdBtn) {
+                var rowHd = pageRowsCache.find(function (x) { return x.ID_CLIENTE === hdBtn.getAttribute('data-id'); });
+                bootstrap.Offcanvas.getOrCreateInstance(document.getElementById('crmClienteDrawer')).hide();
+                if (rowHd) openHardDeleteModal(rowHd);
+            }
+        });
+
+        document.getElementById('formSoftDeleteCli')?.addEventListener('submit', function (ev) {
+            ev.preventDefault();
+            var fd = new FormData(this);
+            fetch(API_URL, { method: 'POST', body: fd, credentials: 'same-origin' })
+                .then(function (r) { return r.json(); })
+                .then(function (d) {
+                    if (d.status === 'success') {
+                        bootstrap.Modal.getOrCreateInstance(document.getElementById('modalSoftDeleteCli')).hide();
+                        Swal.fire('Archivado (Soft Delete)', d.message, 'success');
+                        if (dtClientes) dtClientes.ajax.reload(null, false);
+                    } else {
+                        Swal.fire('Aviso', d.message || 'No se pudo archivar.', 'warning');
+                    }
+                });
+        });
+
+        document.getElementById('formHardDeleteCli')?.addEventListener('submit', function (ev) {
+            ev.preventDefault();
+            var btn = document.getElementById('btnConfirmHardDelete');
+            var prev = btn.innerHTML;
+            btn.disabled = true;
+            btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Purgando...';
+            var fd = new FormData(this);
+            fetch(API_URL, { method: 'POST', body: fd, credentials: 'same-origin' })
+                .then(function (r) { return r.json(); })
+                .then(function (d) {
+                    btn.disabled = false;
+                    btn.innerHTML = prev;
+                    if (d.status === 'success') {
+                        bootstrap.Modal.getOrCreateInstance(document.getElementById('modalHardDeleteCli')).hide();
+                        Swal.fire('Borrado Hard Completado', d.message, 'success');
+                        if (dtClientes) dtClientes.ajax.reload(null, false);
+                    } else {
+                        Swal.fire('Operación detenida', d.message || 'No se pudo completar el borrado Hard.', 'error');
+                    }
+                })
+                .catch(function () {
+                    btn.disabled = false;
+                    btn.innerHTML = prev;
+                    Swal.fire('Error', 'Falla de red durante el borrado Hard.', 'error');
+                });
         });
 
         document.querySelectorAll('.js-bulk-status').forEach(function (btn) {

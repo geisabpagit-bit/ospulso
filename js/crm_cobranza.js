@@ -550,40 +550,45 @@
                 document.getElementById('crmDrawerCrgSub').textContent   = c.CONCEPTO;
 
                 var saldo = parseFloat(c.SALDO || 0);
-                var actionsHtml = '';
-                if (saldo > 0.009 && (CAN_CREATE || CAN_UPDATE)) {
-                    actionsHtml = '<div class="bg-white border rounded-3 p-3">'
-                        + '<div class="small fw-bold text-navy mb-2"><i class="bi bi-lightning-charge-fill text-teal me-1"></i>Acciones de Cobro</div>'
-                        + '<div class="crm-drawer-actions-grid">'
-                        + (CAN_CREATE ? '<button type="button" class="btn btn-sm btn-success rounded-pill fw-bold crm-mobile-touch-btn js-drw-pay"><i class="bi bi-cash-coin me-1"></i>Registrar Pago</button>' : '')
-                        + (CAN_UPDATE && (res.saldos_favor || []).length ? '<button type="button" class="btn btn-sm btn-outline-primary rounded-pill fw-bold crm-mobile-touch-btn js-drw-favor"><i class="bi bi-piggy-bank-fill me-1"></i>Aplicar Saldo Favor</button>' : '')
-                        + '</div></div>';
+                var botonesCrg = '';
+                if (saldo > 0.009 && CAN_CREATE) {
+                    botonesCrg += '<button type="button" class="crm-drw-btn crm-drw-btn-primary js-drw-pay"><i class="bi bi-cash-coin"></i><span>Registrar Pago</span></button>';
                 }
+                if (saldo > 0.009 && CAN_UPDATE && (res.saldos_favor || []).length) {
+                    botonesCrg += '<button type="button" class="crm-drw-btn crm-drw-btn-neutral js-drw-favor"><i class="bi bi-piggy-bank"></i><span>Aplicar Saldo Favor</span></button>';
+                }
+                botonesCrg += '<a href="crm_expediente.pl?id=' + encodeURIComponent(c.ID_CLIENTE) + '#tab-cobranza" class="crm-drw-btn ' + (saldo > 0.009 ? 'crm-drw-btn-neutral' : 'crm-drw-btn-primary') + ' crm-drw-btn-full"><i class="bi bi-person-vcard"></i><span>Ver Expediente 360&deg;</span></a>';
 
                 var appsHtml = (res.aplicaciones && res.aplicaciones.length)
-                    ? res.aplicaciones.map(function (a) {
-                        return '<div class="border rounded-3 p-2 bg-light d-flex justify-content-between align-items-center gap-2">'
-                            + '<div><div class="fw-bold small text-navy font-monospace">' + esc(a.ID_PAGO) + ' &bull; ' + money(a.IMPORTE_APLICADO) + '</div>'
+                    ? '<div class="crm-timeline">' + res.aplicaciones.map(function (a) {
+                        return '<div class="crm-timeline-item d-flex justify-content-between align-items-center gap-2">'
+                            + '<div><div class="small text-navy font-monospace">' + esc(a.ID_PAGO) + ' &bull; ' + money(a.IMPORTE_APLICADO) + '</div>'
                             + '<div class="small text-muted">' + esc(a.FECHA_PAGO) + ' &bull; ' + esc(a.METODO_PAGO) + '</div></div>'
-                            + '<a href="../api/imprimir_comprobante_crm_api.pl?id_pago=' + encodeURIComponent(a.ID_PAGO) + '" target="_blank" rel="noopener" class="btn btn-sm btn-outline-primary rounded-pill px-2"><i class="bi bi-file-earmark-pdf-fill"></i></a>'
+                            + '<a href="../api/imprimir_comprobante_crm_api.pl?id_pago=' + encodeURIComponent(a.ID_PAGO) + '" target="_blank" rel="noopener" class="crm-drw-btn crm-drw-btn-neutral" style="width:auto;min-height:32px;padding:0.25rem 0.6rem;"><i class="bi bi-file-earmark-pdf"></i><span>PDF</span></a>'
                             + '</div>';
-                    }).join('')
+                    }).join('') + '</div>'
                     : '<div class="small text-muted">A&uacute;n sin pagos aplicados a este cargo.</div>';
 
                 bodyEl.innerHTML = ''
-                    + '<div class="bg-white border rounded-3 p-3">'
-                    + '  <div class="d-flex justify-content-between align-items-center mb-2">'
-                    + '    <span class="small fw-bold text-uppercase text-muted">' + esc(c.TIPO_CARGO) + '</span>'
+                    + '<div class="crm-drawer-card">'
+                    + '  <div class="d-flex justify-content-between align-items-center mb-3">'
+                    + '    <span class="small text-uppercase text-muted">' + esc(c.TIPO_CARGO) + '</span>'
                     +      badgeHtml(c.BADGE, c.ESTADO_EFECTIVO)
                     + '  </div>'
-                    + '  <div class="small mb-1"><strong>Emisi&oacute;n:</strong> ' + esc(c.FECHA_EMISION) + ' &bull; <strong>L&iacute;mite:</strong> ' + esc(c.FECHA_LIMITE) + '</div>'
-                    + '  <div class="small mb-1"><strong>Importe Original:</strong> ' + money(c.IMPORTE) + '</div>'
-                    + '  <div class="small mb-1"><strong>Total Aplicado:</strong> <span class="text-success fw-bold">' + money(c.PAGADO) + '</span></div>'
-                    + '  <div class="small mb-0"><strong>Saldo Pendiente:</strong> <strong class="' + (saldo > 0 ? 'text-danger' : 'text-success') + '">' + money(saldo) + '</strong></div>'
+                    + '  <div class="crm-drawer-kv-list">'
+                    + '    <div class="crm-drawer-kv"><span class="crm-drawer-kv-label">Emisi&oacute;n</span><span class="crm-drawer-kv-val">' + esc(c.FECHA_EMISION) + '</span></div>'
+                    + '    <div class="crm-drawer-kv"><span class="crm-drawer-kv-label">Fecha l&iacute;mite</span><span class="crm-drawer-kv-val">' + esc(c.FECHA_LIMITE) + '</span></div>'
+                    + '    <div class="crm-drawer-kv"><span class="crm-drawer-kv-label">Importe original</span><span class="crm-drawer-kv-val">' + money(c.IMPORTE) + '</span></div>'
+                    + '    <div class="crm-drawer-kv"><span class="crm-drawer-kv-label">Total aplicado</span><span class="crm-drawer-kv-val text-success">' + money(c.PAGADO) + '</span></div>'
+                    + '    <div class="crm-drawer-kv"><span class="crm-drawer-kv-label">Saldo pendiente</span><span class="crm-drawer-kv-val ' + (saldo > 0 ? 'text-danger' : 'text-success') + '">' + money(saldo) + '</span></div>'
+                    + '  </div>'
                     + '</div>'
-                    + actionsHtml
-                    + '<div class="bg-white border rounded-3 p-3 d-flex flex-column gap-2">'
-                    + '  <div class="small fw-bold text-navy"><i class="bi bi-list-check text-teal me-1"></i>Pagos y Parcialidades Aplicadas</div>'
+                    + '<div class="crm-drawer-card">'
+                    + '  <div class="crm-drawer-section-title"><i class="bi bi-sliders text-teal"></i><span>Acciones de Cobranza</span></div>'
+                    + '  <div class="crm-drawer-actions-grid">' + botonesCrg + '</div>'
+                    + '</div>'
+                    + '<div class="crm-drawer-card">'
+                    + '  <div class="crm-drawer-section-title"><i class="bi bi-clock-history text-teal"></i><span>Historial de Pagos y Parcialidades</span></div>'
                     +    appsHtml
                     + '</div>';
             });

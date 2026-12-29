@@ -134,6 +134,7 @@ my @clientes_scope = ();
 foreach my $c (@$clientes_all) {
     my $cid = $c->{ID_CLIENTE} // '';
     next unless $cid ne '';
+    next if ($c->{ESTADO_COMERCIAL} // '') eq 'Eliminado';
     if ($ej_filtro ne 'ALL' && ($c->{ID_EJECUTIVO} // '') ne $ej_filtro) {
         next;
     }

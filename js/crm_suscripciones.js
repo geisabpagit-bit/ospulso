@@ -446,56 +446,63 @@
 
                 var estAdm = s.ESTADO_ADMIN || '';
                 var accSt  = s.ESTADO_ACCESO || '';
-                var drawerActionsHtml = '';
+                var botonesHtml = '';
+                botonesHtml += '<a href="crm_expediente.pl?id=' + encodeURIComponent(s.ID_CLIENTE) + '#tab-suscripciones" class="crm-drw-btn crm-drw-btn-primary crm-drw-btn-full"><i class="bi bi-person-vcard"></i><span>Ir al Expediente 360&deg;</span></a>';
                 if (CAN_UPDATE) {
-                    var btnConfAcc = (accSt === 'pendiente_reactivacion' || accSt === 'pendiente_bloqueo')
-                        ? '<button type="button" class="btn btn-sm btn-primary rounded-pill fw-bold crm-mobile-touch-btn js-drw-confirm-acc"><i class="bi bi-shield-check me-1"></i>' + (accSt === 'pendiente_reactivacion' ? 'Confirmar Acceso' : 'Confirmar Bloqueo') + '</button>'
-                        : '';
-                    drawerActionsHtml = ''
-                        + '<div class="bg-white border rounded-3 p-3">'
-                        + '  <div class="small fw-bold text-navy mb-2"><i class="bi bi-sliders text-teal me-1"></i>Acciones de Ciclo de Vida</div>'
-                        + '  <div class="crm-drawer-actions-grid">'
-                        +      btnConfAcc
-                        + '    <button type="button" class="btn btn-sm btn-outline-primary rounded-pill fw-bold crm-mobile-touch-btn js-drw-edit"><i class="bi bi-pencil-fill me-1"></i>Editar</button>'
-                        + '    <button type="button" class="btn btn-sm btn-success rounded-pill fw-bold crm-mobile-touch-btn js-drw-renew"><i class="bi bi-calendar-plus-fill me-1"></i>Renovar</button>'
-                        + '    <button type="button" class="btn btn-sm btn-outline-info rounded-pill fw-bold crm-mobile-touch-btn js-drw-cplan"><i class="bi bi-shuffle me-1"></i>Cambiar Plan</button>'
-                        + '    <button type="button" class="btn btn-sm btn-outline-warning text-dark rounded-pill fw-bold crm-mobile-touch-btn js-drw-grace"><i class="bi bi-hourglass-split me-1"></i>Gracia / Excep.</button>'
-                        + (estAdm === 'Pendiente' ? '<button type="button" class="btn btn-sm btn-success rounded-pill fw-bold crm-mobile-touch-btn js-drw-op" data-op="activate"><i class="bi bi-play-circle-fill me-1"></i>Activar</button>' : '')
-                        + (estAdm !== 'Suspendida' && estAdm !== 'Cancelada' ? '<button type="button" class="btn btn-sm btn-outline-danger rounded-pill fw-bold crm-mobile-touch-btn js-drw-op" data-op="suspend"><i class="bi bi-pause-octagon-fill me-1"></i>Suspender</button>' : '')
-                        + ((estAdm === 'Suspendida' || estAdm === 'Vencida') ? '<button type="button" class="btn btn-sm btn-success rounded-pill fw-bold crm-mobile-touch-btn js-drw-op" data-op="reactivate"><i class="bi bi-arrow-counterclockwise me-1"></i>Reactivar</button>' : '')
-                        + (estAdm !== 'Cancelada' ? '<button type="button" class="btn btn-sm btn-outline-secondary rounded-pill fw-bold crm-mobile-touch-btn js-drw-op" data-op="cancel"><i class="bi bi-x-circle-fill me-1"></i>Cancelar</button>' : '')
-                        + '  </div>'
-                        + '</div>';
+                    if (accSt === 'pendiente_reactivacion' || accSt === 'pendiente_bloqueo') {
+                        botonesHtml += '<button type="button" class="crm-drw-btn crm-drw-btn-primary crm-drw-btn-full js-drw-confirm-acc"><i class="bi bi-shield-check"></i><span>' + (accSt === 'pendiente_reactivacion' ? 'Confirmar Acceso' : 'Confirmar Bloqueo') + '</span></button>';
+                    }
+                    botonesHtml += '<button type="button" class="crm-drw-btn crm-drw-btn-neutral js-drw-edit"><i class="bi bi-pencil"></i><span>Editar</span></button>';
+                    botonesHtml += '<button type="button" class="crm-drw-btn crm-drw-btn-neutral js-drw-renew"><i class="bi bi-calendar-plus"></i><span>Renovar</span></button>';
+                    botonesHtml += '<button type="button" class="crm-drw-btn crm-drw-btn-neutral js-drw-cplan"><i class="bi bi-shuffle"></i><span>Cambiar Plan</span></button>';
+                    botonesHtml += '<button type="button" class="crm-drw-btn crm-drw-btn-neutral js-drw-grace"><i class="bi bi-hourglass-split"></i><span>Gracia / Excep.</span></button>';
+                    if (estAdm === 'Pendiente') {
+                        botonesHtml += '<button type="button" class="crm-drw-btn crm-drw-btn-primary js-drw-op" data-op="activate"><i class="bi bi-play-circle"></i><span>Activar</span></button>';
+                    }
+                    if (estAdm === 'Suspendida' || estAdm === 'Vencida') {
+                        botonesHtml += '<button type="button" class="crm-drw-btn crm-drw-btn-primary js-drw-op" data-op="reactivate"><i class="bi bi-arrow-counterclockwise"></i><span>Reactivar</span></button>';
+                    }
+                    if (estAdm !== 'Suspendida' && estAdm !== 'Cancelada') {
+                        botonesHtml += '<button type="button" class="crm-drw-btn crm-drw-btn-danger js-drw-op" data-op="suspend"><i class="bi bi-pause-octagon"></i><span>Suspender</span></button>';
+                    }
+                    if (estAdm !== 'Cancelada') {
+                        botonesHtml += '<button type="button" class="crm-drw-btn crm-drw-btn-danger js-drw-op" data-op="cancel"><i class="bi bi-x-circle"></i><span>Cancelar</span></button>';
+                    }
                 }
 
                 var audHtml = (res.auditoria && res.auditoria.length)
                     ? '<div class="crm-timeline">' + res.auditoria.slice(0, 8).map(function (a) {
                         return '<div class="crm-timeline-item">'
-                            + '<div class="d-flex justify-content-between small"><strong class="text-navy">' + esc(a.ACCION) + '</strong><span class="text-muted font-monospace">' + esc(a.FECHA_HORA) + '</span></div>'
-                            + '<div class="small text-secondary">' + esc(a.MOTIVO) + '</div>'
-                            + '<div class="small text-muted">' + esc(a.USUARIO) + '</div></div>';
+                            + '<div class="d-flex justify-content-between align-items-baseline gap-2 small">'
+                            + '  <span class="text-navy fw-medium">' + esc(a.ACCION) + '</span>'
+                            + '  <span class="text-muted font-monospace">' + esc(a.FECHA_HORA) + '</span>'
+                            + '</div>'
+                            + '<div class="small text-secondary mt-1">' + esc(a.MOTIVO) + '</div>'
+                            + '<div class="small text-muted mt-1">' + esc(a.USUARIO) + '</div></div>';
                     }).join('') + '</div>'
                     : '<div class="small text-muted">Sin movimientos registrados.</div>';
 
                 bodyEl.innerHTML = ''
-                    + '<div class="bg-white border rounded-3 p-3">'
-                    + '  <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">'
+                    + '<div class="crm-drawer-card">'
+                    + '  <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">'
                     +      badgeHtml(s.BADGE, s.ESTADO_EFECTIVO)
                     +      badgeHtml(s.BADGE_ACCESO, s.ESTADO_ACCESO)
                     + '  </div>'
-                    + '  <div class="small mb-1"><strong>Producto:</strong> ' + esc(s.PRODUCTO_NOMBRE) + '</div>'
-                    + '  <div class="small mb-1"><strong>Periodo:</strong> ' + esc(s.FECHA_INICIO) + ' al ' + esc(s.FECHA_FIN) + ' (' + esc(s.PERIODICIDAD) + ')</div>'
-                    + '  <div class="small mb-1"><strong>Importe Neto:</strong> ' + money(s.IMPORTE_NETO) + ' &bull; <strong>MRR:</strong> ' + money(s.MRR_NORMALIZADO) + '</div>'
-                    + '  <div class="small mb-1"><strong>Gracia:</strong> ' + esc(s.DIAS_GRACIA) + ' d&iacute;as &bull; <strong>Excepci&oacute;n No-Bloqueo:</strong> ' + (String(s.EXCEPCION_NO_BLOQUEAR) === '1' ? 'S&iacute;' : 'No') + '</div>'
-                    + '  <div class="small mb-0"><strong>Saldo Adeudo:</strong> <strong class="' + (parseFloat(s.SALDO_ADEUDO) > 0 ? 'text-danger' : 'text-success') + '">' + money(s.SALDO_ADEUDO) + '</strong></div>'
+                    + '  <div class="crm-drawer-kv-list">'
+                    + '    <div class="crm-drawer-kv"><span class="crm-drawer-kv-label">Producto</span><span class="crm-drawer-kv-val">' + esc(s.PRODUCTO_NOMBRE) + '</span></div>'
+                    + '    <div class="crm-drawer-kv"><span class="crm-drawer-kv-label">Periodo</span><span class="crm-drawer-kv-val">' + esc(s.FECHA_INICIO) + ' al ' + esc(s.FECHA_FIN) + ' (' + esc(s.PERIODICIDAD) + ')</span></div>'
+                    + '    <div class="crm-drawer-kv"><span class="crm-drawer-kv-label">Importe neto / MRR</span><span class="crm-drawer-kv-val">' + money(s.IMPORTE_NETO) + ' &bull; MRR ' + money(s.MRR_NORMALIZADO) + '</span></div>'
+                    + '    <div class="crm-drawer-kv"><span class="crm-drawer-kv-label">Gracia / No-Bloqueo</span><span class="crm-drawer-kv-val">' + esc(s.DIAS_GRACIA) + ' d&iacute;as &bull; ' + (String(s.EXCEPCION_NO_BLOQUEAR) === '1' ? 'Excepci&oacute;n activa' : 'Sin excepci&oacute;n') + '</span></div>'
+                    + '    <div class="crm-drawer-kv"><span class="crm-drawer-kv-label">Saldo adeudo</span><span class="crm-drawer-kv-val ' + (parseFloat(s.SALDO_ADEUDO) > 0 ? 'text-danger' : 'text-success') + '">' + money(s.SALDO_ADEUDO) + '</span></div>'
+                    + '  </div>'
                     + '</div>'
-                    + drawerActionsHtml
-                    + '<div class="bg-white border rounded-3 p-3">'
-                    + '  <div class="small fw-bold text-navy mb-2"><i class="bi bi-clock-history text-teal me-1"></i>Historial Auditable</div>'
+                    + '<div class="crm-drawer-card">'
+                    + '  <div class="crm-drawer-section-title"><i class="bi bi-sliders text-teal"></i><span>Acciones de Suscripci&oacute;n</span></div>'
+                    + '  <div class="crm-drawer-actions-grid">' + botonesHtml + '</div>'
+                    + '</div>'
+                    + '<div class="crm-drawer-card">'
+                    + '  <div class="crm-drawer-section-title"><i class="bi bi-clock-history text-teal"></i><span>Historial Auditable</span></div>'
                     +    audHtml
-                    + '</div>'
-                    + '<div class="d-grid gap-2">'
-                    + '  <a href="crm_expediente.pl?id=' + encodeURIComponent(s.ID_CLIENTE) + '#tab-suscripciones" class="btn btn-sm btn-blue-deep rounded-pill fw-bold crm-mobile-touch-btn"><i class="bi bi-person-vcard me-1"></i>Ir al Expediente 360&deg;</a>'
                     + '</div>';
             });
     }

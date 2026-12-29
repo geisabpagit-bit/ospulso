@@ -49,6 +49,7 @@ asegurar_repositorio_crm();
 
 my $can_create = utils::permisos_utils::tiene_permiso_modulo($id_empresa, $role, 'crm_clientes', 'C', $id_usuario) ? 1 : 0;
 my $can_update = utils::permisos_utils::tiene_permiso_modulo($id_empresa, $role, 'crm_clientes', 'U', $id_usuario) ? 1 : 0;
+my $can_delete = utils::permisos_utils::tiene_permiso_modulo($id_empresa, $role, 'crm_clientes', 'D', $id_usuario) ? 1 : 0;
 
 sub _esc {
     my ($v) = @_;
@@ -134,6 +135,7 @@ print <<HTML;
      data-api-url="../api/crm_clientes_api.pl"
      data-can-create="$can_create"
      data-can-update="$can_update"
+     data-can-delete="$can_delete"
      data-is-global="$is_global"
      data-estado-init="$estado_init"
      data-editar-init="$editar_init"
@@ -169,6 +171,7 @@ print <<HTML;
                             <button type="button" class="btn-view-toggle btn-crm-filter-pill" data-estado="Prospecto">Prospectos <span class="pill-count" id="cntCliPros">0</span></button>
                             <button type="button" class="btn-view-toggle btn-crm-filter-pill" data-estado="Activo">Activos <span class="pill-count" id="cntCliAct">0</span></button>
                             <button type="button" class="btn-view-toggle btn-crm-filter-pill" data-estado="Inactivo">Inactivos <span class="pill-count" id="cntCliIna">0</span></button>
+                            <button type="button" class="btn-view-toggle btn-crm-filter-pill" data-estado="Eliminado"><i class="bi bi-archive me-1"></i>Eliminados <span class="pill-count" id="cntCliElim">0</span></button>
                         </div>
 
                         <div class="dropdown">
@@ -539,17 +542,110 @@ print <<HTML;
     </div>
 </div>
 
-<!-- DRAWER LATERAL RÁPIDO DE CONSULTA -->
+<!-- DRAWER LATERAL RÁPIDO DE CONSULTA (ESTILO MANDANTE PLANO) -->
 <div class="offcanvas offcanvas-end crm-drawer-panel" tabindex="-1" id="crmClienteDrawer" aria-labelledby="crmDrawerCliTitle">
     <div class="offcanvas-header crm-drawer-header">
         <div>
-            <h6 class="offcanvas-title fw-bold mb-0" id="crmDrawerCliTitle">Ficha R&aacute;pida del Cliente</h6>
-            <small class="text-white-50" id="crmDrawerCliSub">Cargando...</small>
+            <h6 class="offcanvas-title mb-0" id="crmDrawerCliTitle">Ficha R&aacute;pida del Cliente</h6>
+            <span class="crm-drawer-sub" id="crmDrawerCliSub">Cargando...</span>
         </div>
         <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Cerrar"></button>
     </div>
-    <div class="offcanvas-body bg-light d-flex flex-column gap-3" id="crmDrawerCliBody">
+    <div class="offcanvas-body crm-drawer-body" id="crmDrawerCliBody">
         <div class="text-center py-5 text-muted"><div class="spinner-border text-primary"></div></div>
+    </div>
+</div>
+
+<!-- MODAL SOFT DELETE (BAJA LÓGICA REVERSIBLE) -->
+<div class="modal fade modal-diamond crm-modal-diamond" id="modalSoftDeleteCli" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+        <form id="formSoftDeleteCli" class="modal-content">
+            <input type="hidden" name="action" value="soft_delete">
+            <input type="hidden" name="id_cliente" id="sd_id_cliente" value="">
+            <div class="modal-header">
+                <div class="d-flex align-items-center gap-2">
+                    <span class="crm-modal-icon"><i class="bi bi-archive-fill"></i></span>
+                    <div>
+                        <h5 class="modal-title mb-0">Archivar Cliente (Borrado Soft)</h5>
+                        <small class="text-white-50" id="sd_subtitle">Baja l&oacute;gica reversible en CRM</small>
+                    </div>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <div class="modal-body d-flex flex-column gap-3">
+                <div class="alert alert-light border rounded-3 small mb-0">
+                    El cliente pasar&aacute; a la pesta&ntilde;a <strong>Eliminados</strong> y podr&aacute; restaurarse en cualquier momento. <strong>No se borran archivos, citas, consultas ni tablas de la organizaci&oacute;n.</strong>
+                </div>
+                <div id="sd_satelite_aviso" class="alert alert-info border-0 rounded-3 small mb-0 d-none">
+                    <i class="bi bi-shield-lock-fill me-1"></i>Este cliente pertenece a un <strong>Tenant Productivo en Modo Sat&eacute;lite Blindado</strong>. Solo se archivar&aacute; su ficha en el CRM; su operaci&oacute;n en <code>dat/negocios.dat</code> permanece intacta.
+                </div>
+                <div>
+                    <label class="form-label-compact" for="sd_motivo">Motivo de archivo (Auditable) *</label>
+                    <textarea class="form-control" id="sd_motivo" name="motivo" rows="3" required minlength="4" placeholder="Ej: Cliente solicit&oacute; pausa comercial o registro duplicado en pruebas..."></textarea>
+                </div>
+                <div class="form-check bg-light border rounded-3 p-2 ps-4" id="sd_wrap_canc_subs">
+                    <input class="form-check-input" type="checkbox" id="sd_canc_subs" name="cancelar_suscripciones" value="1">
+                    <label class="form-check-label small" for="sd_canc_subs">Marcar tambi&eacute;n sus suscripciones CRM activas como Canceladas</label>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-sm btn-light border rounded-pill px-4 crm-mobile-touch-btn" data-bs-dismiss="modal">Cancelar</button>
+                <button type="submit" class="btn btn-sm btn-warning text-dark rounded-pill px-4 fw-semibold crm-mobile-touch-btn"><i class="bi bi-archive me-1"></i>Confirmar Archivo (Soft)</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- MODAL HARD DELETE INTEGRAL (EXCLUSIVO ADMINISTRADOR GLOBAL) -->
+<div class="modal fade modal-diamond crm-modal-diamond" id="modalHardDeleteCli" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+        <form id="formHardDeleteCli" class="modal-content">
+            <input type="hidden" name="action" value="hard_delete">
+            <input type="hidden" name="id_cliente" id="hd_id_cliente" value="">
+            <div class="modal-header">
+                <div class="d-flex align-items-center gap-2">
+                    <span class="crm-modal-icon"><i class="bi bi-trash3-fill"></i></span>
+                    <div>
+                        <h5 class="modal-title mb-0">Eliminaci&oacute;n Definitiva (Hard Delete)</h5>
+                        <small class="text-white-50" id="hd_subtitle">Purga integral CRM + &Aacute;rbol de Organizaci&oacute;n</small>
+                    </div>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <div class="modal-body d-flex flex-column gap-3">
+                <div id="hd_impact_box" class="small text-muted">
+                    <div class="text-center py-3"><div class="spinner-border spinner-border-sm text-danger me-2"></div>Analizando &aacute;rbol de directorios y registros vinculados...</div>
+                </div>
+                <div id="hd_controls_wrap" class="d-flex flex-column gap-2 d-none">
+                    <div class="form-check bg-light border rounded-3 p-2 ps-4" id="hd_wrap_purgar_tenant">
+                        <input class="form-check-input" type="checkbox" id="hd_purgar_tenant" name="purgar_tenant" value="1" checked>
+                        <label class="form-check-label small" for="hd_purgar_tenant">
+                            Purgar tambi&eacute;n el <strong>Tenant SaaS vinculado</strong> completo (b&oacute;veda <code>dat/tenants/&lt;id&gt;/</code>, citas, consultas, recetas, odontogramas, archivos, estudiosRX, consentimientos, correos, usuarios y cat&aacute;logos locales)
+                        </label>
+                    </div>
+                    <div class="form-check bg-light border rounded-3 p-2 ps-4" id="hd_wrap_respaldo">
+                        <input class="form-check-input" type="checkbox" id="hd_crear_respaldo" name="crear_respaldo" value="1" checked>
+                        <label class="form-check-label small" for="hd_crear_respaldo">
+                            Generar respaldo previo de <strong>Custodia NOM-004</strong> en <code>dat/backups/offboarding_...</code> (Recomendado)
+                        </label>
+                    </div>
+                    <div class="row g-2">
+                        <div class="col-md-5">
+                            <label class="form-label-compact" for="hd_confirm_folio">Escriba el folio exacto (<span id="hd_folio_expected" class="font-monospace"></span>) *</label>
+                            <input type="text" class="form-control form-control-compact text-uppercase font-monospace" id="hd_confirm_folio" name="confirm_folio" required autocomplete="off" placeholder="CLI-0000">
+                        </div>
+                        <div class="col-md-7">
+                            <label class="form-label-compact" for="hd_motivo">Motivo forense (Auditable) *</label>
+                            <input type="text" class="form-control form-control-compact" id="hd_motivo" name="motivo" required minlength="5" placeholder="Ej: Limpieza de organizaci&oacute;n de prueba QA">
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-sm btn-light border rounded-pill px-4 crm-mobile-touch-btn" data-bs-dismiss="modal">Cancelar</button>
+                <button type="submit" class="btn btn-sm btn-danger rounded-pill px-4 fw-semibold crm-mobile-touch-btn" id="btnConfirmHardDelete" disabled><i class="bi bi-trash3-fill me-1"></i>Ejecutar Borrado Hard</button>
+            </div>
+        </form>
     </div>
 </div>
 HTML

@@ -36,6 +36,8 @@ our @EXPORT_OK = qw(
     leer_config_organizacion_readonly
     obtener_cliente_unificado
     estado_repositorio_crm
+    es_tenant_protegido_satelite
+    listar_tenants_protegidos_satelite
 );
 
 # ==============================================================================
@@ -359,6 +361,9 @@ sub obtener_badge_estado_crm {
     my $lbl = $etiquetas_legibles{$e} // ($estado || '');
 
     # Mapa semántico oficial de la especificación (Color nunca es el único indicador: siempre ícono + texto)
+    return { clase => 'crm-sem-gris',     icono => 'bi-archive-fill',              texto => 'Eliminado (Soft)' }
+        if $e eq 'eliminado';
+
     return { clase => 'crm-sem-verde',    icono => 'bi-check-circle-fill',         texto => $lbl || 'Activo' }
         if $e =~ /^(activa|activo|pagado|confirmada|habilitado|resuelto|cerrado|entregado)$/;
 
@@ -686,6 +691,41 @@ sub obtener_resumen_alertas_crm {
 
     $res{total_alertas} = $res{por_vencer} + $res{vencidas} + $res{pagos_atrasados} + $res{tickets_abiertos} + $res{errores_notif} + $res{accesos_pendiente};
     return \%res;
+}
+
+# ------------------------------------------------------------------------------
+# Blindaje Híbrido / Satélite de Producción (#723800, sucursal #965257 y matriz 0)
+# Garantiza que ningún proceso destructivo (Hard Delete, Cron o Acceso) pueda
+# modificar o purgar al tenant productivo en dat/negocios.dat ni su bóveda.
+# ------------------------------------------------------------------------------
+my %TENANTS_BLINDADOS_INMUTABLES = (
+    '0'      => 1,
+    '723800' => 1,
+    '965257' => 1,
+);
+
+sub listar_tenants_protegidos_satelite {
+    my %set = %TENANTS_BLINDADOS_INMUTABLES;
+    my $cfg = eval { obtener_config_crm() } || {};
+    my $raw = $cfg->{TENANTS_MODO_SATELITE} // '';
+    for my $id (split /[,;\s]+/, $raw) {
+        $id =~ s/[^A-Za-z0-9_-]//g;
+        $set{$id} = 1 if $id ne '';
+    }
+    return [ sort keys %set ];
+}
+
+sub es_tenant_protegido_satelite {
+    my ($id_org) = @_;
+    return 0 unless defined $id_org;
+    $id_org =~ s/^\s+|\s+$//g;
+    return 0 if $id_org eq '';
+    return 1 if $TENANTS_BLINDADOS_INMUTABLES{$id_org};
+    my $lista = listar_tenants_protegidos_satelite();
+    for my $p (@$lista) {
+        return 1 if $p eq $id_org;
+    }
+    return 0;
 }
 
 sub estado_repositorio_crm {
