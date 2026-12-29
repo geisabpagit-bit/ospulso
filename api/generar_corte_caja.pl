@@ -495,17 +495,17 @@ if (-e $archivo_ingresos) {
                     folio_raw          => $folio_raw,
                     fecha              => $fecha . ' ' . $hora_reg,
                     hora               => $hora_reg,
-                    paciente           => $nombre_pac,
-                    habitacion         => $cls_ctrl->{habitacion},
-                    concepto           => $cls_ctrl->{detalle} || $concepto_rec,
-                    forma_pago         => $forma_pago_rec,
+                    paciente           => reparar_utf8($nombre_pac),
+                    habitacion         => reparar_utf8($cls_ctrl->{habitacion}),
+                    concepto           => reparar_utf8($cls_ctrl->{detalle} || $concepto_rec),
+                    forma_pago         => reparar_utf8($forma_pago_rec),
                     monto              => $m_ctrl,
                     monto_reembolsado  => sprintf("%.2f", $ya_dev) + 0,
                     saldo_pendiente    => sprintf("%.2f", $saldo_p) + 0,
                     estatus            => $is_cancelado ? 'Cancelado' : 'Activo',
                     estatus_custodia   => $est_custodia,
                     gastos_vinculados  => $r_info ? $r_info->{gastos} : [],
-                    recepcionista      => $nom_recep,
+                    recepcionista      => reparar_utf8($nom_recep),
                     recepcionista_user => $elaborado_por,
                     es_mixto           => $cls_ctrl->{es_mixto}
                 };
@@ -523,14 +523,14 @@ if (-e $archivo_ingresos) {
                     fecha              => $fecha . ' ' . $hora_reg,
                     hora               => $hora_reg,
                     origen             => $origen,
-                    paciente           => $nombre_pac,
-                    medico             => $nombre_med,
-                    concepto           => $concepto_rec,
-                    forma_pago         => $forma_pago_rec,
+                    paciente           => reparar_utf8($nombre_pac),
+                    medico             => reparar_utf8($nombre_med),
+                    concepto           => reparar_utf8($concepto_rec),
+                    forma_pago         => reparar_utf8($forma_pago_rec),
                     monto              => $m_op,
                     estatus            => $is_cancelado ? 'Cancelado' : 'Activo',
-                    motivo             => $is_cancelado ? ($f->[16] || $f->[15] || 'Sin motivo registrado') : '',
-                    recepcionista      => $nom_recep,
+                    motivo             => $is_cancelado ? reparar_utf8($f->[16] || $f->[15] || 'Sin motivo registrado') : '',
+                    recepcionista      => reparar_utf8($nom_recep),
                     recepcionista_user => $elaborado_por
                 };
             }
@@ -801,7 +801,7 @@ if (-e $archivo_publicos) {
             my $motivo_cxc = '';
             if ($is_cancelado) {
                 $motivo_cxc = ($f->[14] && $f->[14] =~ /^\s*\[/) ? ($f->[17] || $f->[16] || '') : ($f->[16] || $f->[15] || '');
-                $motivo_cxc ||= 'Sin motivo registrado';
+                $motivo_cxc = reparar_utf8($motivo_cxc || 'Sin motivo registrado');
             }
 
             push @cxc_filtrados, {
@@ -809,13 +809,13 @@ if (-e $archivo_publicos) {
                 folio_raw         => $folio_raw,
                 fecha             => $fecha . ' ' . ($f->[7] || ''),
                 origen            => $origen_pub,
-                paciente          => $nombre_pac,
+                paciente          => reparar_utf8($nombre_pac),
                 num_empleado      => $num_emp,
-                trabajador_nombre => $trabajador_nom,
-                dependencia       => $dep_nom || 'Municipio',
-                medico            => $nombre_med,
-                concepto          => $concepto_cxc,
-                forma_pago        => $f->[10] || 'Crédito CxC',
+                trabajador_nombre => reparar_utf8($trabajador_nom),
+                dependencia       => reparar_utf8($dep_nom || 'Municipio'),
+                medico            => reparar_utf8($nombre_med),
+                concepto          => reparar_utf8($concepto_cxc),
+                forma_pago        => reparar_utf8($f->[10] || 'Crédito CxC'),
                 monto             => $monto_cxc,
                 estatus           => $is_cancelado ? 'Cancelado' : 'Activo',
                 motivo            => $motivo_cxc

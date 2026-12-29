@@ -13,6 +13,7 @@ require "$FindBin::Bin/../auth/check_session.pl";
 use utils::db_manager qw(leer_tabla guardar_registro eliminar_registro obtener_nuevo_id);
 use utils::pacientes_repo qw(leer_pacientes_para_sesion leer_todos_pacientes);
 use utils::finanzas_control_utils qw(
+    reparar_utf8
     es_categoria_reembolso_control
     es_categoria_honorarios
     es_origen_caja_fisica
@@ -31,28 +32,6 @@ binmode STDIN,  ':encoding(UTF-8)';
 binmode STDOUT, ':raw'; # JSON outputs UTF-8 octets directly via encode_json sin doble encoding
 my $q = CGI->new;
 my $session_data = check_session();
-
-sub reparar_utf8 {
-    my ($str) = @_;
-    return '' unless defined $str;
-    if ($str =~ /[\xC3\xC2][\x80-\xBF]/ || $str =~ /[ÃÂ]/) {
-        eval {
-            require Encode;
-            my $bytes = Encode::encode('cp1252', $str);
-            my $decoded = Encode::decode('utf8', $bytes);
-            $str = $decoded if $decoded;
-        };
-        if ($@ || $str =~ /[ÃÂ]/) {
-            eval {
-                require Encode;
-                my $bytes = Encode::encode('latin1', $str);
-                my $decoded = Encode::decode('utf8', $bytes);
-                $str = $decoded if $decoded;
-            };
-        }
-    }
-    return $str;
-}
 
 print $q->header(-type => 'application/json', -charset => 'UTF-8');
 
@@ -849,8 +828,19 @@ elsif ($action eq 'get_medicos_especialidades') {
     
     my @medicos = ();
     my %med_seen = ();
-    my %med_nom_seen = ();
-    
+    my %med_espe_nom_seen = ();
+
+    my $norm_med_key = sub {
+        my ($s) = @_;
+        $s = uc(reparar_utf8($s // ''));
+        $s =~ s/^\s+|\s+$//g;
+        $s =~ s/^(?:DR|DRA|LIC|MTRO|ING)\.?\s+//i;
+        $s =~ s/[.,]+/ /g;
+        $s =~ s/\s+/ /g;
+        $s =~ s/^\s+|\s+$//g;
+        return $s;
+    };
+
     my $med_file = $rutas->{medicos};
     if ($med_file && -e $med_file && open(my $fm, '<:encoding(UTF-8)', $med_file)) {
         while (my $lm = <$fm>) {
@@ -860,76 +850,113 @@ elsif ($action eq 'get_medicos_especialidades') {
             if (@m >= 3 && $m[2]) {
                 my $mid = $m[0];
                 my $mespe = $m[1] // '';
-                my $mnom = $m[2];
+                my $mnom = reparar_utf8($m[2]);
                 $mnom =~ s/^\s+|\s+$//g;
-                my $norm_nom = uc($mnom);
-                $norm_nom =~ s/\s+/ /g;
-                if (!$med_seen{$mid}++ && !$med_nom_seen{$norm_nom}++) {
-                    push @medicos, { id => $mid, id_especialidad => $mespe, nombre => $mnom };
+                my $mkey = $norm_med_key->($mnom);
+                next if $mkey eq '';
+                my $dedup_k = "${mespe}|${mkey}";
+                if (!$med_seen{$mid}++ && !$med_espe_nom_seen{$dedup_k}++) {
+                    push @medicos, { id => $mid, id_especialidad => $mespe, nombre => uc($mnom) };
                 }
             }
         }
         close $fm;
     }
-    
-    # Solo si el catálogo oficial de médicos está vacío, consultar items como fallback
-    if (!@medicos) {
-        my $items_file = $rutas->{items};
-        if ($items_file && -e $items_file && open(my $fi, '<:encoding(UTF-8)', $items_file)) {
-            while (my $li = <$fi>) {
-                chomp $li;
-                my @fc = split /\|/, $li, -1;
-                if (@fc >= 4 && $fc[3] =~ /CONSULTA\s+([^-]+)\s+-\s+(.+)/i) {
-                    my $esp_c = $1;
-                    my $med_c = $2;
-                    $esp_c =~ s/^\s+|\s+$//g;
-                    $med_c =~ s/\s*\(.*?\)//g;
-                    $med_c =~ s/^\s+|\s+$//g;
-                    my $norm_nom = uc($med_c);
-                    $norm_nom =~ s/\s+/ /g;
-                    
-                    my $match_espe_id = '';
-                    foreach my $esp_obj (@especialidades) {
-                        if (uc($esp_obj->{nombre}) eq uc($esp_c)) {
-                            $match_espe_id = $esp_obj->{id};
-                            last;
-                        }
-                    }
-                    if (!$match_espe_id && $esp_c) {
-                        my $new_eid = 'ESP_' . (scalar(@especialidades) + 1);
-                        push @especialidades, { id => $new_eid, nombre => uc($esp_c) };
-                        $match_espe_id = $new_eid;
-                    }
-                    
-                    if ($med_c && !$med_seen{$fc[0]}++ && !$med_nom_seen{$norm_nom}++) {
-                        push @medicos, { id => $fc[0], id_especialidad => $match_espe_id, nombre => uc($med_c) };
+
+    # Fusionar SIEMPRE con el Departamento CONSULTAS del Catálogo Universal (incluye altas recientes sin prefijo "CONSULTA ... - ")
+    if ($org_clues) {
+        my $cat_idx_me = cargar_indice_catalogo_consultas($dat_dir_api, $org_clues);
+        my $items_map_me = $cat_idx_me->{items} || {};
+        my @item_ids_ord = sort {
+            (($a =~ /^\d+$/ && $b =~ /^\d+$/) ? ($a <=> $b) : ($a cmp $b))
+        } keys %$items_map_me;
+
+        for my $iid (@item_ids_ord) {
+            my $it = $items_map_me->{$iid};
+            next unless $it && $it->{es_depto_consultas};
+            my $raw_conc = reparar_utf8($it->{concepto} // '');
+            $raw_conc =~ s/^\s+|\s+$//g;
+            next if $raw_conc eq '';
+
+            my ($esp_c, $med_c) = ('', '');
+            if ($raw_conc =~ /^CONSULTA\s+([^-]+?)\s*-\s*(.+)$/i) {
+                $esp_c = $1;
+                $med_c = $2;
+            } elsif ($raw_conc =~ /^CONSULTA\b/i) {
+                # Omitir conceptos genéricos de turno sin médico específico (ej. CONSULTA MATUTINA Y VESPERTINA DOMINICAL)
+                next;
+            } else {
+                # Alta directa con nombre del médico bajo categoría de especialidad (ej. CONS-0843 DR IVAN GARCIA, CONS-0844 DR YAEL ORTEGA)
+                $esp_c = reparar_utf8($it->{cat_nombre} // '');
+                $med_c = $raw_conc;
+            }
+
+            $esp_c =~ s/^\s+|\s+$//g;
+            $med_c =~ s/\s*\(.*?\)//g;
+            $med_c =~ s/^\s+|\s+$//g;
+            next if $med_c eq '';
+
+            my $match_espe_id = '';
+            if ($esp_c ne '') {
+                my $esp_u = uc($esp_c);
+                $esp_u =~ s/\s+/ /g;
+                foreach my $esp_obj (@especialidades) {
+                    my $eo_u = uc(reparar_utf8($esp_obj->{nombre} // ''));
+                    $eo_u =~ s/\s+/ /g;
+                    if ($eo_u eq $esp_u) {
+                        $match_espe_id = $esp_obj->{id};
+                        last;
                     }
                 }
+                if (!$match_espe_id) {
+                    my $new_eid = 'ESP_CAT_' . ($it->{id_cat} || (scalar(@especialidades) + 1));
+                    if (!$espe_seen{$new_eid}++) {
+                        push @especialidades, { id => $new_eid, nombre => $esp_u };
+                    }
+                    $match_espe_id = $new_eid;
+                }
             }
-            close $fi;
+
+            my $mkey = $norm_med_key->($med_c);
+            next if $mkey eq '';
+            my $dedup_k = "${match_espe_id}|${mkey}";
+            if (!$med_espe_nom_seen{$dedup_k}++) {
+                push @medicos, {
+                    id              => $iid,
+                    id_especialidad => $match_espe_id,
+                    nombre          => uc($med_c)
+                };
+            }
         }
     }
-    
+
     my $usr_file = "$FindBin::Bin/../dat/usuarios.dat";
     if (-e $usr_file && open(my $fu, '<:encoding(UTF-8)', $usr_file)) {
+        <$fu>;
         while (my $lu = <$fu>) {
             chomp $lu;
             next if $lu =~ /^\s*$/ || $lu =~ /^#/;
             my @u = split /!/, $lu, -1;
-            if (@u >= 5 && ($u[4] =~ /m[eé]dico/i || $u[4] =~ /especialista/i)) {
-                my $unom = $u[1] // '';
+            if (@u >= 7 && ($u[4] // '') eq '1' && (($u[5] // '') =~ /m[eé]dico|especialista/i)) {
+                my ($u_org) = split(/:/, ($u[6] // '0'));
+                if (!$es_admin_global && defined $id_empresa && $id_empresa ne '' && $id_empresa ne '0') {
+                    next unless defined $u_org && $u_org eq $id_empresa;
+                }
+                my $unom = reparar_utf8($u[1] // '');
                 $unom =~ s/^\s+|\s+$//g;
-                my $norm_nom = uc($unom);
-                $norm_nom =~ s/\s+/ /g;
-                if (!$med_seen{$u[0]}++ && !$med_nom_seen{$norm_nom}++) {
-                    push @medicos, { id => $u[0], id_especialidad => '', nombre => $unom };
+                my $mkey = $norm_med_key->($unom);
+                next if $mkey eq '';
+                my $ya_existe_en_cat = grep { $norm_med_key->($_->{nombre}) eq $mkey } @medicos;
+                if (!$med_seen{$u[0]}++ && !$ya_existe_en_cat) {
+                    push @medicos, { id => $u[0], id_especialidad => '', nombre => uc($unom) };
                 }
             }
         }
         close $fu;
     }
-    
-    @medicos = sort { $a->{nombre} cmp $b->{nombre} } @medicos;
+
+    @especialidades = sort { uc($a->{nombre}) cmp uc($b->{nombre}) } @especialidades;
+    @medicos = sort { uc($a->{nombre}) cmp uc($b->{nombre}) } @medicos;
     print encode_json({ success => 1, especialidades => \@especialidades, medicos => \@medicos });
 }
 elsif ($action eq 'get_recibos_medico') {
@@ -971,6 +998,13 @@ elsif ($action eq 'get_recibos_medico') {
             }
             close $fmed;
         }
+        if (!$target_med_nom && $catalogo_consultas_idx->{items}{$target_med_id}) {
+            my $ic = $catalogo_consultas_idx->{items}{$target_med_id}{concepto} // '';
+            $ic =~ s/^CONSULTA\s+[^-]+?\s*-\s*//i;
+            $ic =~ s/\s*\(.*?\)//g;
+            $ic =~ s/^\s+|\s+$//g;
+            $target_med_nom = uc($ic);
+        }
     }
 
     my $nom_clean = uc($target_med_nom);
@@ -978,26 +1012,21 @@ elsif ($action eq 'get_recibos_medico') {
     $nom_clean =~ s/^\s+|\s+$//g;
     my @target_tokens = grep { length($_) > 2 && $_ !~ /^(DR|DRA|LIC|DEL?|LAS?|LOS)$/i } split(/\s+/, $nom_clean);
 
-    # 2.6 Mapeo Cruzado de IDs de Ítems de Consulta asignados al Médico
+    # 2.6 Mapeo Cruzado de IDs de Ítems del Departamento CONSULTAS asignados al Médico
     my %item_ids_del_medico = ();
-    my $cat_items_file = "$FindBin::Bin/../dat/catalogos_CLUE/$org_clues/catalogo_items_${org_clues}.dat";
-    if (-e $cat_items_file && open(my $fit, '<:encoding(UTF-8)', $cat_items_file)) {
-        while (my $lit = <$fit>) {
-            chomp $lit;
-            my @it_col = split /\|/, $lit, -1;
-            next if @it_col < 4;
-            my $conc_upper = uc($it_col[3]);
-            if ($conc_upper =~ /CONSULTA/i && @target_tokens) {
-                my $hits = 0;
-                for my $tk (@target_tokens) {
-                    $hits++ if $conc_upper =~ /\Q$tk\E/;
-                }
-                if ($hits >= 2 || ($hits >= 1 && scalar(@target_tokens) == 1) || ($nom_clean && $conc_upper =~ /\Q$nom_clean\E/)) {
-                    $item_ids_del_medico{$it_col[0]} = 1;
-                }
+    for my $iid (keys %{ $catalogo_consultas_idx->{items} || {} }) {
+        my $it_obj = $catalogo_consultas_idx->{items}{$iid};
+        next unless $it_obj && $it_obj->{es_depto_consultas};
+        my $conc_upper = uc($it_obj->{concepto} // '');
+        if (@target_tokens) {
+            my $hits = 0;
+            for my $tk (@target_tokens) {
+                $hits++ if $conc_upper =~ /\Q$tk\E/;
+            }
+            if ($hits >= 2 || ($hits >= 1 && scalar(@target_tokens) == 1) || ($nom_clean && $conc_upper =~ /\Q$nom_clean\E/)) {
+                $item_ids_del_medico{$iid} = 1;
             }
         }
-        close $fit;
     }
     
     # 3. Leer Recibos Privados del Médico

@@ -1601,7 +1601,7 @@ PAGE_HTML
                 if (isCancel) {
                     pacHtml += `<div class="d-flex align-items-center gap-1 mt-1">
                         <span class="badge bg-danger text-uppercase px-2 py-0" style="font-size: 8.5px;"><i class="bi bi-x-circle me-1"></i>CANCELADO</span>
-                        <span class="text-danger fw-semibold" style="font-size: 9.5px;">Motivo: ${row.motivo || 'Sin motivo registrado'}</span>
+                        <span class="text-danger fw-semibold" style="font-size: 9.5px;">Motivo: ${escapeHtml(row.motivo || 'Sin motivo registrado')}</span>
                     </div>`;
                 }
                 return pacHtml;

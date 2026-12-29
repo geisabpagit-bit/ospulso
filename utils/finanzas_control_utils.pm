@@ -26,20 +26,32 @@ our @EXPORT_OK = qw(
 sub reparar_utf8 {
     my ($str) = @_;
     return '' unless defined $str;
-    if ($str =~ /[\xC2\xC3][\x80-\xBF]/ || $str =~ /[ÃÂ]/) {
+    # Repara hasta 2 capas de doble codificación UTF-8 (ej. C3 83 C2 93 -> Ó, C3 83 C2 89 -> É)
+    # Priorizando iso-8859-1 (latin1) estricto (FB_CROAK) para preservar bytes 0x80..0x9F como Ó/É/Ñ,
+    # y cp1252 estricto como respaldo para mojibake proveniente de Windows-1252 (ej. Ã“ con U+201C).
+    for (1 .. 2) {
+        last unless (
+            $str =~ /[\x{00C2}\x{00C3}][\x{0080}-\x{00BF}]/
+            || $str =~ /[ÃÂ][\x{2018}-\x{203A}\x{0152}\x{0153}\x{0160}\x{0161}\x{0178}\x{017D}\x{017E}\x{0192}\x{02C6}\x{02DC}\x{2122}\x{0080}-\x{00BF}]/
+        );
+        my $fixed;
         eval {
             require Encode;
-            my $bytes   = Encode::encode('cp1252', $str);
-            my $decoded = Encode::decode('utf8', $bytes);
-            $str = $decoded if defined $decoded && $decoded ne '';
+            my $bytes = Encode::encode('iso-8859-1', $str, Encode::FB_CROAK());
+            $fixed    = Encode::decode('UTF-8', $bytes, Encode::FB_CROAK());
         };
-        if ($@ || $str =~ /[ÃÂ]/) {
+        if (!defined $fixed || $@) {
+            $fixed = undef;
             eval {
                 require Encode;
-                my $bytes   = Encode::encode('latin1', $str);
-                my $decoded = Encode::decode('utf8', $bytes);
-                $str = $decoded if defined $decoded && $decoded ne '';
+                my $bytes = Encode::encode('cp1252', $str, Encode::FB_CROAK());
+                $fixed    = Encode::decode('UTF-8', $bytes, Encode::FB_CROAK());
             };
+        }
+        if (defined $fixed && $fixed ne '' && $fixed ne $str) {
+            $str = $fixed;
+        } else {
+            last;
         }
     }
     return $str;

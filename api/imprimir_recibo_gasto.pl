@@ -528,6 +528,24 @@ if ($gasto->{id_medico}) {
             }
             close $fm;
         }
+        if (!$medico_nombre_res) {
+            my $it_file = File::Spec->catfile($script_dir, '..', 'dat', 'catalogos_CLUE', $cat_clues, "catalogo_items_${cat_clues}.dat");
+            if (-e $it_file && open(my $fit, '<:encoding(UTF-8)', $it_file)) {
+                while (my $lit = <$fit>) {
+                    chomp $lit;
+                    my @ic = split /\|/, $lit, -1;
+                    if (@ic >= 4 && $ic[0] eq $gasto->{id_medico}) {
+                        my $cand = $ic[3] // '';
+                        $cand =~ s/^CONSULTA\s+[^-]+?\s*-\s*//i;
+                        $cand =~ s/\s*\(.*?\)//g;
+                        $cand =~ s/^\s+|\s+$//g;
+                        $medico_nombre_res = $cand if $cand ne '';
+                        last;
+                    }
+                }
+                close $fit;
+            }
+        }
     }
     if (!$medico_nombre_res) {
         my $usr_file = File::Spec->catfile($script_dir, '..', 'dat', 'usuarios.dat');
