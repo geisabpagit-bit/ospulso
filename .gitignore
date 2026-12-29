@@ -38,6 +38,9 @@ dat/archivos_pacientes/*
 !dat/archivos_pacientes/.gitkeep
 dat/archivos_pacientes.dat
 dat/adjuntos_crm/
+dat/crm/*
+!dat/crm/.htaccess
+!dat/crm/.gitkeep
 dat/contadores_recibos_privados_*.dat
 dat/tenants/
 dat/indice_pacientes_portal.dat

@@ -775,12 +775,33 @@ HTML
 
     # 7. Ventas Accordion (Ejecutivo Ventas o Administrador Global)
     if (( ($is_allowed{crm_ventas} && $role eq 'Ejecutivo Ventas') || ($is_allowed{admin_global} && $role eq 'Administrador Global') ) && !$mostrar_menu_paciente) {
-        my $ventas_has_active = ($pagina_actual eq 'crm_ventas' || $pagina_actual eq 'deck_comercial' || $pagina_actual eq 'admin_ejecutivos' || $pagina_actual eq 'registros') ? 1 : 0;
+        my %crm_saas_pages = map { $_ => 1 } qw(
+            crm_dashboard crm_clientes crm_planes crm_suscripciones
+            crm_cobranza crm_comunicaciones crm_tickets crm_reportes crm_config
+        );
+        my $ventas_has_active = ($pagina_actual eq 'crm_ventas' || $pagina_actual eq 'deck_comercial' || $pagina_actual eq 'admin_ejecutivos' || $pagina_actual eq 'registros' || $crm_saas_pages{$pagina_actual}) ? 1 : 0;
         my $ventas_active = $ventas_has_active ? 'show' : '';
         my $collapsed_class = ($ventas_active eq 'show') ? '' : 'collapsed';
         my $ventas_aria = ($ventas_active eq 'show') ? 'true' : 'false';
         my $ventas_badge = $ventas_has_active ? '<span class="active-dot ms-auto"></span>' : '';
-        
+
+        # Contadores ligeros de alertas CRM SaaS (evaluados de forma aislada sobre /dat/crm/)
+        my %crm_alertas = ();
+        eval {
+            require utils::crm_saas_core;
+            my $res_al = utils::crm_saas_core::obtener_resumen_alertas_crm($id_usuario_sesion, $role);
+            %crm_alertas = %$res_al if ref($res_al) eq 'HASH';
+        };
+        my $cnt_al_total = int($crm_alertas{total_alertas} // 0);
+        my $cnt_al_subs  = int(($crm_alertas{por_vencer} // 0) + ($crm_alertas{vencidas} // 0));
+        my $cnt_al_cobr  = int($crm_alertas{pagos_atrasados} // 0);
+        my $cnt_al_tkts  = int($crm_alertas{tickets_abiertos} // 0);
+
+        my $badge_dash = $cnt_al_total > 0 ? qq{<span class="badge rounded-pill bg-danger ms-auto sidebar-text">$cnt_al_total</span>} : '';
+        my $badge_subs = $cnt_al_subs  > 0 ? qq{<span class="badge rounded-pill bg-warning text-dark ms-auto sidebar-text">$cnt_al_subs</span>} : '';
+        my $badge_cobr = $cnt_al_cobr  > 0 ? qq{<span class="badge rounded-pill bg-danger ms-auto sidebar-text">$cnt_al_cobr</span>} : '';
+        my $badge_tkts = $cnt_al_tkts  > 0 ? qq{<span class="badge rounded-pill bg-primary ms-auto sidebar-text">$cnt_al_tkts</span>} : '';
+
         my $crm_html = '';
         if ($role eq 'Ejecutivo Ventas') {
             my $crm_active = ($pagina_actual eq 'crm_ventas') ? 'active' : '';
@@ -816,6 +837,33 @@ HTML
                 </a>
             };
         }
+
+        # Suite CRM SaaS (Aditiva — sin modificar accesos blindados previos)
+        my @crm_saas_items = (
+            { key => 'crm_dashboard',      href => 'crm_saas_hub.pl?mod=dashboard',      icon => 'bi-speedometer2 text-teal',          label => 'Dashboard CRM',         badge => $badge_dash },
+            { key => 'crm_clientes',       href => 'crm_saas_hub.pl?mod=clientes',       icon => 'bi-building-check text-primary',     label => 'Clientes y Prospectos', badge => '' },
+            { key => 'crm_planes',         href => 'crm_saas_hub.pl?mod=planes',         icon => 'bi-layers-fill text-info',           label => 'Productos y Planes',    badge => '' },
+            { key => 'crm_suscripciones',  href => 'crm_saas_hub.pl?mod=suscripciones',  icon => 'bi-arrow-repeat text-success',       label => 'Suscripciones',         badge => $badge_subs },
+            { key => 'crm_cobranza',       href => 'crm_saas_hub.pl?mod=cobranza',       icon => 'bi-cash-coin text-warning',          label => 'Cobranza y Fact.',      badge => $badge_cobr },
+            { key => 'crm_comunicaciones', href => 'crm_saas_hub.pl?mod=comunicaciones', icon => 'bi-envelope-check-fill text-teal',   label => 'Comunicaciones',        badge => '' },
+            { key => 'crm_tickets',        href => 'crm_saas_hub.pl?mod=tickets',        icon => 'bi-life-preserver text-primary',     label => 'Atenci&oacute;n Clientes', badge => $badge_tkts },
+            { key => 'crm_reportes',       href => 'crm_saas_hub.pl?mod=reportes',       icon => 'bi-graph-up-arrow text-secondary',   label => 'Reportes y Config.',    badge => '' },
+        );
+
+        my $crm_saas_html = '';
+        if ($role eq 'Ejecutivo Ventas' || $role eq 'Administrador Global') {
+            $crm_saas_html .= qq{<div class="crm-sidebar-divider sidebar-text"><span>CRM SaaS</span></div>};
+            foreach my $item (@crm_saas_items) {
+                my $perm_ok = utils::permisos_utils::tiene_permiso_modulo($id_empresa, $role, $item->{key}, 'R', $id_usuario_sesion);
+                next unless $perm_ok;
+                my $act_cls = ($pagina_actual eq $item->{key}) ? 'active' : '';
+                $crm_saas_html .= qq{
+                <a href="../views/$item->{href}" class="sub-link $act_cls w-100 text-start text-decoration-none d-flex align-items-center mb-1" data-sidebar-title="$item->{label}">
+                    <i class="bi $item->{icon} me-2" style="font-size:1.05rem;"></i> <span class="sidebar-text">$item->{label}</span>$item->{badge}
+                </a>
+                };
+            }
+        }
         
         print qq{
             <div class="accordion-item bg-transparent border-0 mb-1">
@@ -830,6 +878,7 @@ HTML
                         $crm_html
                         $deck_html
                         $ejec_html
+                        $crm_saas_html
                     </div>
                 </div>
             </div>

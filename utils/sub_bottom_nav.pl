@@ -203,6 +203,30 @@ HTML
             </a>
 HTML
         }
+    } elsif ($role eq 'Ejecutivo Ventas') {
+        # Dock Móvil Comercial (5 slots simétricos táctiles para CRM SaaS)
+        print <<HTML;
+        <a href="crm_saas_hub.pl?mod=dashboard" class="main-tab-item @{[$active eq 'crm_dashboard' ? 'active' : '']}" title="Dashboard CRM">
+            <i class="bi bi-speedometer2"></i>
+            <span>Panel</span>
+        </a>
+        <a href="crm_saas_hub.pl?mod=clientes" class="main-tab-item @{[$active eq 'crm_clientes' ? 'active' : '']}" title="Clientes">
+            <i class="bi bi-building-check"></i>
+            <span>Clientes</span>
+        </a>
+        <a href="crm_ventas.pl" class="main-tab-item dock-fab @{[$active eq 'crm_ventas' ? 'active' : '']}" title="CRM Organizaciones">
+            <i class="bi bi-briefcase-fill"></i>
+            <span>Tenants</span>
+        </a>
+        <a href="crm_saas_hub.pl?mod=suscripciones" class="main-tab-item @{[$active eq 'crm_suscripciones' ? 'active' : '']}" title="Suscripciones">
+            <i class="bi bi-arrow-repeat"></i>
+            <span>Planes</span>
+        </a>
+        <a href="crm_saas_hub.pl?mod=cobranza" class="main-tab-item @{[$active eq 'crm_cobranza' ? 'active' : '']}" title="Cobranza">
+            <i class="bi bi-cash-coin"></i>
+            <span>Cobros</span>
+        </a>
+HTML
     } else {
         # Dock de Roles Administrativos / Recepción (RBAC: sin consulta médica)
         if ($active eq 'agenda') {

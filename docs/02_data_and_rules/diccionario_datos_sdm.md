@@ -490,3 +490,31 @@ A partir de **Horizonte 2 — Fase 2A** (tag previo de restauración: `v3.6.0-es
 - **Portal Paciente y Validador QR Público:** Los endpoints del paciente (`get_mis_citas.pl`, `get_mis_consultas.pl`, `get_mi_expediente.pl`, `inbox_paciente.pl`) utilizan `leer_tabla_para_sesion`, mientras que el validador QR sin sesión (`views/validar_documento.pl`) consulta `listar_rutas_tabla_todas_bovedas` para mantener 100% compatibilidad retroactiva con todos los QR emitidos.
 - **Offboarding O(1):** `utils/org_offboarding_utils.pl` (`purgar_boveda_tenant`) respalda en custodia NOM-004 y elimina la carpeta completa `dat/tenants/<ID_ORG>/`, erradicando en una sola operación las 15 tablas del tenant.
 - **Frontera Intocable de Finanzas (Reservada para Fase 2B):** Las 6 tablas financieras maestras (`folios_recibos_privados.dat`, `folios_recibos_publicos.dat`, `estado_cuenta.dat`, `gastos.dat`, `cotizaciones.dat`, `cotizaciones_items.dat`) permanecen intactas en `dat/` durante la Fase 2A hasta validar estabilidad clínica en producción y ejecutar la Fase 2B con auditoría forense dedicada.
+
+---
+
+## 12. Repositorio Aislado CRM SaaS (`dat/crm/`) — Fase 0
+
+Para aislar por completo el ciclo comercial SaaS (prospectos, planes, suscripciones 1:N, cobranza SaaS, comunicaciones y tickets) tanto de la raíz `dat/` como de las tablas clínicas y financieras de organizaciones, todas las tablas del nuevo CRM viven bajo **`dat/crm/`** gestionadas por **`utils/crm_saas_core.pm`** y protegidas por **`dat/crm/.htaccess`** (`Require all denied`, `Options -Indexes`).
+
+| Archivo en `dat/crm/` | Separador | Columnas Canónicas | Propósito |
+| :--- | :---: | :---: | :--- |
+| `crm_clientes.dat` | `\|` | 15 | Identidad comercial (prospectos y clientes), ejecutivo responsable y vínculo opcional `ID_ORG_SAAS` |
+| `crm_contactos.dat` | `\|` | 10 | Personas de contacto asociadas a cada cliente |
+| `crm_productos.dat` | `\|` | 7 | Catálogo de productos SaaS (OSpulso Core, Add-ons) |
+| `crm_planes.dat` | `\|` | 13 | Planes, periodicidades, precio base, gracia default y vigencias |
+| `crm_suscripciones.dat` | `\|` | 19 | Unidad operativa 1:N con estado administrativo y estado técnico de acceso independientes |
+| `crm_cargos.dat` | `\|` | 14 | Obligaciones de cobro SaaS (mensualidades, anualidades, ajustes) |
+| `crm_pagos.dat` | `\|` | 12 | Dinero efectivamente recibido, importe aplicado y saldo a favor |
+| `crm_aplicaciones_pago.dat` | `\|` | 6 | Asignación M:N de pagos y parcialidades contra cargos |
+| `crm_comprobantes.dat` | `\|` | 14 | Comprobantes de pago WYSIWYG y registro fiscal documental (UUID/PDF/XML/Notas de crédito) |
+| `crm_plantillas.dat` | `\|` | 8 | Plantillas de correo y disparadores del ciclo SaaS |
+| `crm_comunicaciones_log.dat` | `\|` | 12 | Bitácora de envíos realizados vía `utils/mail_utils.pl` |
+| `crm_tickets.dat` | `\|` | 12 | Tickets de atención a clientes vinculados a cliente y suscripción |
+| `crm_ticket_seguimientos.dat` | `\|` | 6 | Hilo de respuestas y notas internas de tickets |
+| `crm_auditoria.dat` | `\|` | 9 | Trazabilidad inmutable de operaciones sensibles (usuario, rol, entidad, motivo, JSON) |
+| `crm_config.dat` | `\|` | 5 | Parámetros de avisos (`-15/-7/-3/0/+3/+7/+10` días), días de gracia y modo `CRON_DRY_RUN` |
+| `crm_access_log.dat` | `\|` | 11 | Solicitudes y confirmaciones técnicas de suspensión/reactivación |
+| `crm_automation_runs.dat` | `\|` | 9 | Registro de idempotencia anti-duplicados para ejecuciones del worker Cron |
+| `contadores_crm.dat` | `\|` | 2 | Contadores secuenciales con `flock` para folios (`CLI-`, `SUB-`, `CRG-`, `PAG-`, `TKT-`, `AUD-`) |
+

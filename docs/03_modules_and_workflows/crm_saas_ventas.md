@@ -1,0 +1,44 @@
+# CRM SaaS Ventas (Arquitectura Aditiva y Fase 0)
+
+## 1. Principio de Blindaje Estricto ("Zero-Touch Legacy")
+La evolución del **CRM Ventas SaaS** se construye de forma **100% aditiva**, manteniendo completamente intactos los módulos productivos previos:
+- `views/crm_ventas.pl` (Configurador SaaS de Organizaciones y Deck Comercial) — **Intocable**.
+- `api/crud_organizaciones_api.pl` y `api/decks_comerciales_api.pl` — **Intocables**.
+- `dat/negocios.dat` y `utils/db_manager.pm` — **Solo lectura** desde el nuevo CRM; cualquier intervención sobre `verificar_estado_negocio()` o escritura en `negocios.dat` permanece en pausa hasta autorización expresa en Fase 5.
+- Finanzas clínicas (`dat/estado_cuenta.dat`, `dat/folios_recibos_privados.dat`, `dat/folios_recibos_publicos.dat`) — **Cero contacto**.
+
+---
+
+## 2. Repositorio Aislado `/dat/crm/` (Zero-Trust)
+Todas las tablas planas del nuevo CRM viven exclusivamente bajo **`dat/crm/`** (aisladas de la raíz `dat/`):
+- Blindaje perimetral web: `dat/crm/.htaccess` (`Options -Indexes`, `Require all denied`).
+- Protección Git: `.gitignore` excluye `dat/crm/*` preservando únicamente `dat/crm/.htaccess` y `dat/crm/.gitkeep`.
+- Núcleo de acceso atómico: `utils/crm_saas_core.pm` (`flock`, limpieza de pipes/saltos de línea, auto-bootstrap de cabeceras, generador atómico de folios en `dat/crm/contadores_crm.dat`, cálculo dinámico de estados `Por vencer` / `En gracia`, normalización MRR y auditoría inmutable en `dat/crm/crm_auditoria.dat`).
+
+---
+
+## 3. Gobernanza RBAC, Navegación y Estándares UI/UX (Fase 0)
+- **RBAC Híbrido (`utils/permisos_utils.pl` + `utils/crm_saas_core.pm::validar_acceso_crm`)**:
+  - Roles permitidos: `Ejecutivo Ventas` y `Administrador Global`.
+  - Módulos soportados: `crm_dashboard`, `crm_clientes`, `crm_planes`, `crm_suscripciones`, `crm_cobranza`, `crm_comunicaciones`, `crm_tickets`, `crm_reportes`, `crm_config`, `crm_acceso`.
+  - Resolución en cascada: Excepción individual por usuario (`permisos_usuarios_*`) > Matriz por rol (`permisos_roles_*`) > Fallback heredado de `crm_ventas` para `Ejecutivo Ventas`.
+- **Menú Lateral Consolidado (`utils/sub_sidebar.pl`)**:
+  - Dentro del acordeón `#c-ventas` se preservan intactos `Gestión de Registros`, `CRM Ventas`, `Deck Comercial` y `Ejecutivos`, adicionando debajo del separador `CRM SaaS` los 8 accesos principales con contadores ligeros de alertas.
+- **Dock Móvil Comercial (`utils/sub_bottom_nav.pl`)**:
+  - Rama dedicada para `Ejecutivo Ventas` con 5 accesos táctiles (`Panel`, `Clientes`, `Tenants` FAB, `Planes`, `Cobros`).
+- **Estándar `perl-cgi-rendering` y `ui-mobile-css`**:
+  - Vista hub y wireframe funcional en `views/crm_saas_hub.pl` con JS aislado en `js/crm_saas_hub.js` (cero `<style>` embebido, cero interpolación de JS en HEREDOC, datos vía `data-*` y `<script type="application/json">`, `render_bottom_nav` antes de `</body></html>`, prohibición de `sub_footer.pl`).
+  - Clases aditivas en `css/ospulso_master_v2.css`: 6 badges semánticos con ícono + etiqueta textual (`.crm-sem-verde`, `.crm-sem-azul`, `.crm-sem-amarillo`, `.crm-sem-naranja`, `.crm-sem-rojo`, `.crm-sem-gris`), tarjetas KPI (`.crm-kpi-grid`), alertas accionables (`.crm-alert-grid`), drawer lateral responsivo (`.crm-drawer-panel`), pestañas scrollables (`.crm-tabs-scroll`) y timeline (`.crm-timeline`).
+
+---
+
+## 4. Roadmap de Fases
+| Fase | Alcance | Estado |
+| :--- | :--- | :--- |
+| **Fase 0** | Bóveda aislada `/dat/crm/`, `utils/crm_saas_core.pm`, RBAC, menú lateral `#c-ventas`, dock móvil, CSS responsivo y wireframe navegable (`views/crm_saas_hub.pl`) | **Completada** |
+| **Fase 1 (P0)** | Catálogo de Productos y Planes (`views/crm_planes.pl`), Clientes/Prospectos Server-Side (`views/crm_clientes.pl`) y Expediente 360° (`views/crm_expediente.pl`) | Pendiente |
+| **Fase 2 (P0)** | Gestor de Suscripciones 1:N (`views/crm_suscripciones.pl`) con ciclo de vida, renovaciones y estados calculados | Pendiente |
+| **Fase 3 (P0)** | Cobranza SaaS aislada (`views/crm_cobranza.pl`), parcialidades, saldos a favor, comprobante PDF WYSIWYG y registro fiscal documental (hardcode sin PAC) | Pendiente |
+| **Fase 4 (P0)** | Dashboard Comercial en vivo (`views/crm_dashboard.pl`) con KPIs, MRR/ARR y alertas accionables | Pendiente |
+| **Fase 5 (P0)** | Comunicaciones (`utils/mail_utils.pl`), 11 plantillas, automatización Cron Dry-Run y Controlador de Acceso SaaS (evaluando `db_manager.pm` solo con autorización explícita) | Pendiente |
+| **Fase 6 (P1/P2)** | Atención a Clientes (`views/crm_tickets.pl`), 10 Reportes Gerenciales (`views/crm_reportes.pl`) y QA Multi-Rol | Pendiente |

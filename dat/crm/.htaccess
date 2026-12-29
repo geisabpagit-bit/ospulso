@@ -1,0 +1,7 @@
+# ==============================================================================
+# SEGURIDAD OSPULSO: POLÍTICA ZERO-TRUST EN /dat/crm/
+# Aislamiento estricto de tablas planas .dat y adjuntos del CRM SaaS
+# Acceso web directo 100% denegado; sólo vía endpoints autenticados con RBAC
+# ==============================================================================
+Options -Indexes
+Require all denied
