@@ -860,8 +860,8 @@ HTML
             push @crm_saas_items, { key => 'crm_dashboard', href => 'crm_saas_hub.pl?mod=dashboard', icon => 'bi-speedometer2 text-teal', label => 'Dashboard CRM', badge => $badge_dash };
         }
         push @crm_saas_items, (
-            { key => 'crm_clientes',       href => 'crm_saas_hub.pl?mod=clientes',       icon => 'bi-building-check text-primary',     label => 'Clientes y Prospectos', badge => '' },
-            { key => 'crm_planes',         href => 'crm_saas_hub.pl?mod=planes',         icon => 'bi-layers-fill text-info',           label => 'Productos y Planes',    badge => '' },
+            { key => 'crm_clientes',       href => 'crm_clientes.pl',                  icon => 'bi-building-check text-primary',     label => 'Clientes y Prospectos', badge => '' },
+            { key => 'crm_planes',         href => 'crm_planes.pl',                    icon => 'bi-layers-fill text-info',           label => 'Productos y Planes',    badge => '' },
             { key => 'crm_suscripciones',  href => 'crm_saas_hub.pl?mod=suscripciones',  icon => 'bi-arrow-repeat text-success',       label => 'Suscripciones',         badge => $badge_subs },
             { key => 'crm_cobranza',       href => 'crm_saas_hub.pl?mod=cobranza',       icon => 'bi-cash-coin text-warning',          label => 'Cobranza y Fact.',      badge => $badge_cobr },
             { key => 'crm_comunicaciones', href => 'crm_saas_hub.pl?mod=comunicaciones', icon => 'bi-envelope-check-fill text-teal',   label => 'Comunicaciones',        badge => '' },

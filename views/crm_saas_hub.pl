@@ -231,19 +231,19 @@ print <<HTML;
 HTML
 
 my @NAV_ORDER = (
-    ['clientes',       'bi-building-check',       'Clientes'],
-    ['planes',         'bi-layers-fill',          'Planes'],
-    ['suscripciones',  'bi-arrow-repeat',         'Suscripciones'],
-    ['cobranza',       'bi-cash-coin',            'Cobranza'],
-    ['comunicaciones', 'bi-envelope-check-fill',  'Comunicaciones'],
-    ['tickets',        'bi-life-preserver',       'Atenci&oacute;n'],
-    ['reportes',       'bi-graph-up-arrow',       'Reportes y Config.'],
+    ['clientes',       'bi-building-check',       'Clientes',           'crm_clientes.pl'],
+    ['planes',         'bi-layers-fill',          'Planes',             'crm_planes.pl'],
+    ['suscripciones',  'bi-arrow-repeat',         'Suscripciones',      'crm_saas_hub.pl?mod=suscripciones'],
+    ['cobranza',       'bi-cash-coin',            'Cobranza',           'crm_saas_hub.pl?mod=cobranza'],
+    ['comunicaciones', 'bi-envelope-check-fill',  'Comunicaciones',     'crm_saas_hub.pl?mod=comunicaciones'],
+    ['tickets',        'bi-life-preserver',       'Atenci&oacute;n',    'crm_saas_hub.pl?mod=tickets'],
+    ['reportes',       'bi-graph-up-arrow',       'Reportes y Config.', 'crm_saas_hub.pl?mod=reportes'],
 );
 
 foreach my $nav (@NAV_ORDER) {
-    my ($k, $ic, $lbl) = @$nav;
+    my ($k, $ic, $lbl, $href) = @$nav;
     my $act = ($k eq $mod) ? 'active' : '';
-    print qq{                        <a href="crm_saas_hub.pl?mod=$k" class="nav-link $act text-decoration-none"><i class="bi $ic"></i><span>$lbl</span></a>\n};
+    print qq{                        <a href="$href" class="nav-link $act text-decoration-none"><i class="bi $ic"></i><span>$lbl</span></a>\n};
 }
 
 print <<HTML;
@@ -349,7 +349,7 @@ if ($mod eq 'dashboard') {
                     </div>
                     <span class="crm-alert-count">$al_atraso</span>
                 </a>
-                <a href="crm_saas_hub.pl?mod=clientes" class="crm-alert-card alert-azul">
+                <a href="crm_clientes.pl?estado=Prospecto" class="crm-alert-card alert-azul">
                     <div>
                         <div class="fw-bold small">Clientes en seguimiento</div>
                         <div class="text-muted small">Prospectos y cuentas asignadas</div>

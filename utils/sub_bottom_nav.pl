@@ -210,7 +210,7 @@ HTML
             <i class="bi bi-speedometer2"></i>
             <span>Panel</span>
         </a>
-        <a href="crm_saas_hub.pl?mod=clientes" class="main-tab-item @{[$active eq 'crm_clientes' ? 'active' : '']}" title="Clientes">
+        <a href="crm_clientes.pl" class="main-tab-item @{[$active eq 'crm_clientes' ? 'active' : '']}" title="Clientes">
             <i class="bi bi-building-check"></i>
             <span>Clientes</span>
         </a>

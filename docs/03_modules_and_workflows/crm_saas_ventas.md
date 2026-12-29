@@ -33,11 +33,25 @@ Todas las tablas planas del nuevo CRM viven exclusivamente bajo **`dat/crm/`** (
 
 ---
 
-## 4. Roadmap de Fases
+## 4. Especificación Operativa — Fase 1 (Productos/Planes, Clientes y Expediente 360°)
+- **Catálogo Comercial (`views/crm_planes.pl`, `api/crm_planes_api.pl`, `js/crm_planes.js`)**:
+  - CRUD de Productos SaaS (`dat/crm/crm_productos.dat`) y Planes (`dat/crm/crm_planes.dat`) con DataTables Server-Side AJAX, cálculo en vivo de MRR equivalente por periodicidad (`Mensual`, `Bimestral`, `Trimestral`, `Semestral`, `Anual`), días de gracia default, vigencias, presets de capacidades, exportación (Copy/Excel/PDF/Imprimir) y siembra opcional de catálogo base (`action=seed_default`).
+- **Directorio de Clientes y Prospectos (`views/crm_clientes.pl`, `api/crm_clientes_api.pl`, `js/crm_clientes.js`)**:
+  - DataTable Server-Side AJAX con las 10 columnas de la especificación + selección múltiple y acciones masivas auditables (`bulk_status`).
+  - Filtros por estado (`Todos`, `Prospectos`, `Activos`, `Inactivos`), rango de fechas de registro, búsqueda y exportación (Copy/Excel/CSV/PDF/Imprimir).
+  - Menú contextual completo por fila + **Drawer Lateral Rápido** (`#crmClienteDrawer`) para consulta sin salir del listado.
+  - **Sincronización No Invasiva (`action=sync_from_negocios`)**: lee `dat/negocios.dat` en modo estrictamente solo-lectura e importa organizaciones faltantes hacia `dat/crm/crm_clientes.dat` enlazadas mediante `ID_ORG_SAAS`.
+- **Expediente 360° (`views/crm_expediente.pl`, `js/crm_expediente.js`)**:
+  - Encabezado con identidad comercial, estado independiente de suscripciones, ejecutivo responsable, saldo pendiente, suscripciones activas y resumen solo-lectura del tenant vinculado.
+  - 7 pestañas con soporte `#hash` (`General` + CRUD de múltiples contactos en `dat/crm/crm_contactos.dat`, `Suscripciones`, `Cobranza`, `Facturación`, `Comunicaciones`, `Atención` y `Actividad` en línea de tiempo auditable desde `dat/crm/crm_auditoria.dat`).
+
+---
+
+## 5. Roadmap de Fases
 | Fase | Alcance | Estado |
 | :--- | :--- | :--- |
 | **Fase 0** | Bóveda aislada `/dat/crm/`, `utils/crm_saas_core.pm`, RBAC, menú lateral `#c-ventas`, dock móvil, CSS responsivo y wireframe navegable (`views/crm_saas_hub.pl`) | **Completada** |
-| **Fase 1 (P0)** | Catálogo de Productos y Planes (`views/crm_planes.pl`), Clientes/Prospectos Server-Side (`views/crm_clientes.pl`) y Expediente 360° (`views/crm_expediente.pl`) | Pendiente |
+| **Fase 1 (P0)** | Catálogo de Productos y Planes (`views/crm_planes.pl`), Clientes/Prospectos Server-Side (`views/crm_clientes.pl`) y Expediente 360° (`views/crm_expediente.pl`) | **Completada** |
 | **Fase 2 (P0)** | Gestor de Suscripciones 1:N (`views/crm_suscripciones.pl`) con ciclo de vida, renovaciones y estados calculados | Pendiente |
 | **Fase 3 (P0)** | Cobranza SaaS aislada (`views/crm_cobranza.pl`), parcialidades, saldos a favor, comprobante PDF WYSIWYG y registro fiscal documental (hardcode sin PAC) | Pendiente |
 | **Fase 4 (P0)** | Dashboard Comercial en vivo (`views/crm_dashboard.pl`) con KPIs, MRR/ARR y alertas accionables | Pendiente |
