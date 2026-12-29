@@ -6,6 +6,7 @@ use utf8;
 use CGI;
 use JSON::PP qw(encode_json);
 use POSIX qw(strftime);
+use Digest::SHA qw(sha256_hex);
 use Encode qw(decode_utf8);
 use FindBin;
 use File::Spec;
@@ -26,6 +27,8 @@ use utils::crm_saas_core qw(
     obtener_badge_estado_crm
     registrar_auditoria_crm
     leer_organizaciones_saas_readonly
+    leer_config_organizacion_readonly
+    obtener_cliente_unificado
 );
 
 my $sd = check_session();
@@ -224,9 +227,10 @@ if ($action eq 'get') {
     my $id_cli = _p('id_cliente');
     _json_out({ status => 'error', message => 'ID de cliente requerido.' }) unless $id_cli ne '';
 
-    my $clientes = leer_crm_tabla_hashes('crm_clientes.dat');
-    my ($cli)    = grep { ($_->{ID_CLIENTE} // '') eq $id_cli } @$clientes;
-    _json_out({ status => 'error', message => 'Cliente no encontrado.' }) unless $cli;
+    my $unif = obtener_cliente_unificado($id_cli);
+    _json_out({ status => 'error', message => 'Cliente no encontrado.' }) unless $unif;
+    my $cli  = $unif;
+    my $perf = $unif->{perfil} || {};
     _json_out({ status => 'error', code => 403, message => 'No tiene acceso a este cliente.' }) unless _puede_ver_cliente($cli);
 
     my ($ej_map, $ej_list) = _mapa_ejecutivos();
@@ -312,6 +316,7 @@ if ($action eq 'get') {
             PROXIMO_VENCIMIENTO   => $prox_venc,
             BADGE                 => obtener_badge_estado_crm($cli->{ESTADO_COMERCIAL} || 'Prospecto'),
         },
+        perfil         => $perf,
         tenant_saas    => $tenant_info,
         contactos      => \@contactos,
         suscripciones  => \@subs_cli,
@@ -326,27 +331,140 @@ if ($action eq 'get') {
 }
 
 # ==============================================================================
-# 3. GUARDAR CLIENTE / PROSPECTO (CREAR / ACTUALIZAR)
+# 3. GUARDAR CLIENTE / PROSPECTO + PERFIL TÉCNICO SAAS (CREAR / ACTUALIZAR)
+#    Homologado 1:1 con los nombres de campo del Configurador SaaS (crm_ventas.pl)
+#    y retrocompatible con nombres base CRM.
 # ==============================================================================
+sub _upsert_perfil_saas {
+    my ($id_cli, $p) = @_;
+    my $rows  = leer_crm_tabla('crm_clientes_perfil.dat');
+    my $found = 0;
+
+    my $inst_str = join(';', grep { $_ ne '' } @{$p->{instituciones} || []});
+    my $caps_str = join(';', grep { $_ ne '' } @{$p->{capacidades}   || []});
+
+    my @fila = (
+        $id_cli,
+        $p->{cp_org}                 // '',
+        $p->{entidad_org}            // '',
+        $p->{municipio_org}          // '',
+        $p->{colonia_org}            // '',
+        $p->{clues_org}              // '',
+        $p->{dir_org}                // '',
+        $p->{ext_org}                // '0',
+        $p->{naturaleza_juridica}    || 'Privado',
+        $p->{tipo_organizacion}      || 'Clínica',
+        $p->{reporta_institucion}    || 'No',
+        $inst_str,
+        $p->{pacientes_estado}       // '0',
+        $p->{portal_paciente}        // '1',
+        $p->{maneja_hospitalizacion} // '0',
+        $caps_str,
+        $p->{id_espe_admin}          // '0',
+        $p->{id_subespe_admin}       // '0',
+        $p->{cedula_admin}           // '',
+        $p->{clave_admin_hash}       // '',
+    );
+
+    foreach my $r (@$rows) {
+        if (($r->[0] // '') eq $id_cli) {
+            # Conservar hash previo si no se envió nueva clave
+            $fila[19] = ($r->[19] // '') if $fila[19] eq '';
+            @$r = @fila;
+            $found = 1;
+            last;
+        }
+    }
+    push @$rows, \@fila unless $found;
+    reescribir_crm_tabla('crm_clientes_perfil.dat', $rows);
+}
+
 if ($action eq 'save') {
     my $id_cli   = _p('id_cliente');
-    my $tipo     = _p('tipo_cliente', 'Clínica');
-    my $nombre   = _p('nombre_comercial');
-    my $razon    = _p('razon_social');
-    my $rfc      = uc(_p('rfc'));
-    my $contacto = _p('contacto_principal');
-    my $correo   = lc(_p('correo'));
-    my $telefono = _p('telefono');
-    my $estado   = _p('estado_comercial', 'Prospecto');
-    my $id_ej    = $is_global ? (_p('id_ejecutivo') || $id_usuario) : $id_usuario;
-    my $id_org   = _p('id_org_saas');
-    my $origen   = _p('origen', 'Directo');
-    my $notas    = _p('notas');
+    my $solo_gen = _p('solo_general', '0') eq '1' ? 1 : 0;
 
-    _json_out({ status => 'error', message => 'Nombre comercial, contacto y correo principal son obligatorios.' })
+    # Campos homologados 1:1 con Configurador SaaS (con fallback retrocompatible)
+    my $nombre   = _p('nombre_org',          _p('nombre_comercial', ''));
+    my $razon    = _p('razon_org',           _p('razon_social', ''));
+    my $rfc      = uc(_p('rfc_org',          _p('rfc', '')));
+    my $contacto = _p('nombre_admin',        _p('contacto_principal', ''));
+    my $correo   = lc(_p('correo_admin',     _p('correo', '')));
+    my $telefono = _p('tel_org',             _p('telefono', ''));
+    my $clave    = _p('clave_admin',         '');
+
+    # Campos comerciales CRM propios conservados
+    my $estado   = _p('estado_comercial',    'Prospecto');
+    my $tipo_org = _p('tipo_organizacion',   _p('tipo_cliente', 'Clínica'));
+    my $tipo_cli = _p('tipo_cliente',        $tipo_org);
+    my $id_ej    = $is_global ? (_p('id_ejecutivo') || $id_usuario) : $id_usuario;
+    my $id_org   = _p('id_org_saas',         '');
+    my $origen   = _p('origen',              'Prospección Directa');
+    my $notas    = _p('notas',               '');
+
+    # Campos técnicos extendidos del Configurador SaaS
+    my $cp_org        = _p('cp_org', '');
+    my $entidad_org   = _p('entidad_org', '');
+    my $municipio_org = _p('municipio_org', '');
+    my $colonia_org   = _p('colonia_org', '');
+    my $clues_org     = _p('clues_org', '');
+    my $dir_org       = _p('dir_org', '');
+    my $ext_org       = _p('ext_org', '0');
+    my $nat_jur       = _p('naturaleza_juridica', 'Privado');
+    my $rep_inst      = _p('reporta_institucion', 'No');
+    my $pac_est       = defined $q->param('pacientes_estado')       ? _p('pacientes_estado', '0')       : '0';
+    my $por_pac       = defined $q->param('portal_paciente')        ? _p('portal_paciente', '0')        : '0';
+    my $man_hosp      = defined $q->param('maneja_hospitalizacion') ? _p('maneja_hospitalizacion', '0') : '0';
+    my $id_espe       = _p('id_espe_admin', '0');
+    my $id_subespe    = _p('id_subespe_admin', '0');
+    my $cedula        = _p('cedula_admin', '');
+    my @instituciones = map { my $v = $_ // ''; $v = eval { decode_utf8($v) } // $v unless utf8::is_utf8($v); $v =~ s/^\s+|\s+$//g; $v } $q->multi_param('institucion[]');
+    my @capacidades   = map { my $v = $_ // ''; $v = eval { decode_utf8($v) } // $v unless utf8::is_utf8($v); $v =~ s/^\s+|\s+$//g; $v } $q->multi_param('capacidades[]');
+
+    _json_out({ status => 'error', message => 'Nombre comercial, nombre del administrador/contacto y correo principal son obligatorios.' })
         unless $nombre ne '' && $contacto ne '' && $correo ne '';
     _json_out({ status => 'error', message => 'Estado comercial inválido.' })
         unless $estado =~ /^(Prospecto|Activo|Inactivo)$/;
+
+    # Regla de Activación (Prospecto -> Activo):
+    # Mientras sea Prospecto, clave_admin es opcional. Al crearse o promoverse a Activo (o editar Activo en Configurador)
+    # sin tenant ya vinculado ni hash previo, exigir contraseña inicial (>=6 chars).
+    my $prev_tiene_hash = 0;
+    my $prev_id_org     = '';
+    my $prev_estado_ini = '';
+    if ($id_cli ne '') {
+        my $unif_prev = obtener_cliente_unificado($id_cli);
+        if ($unif_prev) {
+            $prev_tiene_hash = $unif_prev->{perfil}{tiene_clave_admin} ? 1 : 0;
+            $prev_id_org     = $unif_prev->{ID_ORG_SAAS} // '';
+            $prev_estado_ini = $unif_prev->{ESTADO_COMERCIAL} // '';
+        }
+    }
+    my $es_promocion_activo = ($estado eq 'Activo' && ($id_cli eq '' || $prev_estado_ini ne 'Activo')) ? 1 : 0;
+    if (($es_promocion_activo || (!$solo_gen && $estado eq 'Activo'))
+        && $clave eq '' && !$prev_tiene_hash && $id_org eq '' && $prev_id_org eq '') {
+        _json_out({
+            status  => 'error',
+            code    => 'CLAVE_REQUERIDA_ACTIVO',
+            message => 'Para marcar o promover al cliente como Activo debes capturar una Contraseña Inicial de administrador (mínimo 6 caracteres) en el Configurador SaaS.'
+        });
+    }
+    if ($clave ne '' && length($clave) < 6) {
+        _json_out({ status => 'error', message => 'La Contraseña Inicial debe tener al menos 6 caracteres.' });
+    }
+    my $clave_hash = ($clave ne '') ? sha256_hex($clave) : '';
+
+    # Normalizar reglas de Consultorio Individual / Compartido (espejo de crm_ventas.pl)
+    if ($tipo_org eq 'Consultorio Individual') {
+        $man_hosp = '0';
+        @capacidades = grep { $_ ne 'Renta de Espacios' } @capacidades;
+        $id_espe = '100' if !$id_espe || $id_espe eq '0';
+    } else {
+        $man_hosp = '0' if $tipo_org eq 'Consultorio Compartido';
+        $id_espe    = '0';
+        $id_subespe = '0';
+        $cedula     = '';
+    }
+    @instituciones = () if $rep_inst ne 'Sí';
 
     my $rows = leer_crm_tabla('crm_clientes.dat');
     foreach my $r (@$rows) {
@@ -359,14 +477,38 @@ if ($action eq 'save') {
         }
     }
 
+    my $perfil_payload = {
+        cp_org                 => $cp_org,
+        entidad_org            => $entidad_org,
+        municipio_org          => $municipio_org,
+        colonia_org            => $colonia_org,
+        clues_org              => $clues_org,
+        dir_org                => $dir_org,
+        ext_org                => $ext_org,
+        naturaleza_juridica    => $nat_jur,
+        tipo_organizacion      => $tipo_org,
+        reporta_institucion    => $rep_inst,
+        instituciones          => \@instituciones,
+        pacientes_estado       => $pac_est,
+        portal_paciente        => $por_pac,
+        maneja_hospitalizacion => $man_hosp,
+        capacidades            => \@capacidades,
+        id_espe_admin          => $id_espe,
+        id_subespe_admin       => $id_subespe,
+        cedula_admin           => $cedula,
+        clave_admin_hash       => $clave_hash,
+    };
+
     if ($id_cli ne '') {
         my $found = 0;
+        my $prev_estado = '';
         foreach my $r (@$rows) {
             if (($r->[0] // '') eq $id_cli) {
                 if (!$is_global && ($r->[9] // '') ne $id_usuario) {
                     _json_out({ status => 'error', code => 403, message => 'Solo puede editar clientes de su cartera.' });
                 }
-                $r->[1]  = $tipo;
+                $prev_estado = $r->[8] // '';
+                $r->[1]  = $tipo_cli;
                 $r->[2]  = $nombre;
                 $r->[3]  = $razon;
                 $r->[4]  = $rfc;
@@ -385,31 +527,35 @@ if ($action eq 'save') {
         }
         _json_out({ status => 'error', message => 'Cliente no encontrado.' }) unless $found;
         reescribir_crm_tabla('crm_clientes.dat', $rows);
+        _upsert_perfil_saas($id_cli, $perfil_payload) unless $solo_gen;
+
         registrar_auditoria_crm(
             usuario => $usuario, rol => $role, entidad => 'CLIENTE',
-            id_entidad => $id_cli, accion => 'UPDATE', motivo => 'Actualización de ficha comercial',
-            detalle => { nombre => $nombre, estado => $estado, id_org_saas => $id_org }
+            id_entidad => $id_cli, accion => ($prev_estado eq 'Prospecto' && $estado eq 'Activo' ? 'PROMOTE_ACTIVE' : 'UPDATE'),
+            motivo => 'Actualización de ficha comercial y perfil SaaS',
+            detalle => { nombre => $nombre, de => $prev_estado, estado => $estado, tipo_org => $tipo_org, clues => $clues_org, id_org_saas => $id_org }
         );
-        _json_out({ status => 'success', id_cliente => $id_cli, message => 'Cliente actualizado correctamente.' });
+        _json_out({ status => 'success', id_cliente => $id_cli, message => 'Cliente y perfil SaaS actualizados correctamente.' });
     } else {
         my $nuevo_id = siguiente_folio_crm('CLI', 4);
         guardar_crm_fila('crm_clientes.dat', [
-            $nuevo_id, $tipo, $nombre, $razon, $rfc, $contacto, $correo,
+            $nuevo_id, $tipo_cli, $nombre, $razon, $rfc, $contacto, $correo,
             $telefono, $estado, $id_ej, $id_org, $origen, $hoy, $ahora, $notas
         ]);
+        _upsert_perfil_saas($nuevo_id, $perfil_payload);
 
         # Registrar automáticamente el contacto principal en crm_contactos.dat
         my $cid_ct = siguiente_folio_crm('CTC', 4);
         guardar_crm_fila('crm_contactos.dat', [
-            $cid_ct, $nuevo_id, $contacto, 'Contacto Principal', $correo, $telefono, $telefono, '1', '1', $hoy
+            $cid_ct, $nuevo_id, $contacto, 'Administrador / Contacto Principal', $correo, $telefono, $telefono, '1', '1', $hoy
         ]);
 
         registrar_auditoria_crm(
             usuario => $usuario, rol => $role, entidad => 'CLIENTE',
-            id_entidad => $nuevo_id, accion => 'CREATE', motivo => 'Alta en CRM SaaS',
-            detalle => { nombre => $nombre, estado => $estado, origen => $origen }
+            id_entidad => $nuevo_id, accion => 'CREATE', motivo => 'Alta en CRM SaaS (Configurador homologado)',
+            detalle => { nombre => $nombre, estado => $estado, tipo_org => $tipo_org, clues => $clues_org, origen => $origen }
         );
-        _json_out({ status => 'success', id_cliente => $nuevo_id, message => 'Cliente registrado correctamente.' });
+        _json_out({ status => 'success', id_cliente => $nuevo_id, message => 'Cliente y perfil SaaS registrados correctamente.' });
     }
 }
 
@@ -427,6 +573,31 @@ if ($action eq 'change_status' || $action eq 'bulk_status') {
 
     my %targets = map { $_ => 1 } grep { $_ ne '' } split(/,/, $ids_raw);
     my $rows    = leer_crm_tabla('crm_clientes.dat');
+
+    if ($estado eq 'Activo') {
+        my @sin_clave = ();
+        foreach my $r (@$rows) {
+            my $cid = $r->[0] // '';
+            next unless $targets{$cid};
+            next if !$is_global && ($r->[9] // '') ne $id_usuario;
+            my $prev_st = $r->[8] // '';
+            my $org_v   = $r->[10] // '';
+            next if $prev_st eq 'Activo' || $org_v ne '';
+            my $unif = obtener_cliente_unificado($cid);
+            my $has_hash = ($unif && $unif->{perfil}{tiene_clave_admin}) ? 1 : 0;
+            push @sin_clave, $cid unless $has_hash;
+        }
+        if (@sin_clave) {
+            my $lista = join(', ', @sin_clave);
+            _json_out({
+                status   => 'error',
+                code     => 'CLAVE_REQUERIDA_ACTIVO',
+                faltantes => \@sin_clave,
+                message  => "No se puede activar ($lista) porque falta capturar su Contraseña Inicial de administrador en el Configurador SaaS."
+            });
+        }
+    }
+
     my $changed = 0;
 
     foreach my $r (@$rows) {
@@ -561,9 +732,10 @@ if ($action eq 'sync_from_negocios') {
         my $razon    = $org->{razon_social} || $nom;
         my $rfc      = ($org->{rfc} && uc($org->{rfc}) ne 'NO APLICA') ? uc($org->{rfc}) : '';
 
+        my $cfg_org = leer_config_organizacion_readonly($oid);
         guardar_crm_fila('crm_clientes.dat', [
             $nuevo_id,
-            ($org->{clues} ? 'Institución CLUES' : 'Clínica / Consultorio'),
+            ($cfg_org->{tipo_organizacion} || ($org->{clues} ? 'Institución CLUES' : 'Clínica')),
             $nom,
             $razon,
             $rfc,
@@ -573,11 +745,33 @@ if ($action eq 'sync_from_negocios') {
             $est_com,
             $ej_asig,
             $oid,
-            'Sincronización Solo-Lectura Tenant',
+            'Tenant Existente',
             ($org->{fecha_inicio} || $hoy),
             $ahora,
             "Importado sin modificar negocios.dat (Tenant #$oid)"
         ]);
+
+        _upsert_perfil_saas($nuevo_id, {
+            cp_org                 => $org->{cp}        // '',
+            entidad_org            => $org->{entidad}   // '',
+            municipio_org          => $org->{municipio} // '',
+            colonia_org            => $org->{colonia}   // '',
+            clues_org              => $org->{clues}     // '',
+            dir_org                => $org->{domicilio} // '',
+            ext_org                => $org->{extension} // '0',
+            naturaleza_juridica    => $cfg_org->{naturaleza_juridica},
+            tipo_organizacion      => $cfg_org->{tipo_organizacion},
+            reporta_institucion    => $cfg_org->{reporta_institucion},
+            instituciones          => $cfg_org->{instituciones},
+            pacientes_estado       => $cfg_org->{pacientes_estado},
+            portal_paciente        => $cfg_org->{portal_paciente},
+            maneja_hospitalizacion => $cfg_org->{maneja_hospitalizacion},
+            capacidades            => $cfg_org->{capacidades},
+            id_espe_admin          => $cfg_org->{id_espe_admin},
+            id_subespe_admin       => '0',
+            cedula_admin           => '',
+            clave_admin_hash       => '',
+        });
 
         my $cid_ct = siguiente_folio_crm('CTC', 4);
         guardar_crm_fila('crm_contactos.dat', [

@@ -5,6 +5,7 @@ use warnings;
 use utf8;
 use CGI;
 use CGI::Carp qw(fatalsToBrowser);
+use JSON::PP qw(encode_json);
 use FindBin;
 use File::Spec;
 use open qw(:std :utf8);
@@ -15,6 +16,7 @@ require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'permisos_utils.pl');
 require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'sub_header.pl');
 require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'sub_sidebar.pl');
 require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'sub_bottom_nav.pl');
+use utils::db_manager qw(leer_tabla);
 use utils::crm_saas_core qw(asegurar_repositorio_crm validar_acceso_crm);
 
 my $sd = check_session();
@@ -58,23 +60,51 @@ sub _esc {
     return $v;
 }
 
-my $user_esc = _esc($usuario);
-my $role_esc = _esc($role);
+# Catálogos oficiales de Especialidades y Subespecialidades (solo lectura — homologados con crm_ventas.pl)
+my $archivo_especialidades = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'especialidades.dat');
+my $regs_espe = leer_tabla($archivo_especialidades, '\|');
+my $html_opciones_especialidades = '';
+if ($regs_espe) {
+    foreach my $e (@$regs_espe) {
+        next if @$e < 2;
+        next if lc($e->[0] // '') eq 'id';
+        my $sel = ($e->[0] eq '100') ? 'selected' : '';
+        my $eid = _esc($e->[0]);
+        my $enm = _esc($e->[1]);
+        $html_opciones_especialidades .= qq{<option value="$eid" $sel>$eid - $enm</option>};
+    }
+}
+
+my $archivo_sub_espe = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'sub_especialidades.dat');
+my $regs_sub = leer_tabla($archivo_sub_espe, '\|');
+my %subespe_by_espe = ();
+if ($regs_sub) {
+    foreach my $s (@$regs_sub) {
+        next if @$s < 3;
+        next if lc($s->[0] // '') eq 'id_espe';
+        push @{$subespe_by_espe{$s->[0]}}, { id => $s->[1], nombre => $s->[2] };
+    }
+}
+my $subespe_json = JSON::PP->new->utf8(0)->encode(\%subespe_by_espe);
+
+my $user_esc    = _esc($usuario);
+my $role_esc    = _esc($role);
 my $estado_init = _esc($q->param('estado') // 'ALL');
+my $editar_init = _esc($q->param('editar') // '');
 
 my $btn_nuevo_cli = $can_create
-    ? qq{<button type="button" class="btn-tier1-reservar crm-mobile-touch-btn" id="btnNuevoCliente"><i class="bi bi-person-plus-fill"></i><span>Nuevo Cliente / Prospecto</span></button>}
+    ? qq{<button type="button" class="btn-tier1-reservar crm-mobile-touch-btn" id="btnNuevoCliente"><i class="bi bi-plus-circle-fill"></i><span>Registrar Cliente / Prospecto</span></button>}
     : '';
 my $btn_sync_org = $can_update
     ? qq{<button type="button" class="btn-tier1-config crm-mobile-touch-btn" id="btnSyncNegocios" title="Importar organizaciones desde negocios.dat en modo solo lectura"><i class="bi bi-cloud-download-fill"></i><span>Sincronizar Tenants</span></button>}
     : '';
 
-my $bloque_ej_modal = $is_global
+my $bloque_ej_form = $is_global
     ? qq{
-                        <div class="col-md-6">
-                            <label class="form-label-compact" for="cli_ejecutivo">Ejecutivo Responsable</label>
-                            <select class="form-select form-control-compact" id="cli_ejecutivo" name="id_ejecutivo"></select>
-                        </div>
+                            <div class="col-md-4">
+                                <label class="form-label-compact" for="cli_ejecutivo">Ejecutivo Responsable</label>
+                                <select class="form-select form-control-compact" id="cli_ejecutivo" name="id_ejecutivo"></select>
+                            </div>
     }
     : '';
 
@@ -106,6 +136,7 @@ print <<HTML;
      data-can-update="$can_update"
      data-is-global="$is_global"
      data-estado-init="$estado_init"
+     data-editar-init="$editar_init"
      data-usuario="$user_esc"
      data-role="$role_esc">
 
@@ -129,7 +160,7 @@ print <<HTML;
             </div>
         </div>
 
-        <div class="agenda-toolbar-tier2">
+        <div class="agenda-toolbar-tier2" id="crmCliTier2Controls">
             <div class="container-fluid px-1 px-md-2">
                 <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 w-100">
                     <div class="d-flex align-items-center flex-wrap gap-2">
@@ -156,7 +187,7 @@ print <<HTML;
                         </div>
                         <div id="cliExportSlot" class="d-none"></div>
 
-                        <!-- ACCIONES MASIVAS (VISIBLE AL SELECCIONAR FILAS) -->
+                        <!-- ACCIONES MASIVAS -->
                         <div class="dropdown d-none" id="wrapBulkActionsCli">
                             <button class="tier2-executive-select-btn dropdown-toggle border-primary text-primary fw-bold" type="button" data-bs-toggle="dropdown" aria-expanded="false">
                                 <i class="bi bi-check2-square me-1"></i>Masivo (<span id="lblBulkCount">0</span>)
@@ -192,37 +223,320 @@ print <<HTML;
                         <span class="tier3-kpi-chip"><i class="bi bi-people-fill text-primary"></i>Cartera: <strong id="kpiCliTotal">0</strong></span>
                         <span class="tier3-kpi-chip"><i class="bi bi-person-lines-fill text-info"></i>Prospectos: <strong id="kpiCliPros">0</strong></span>
                         <span class="tier3-kpi-chip"><i class="bi bi-check-circle-fill text-teal"></i>Activos: <span class="kpi-accent" id="kpiCliAct">0</span></span>
-                        <span class="tier3-kpi-chip d-none d-lg-inline-flex"><i class="bi bi-shield-lock-fill text-teal"></i>B&oacute;veda: <strong>dat/crm/crm_clientes.dat</strong></span>
+                        <span class="tier3-kpi-chip d-none d-lg-inline-flex"><i class="bi bi-shield-lock-fill text-teal"></i>B&oacute;veda: <strong>dat/crm/</strong></span>
                     </div>
                     <a href="crm_ventas.pl" class="tier3-link-btn" title="Abrir Configurador Tenant SaaS (Blindado)">
-                        <i class="bi bi-shop"></i><span>Desplegar Tenant en CRM Ventas</span>
+                        <i class="bi bi-shop"></i><span>CRM Ventas Legacy (Blindado)</span>
                     </a>
                 </div>
             </div>
         </div>
     </header>
 
-    <!-- TABLA PRINCIPAL SERVER-SIDE (7 COLUMNAS COMPACTAS SIN DESBORDAMIENTO) -->
-    <section class="card card-mobile-flush shadow-sm mb-4 crm-saas-card">
-        <div class="card-body p-2 p-md-3">
-            <div class="crm-saas-table-wrap">
-                <table id="tablaCrmClientes" class="table table-diamond crm-saas-table w-100 m-0 border-0">
-                    <thead>
-                        <tr>
-                            <th style="width:32px;"><input type="checkbox" class="form-check-input" id="chkAllClientes" aria-label="Seleccionar todos"></th>
-                            <th>CLIENTE / ID</th>
-                            <th>CONTACTO Y CANALES</th>
-                            <th>SUSCRIPCIONES / VENC.</th>
-                            <th>ESTADO</th>
-                            <th>SALDO PEND.</th>
-                            <th class="text-end">ACCIONES</th>
-                        </tr>
-                    </thead>
-                    <tbody></tbody>
-                </table>
+    <!-- CONTENEDOR TABLA PRINCIPAL SERVER-SIDE (7 COLUMNAS COMPACTAS SIN DESBORDAMIENTO) -->
+    <div id="contenedorTablaClientes">
+        <section class="card card-mobile-flush shadow-sm mb-4 crm-saas-card">
+            <div class="card-body p-2 p-md-3">
+                <div class="crm-saas-table-wrap">
+                    <table id="tablaCrmClientes" class="table table-diamond crm-saas-table w-100 m-0 border-0">
+                        <thead>
+                            <tr>
+                                <th style="width:32px;"><input type="checkbox" class="form-check-input" id="chkAllClientes" aria-label="Seleccionar todos"></th>
+                                <th>CLIENTE / ID</th>
+                                <th>CONTACTO Y CANALES</th>
+                                <th>SUSCRIPCIONES / VENC.</th>
+                                <th>ESTADO</th>
+                                <th>SALDO PEND.</th>
+                                <th class="text-end">ACCIONES</th>
+                            </tr>
+                        </thead>
+                        <tbody></tbody>
+                    </table>
+                </div>
             </div>
-        </div>
-    </section>
+        </section>
+    </div>
+
+    <!-- CONTENEDOR FORMULARIO CONFIGURADOR SAAS FULL-PAGE (HOMOLOGADO 1:1 CON crm_ventas.pl) -->
+    <div class="d-none" id="contenedorFormularioSaaS">
+        <form id="form-alta-organizacion" class="w-100">
+            <input type="hidden" name="action" value="save">
+            <input type="hidden" name="id_cliente" id="cli_id" value="">
+
+            <div class="card card-mobile-flush shadow-sm mb-4 crm-saas-form-card">
+                <div class="crm-saas-form-header d-flex justify-content-between align-items-center flex-wrap gap-2" id="formHeader">
+                    <div class="d-flex align-items-center gap-2">
+                        <span class="crm-modal-icon"><i class="bi bi-building-add"></i></span>
+                        <div>
+                            <h5 class="fw-bold mb-0" id="tituloSaaS">Configurador SaaS &mdash; Nuevo Cliente / Organizaci&oacute;n</h5>
+                            <small class="text-white-50">Despliegue Multi-Tenant con Padr&oacute;n CLUES, Perfil Administrativo, Capacidades y Seguimiento CRM</small>
+                        </div>
+                    </div>
+                    <button type="button" class="btn btn-sm btn-light rounded-pill fw-bold px-3 shadow-sm crm-mobile-touch-btn" id="btnVolverListadoCli">
+                        <i class="bi bi-arrow-left me-1"></i>Volver al Listado
+                    </button>
+                </div>
+
+                <div class="card-body p-3 p-md-4 bg-light d-flex flex-column gap-3">
+                    <!-- SECCIÓN 0: Clasificación Comercial CRM (IDs y nombres conservados) -->
+                    <div class="crm-form-section">
+                        <div class="crm-form-section-title">
+                            <i class="bi bi-briefcase-fill"></i><span>Clasificaci&oacute;n Comercial CRM</span>
+                        </div>
+                        <div class="row g-3">
+                            <div class="col-md-4">
+                                <label class="form-label-compact" for="cli_estado">Estado Comercial *</label>
+                                <select class="form-select form-control-compact" id="cli_estado" name="estado_comercial" required>
+                                    <option value="Prospecto">Prospecto</option>
+                                    <option value="Activo">Activo</option>
+                                    <option value="Inactivo">Inactivo</option>
+                                </select>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label-compact" for="cli_tipo">Tipo de Cliente</label>
+                                <select class="form-select form-control-compact" id="cli_tipo" name="tipo_cliente">
+                                    <option value="Consultorio Individual">Consultorio Individual</option>
+                                    <option value="Consultorio Compartido">Consultorio Compartido</option>
+                                    <option value="Clínica" selected>Cl&iacute;nica</option>
+                                    <option value="Hospital">Hospital</option>
+                                    <option value="Cadena">Cadena</option>
+                                    <option value="Institución CLUES">Instituci&oacute;n CLUES</option>
+                                    <option value="Universidad">Universidad</option>
+                                    <option value="Gobierno">Gobierno</option>
+                                    <option value="Laboratorio">Laboratorio</option>
+                                    <option value="Imagenología">Imagenolog&iacute;a</option>
+                                    <option value="Otro">Otro</option>
+                                </select>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label-compact" for="cli_origen">Origen del Lead / Cliente</label>
+                                <select class="form-select form-control-compact" id="cli_origen" name="origen">
+                                    <option value="Prospección Directa">Prospecci&oacute;n Directa</option>
+                                    <option value="WhatsApp / Landing">WhatsApp / Landing</option>
+                                    <option value="Referido">Referido</option>
+                                    <option value="Deck Comercial">Deck Comercial</option>
+                                    <option value="Tenant Existente">Tenant Existente</option>
+                                </select>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label-compact" for="cli_org_saas">ID Tenant SaaS Vinculado (Opcional)</label>
+                                <input type="text" class="form-control form-control-compact font-monospace" id="cli_org_saas" name="id_org_saas" placeholder="Ej: 723800 (solo referencia)">
+                            </div>
+                            $bloque_ej_form
+                            <div class="col-md-8">
+                                <label class="form-label-compact" for="cli_notas">Notas Comerciales</label>
+                                <input type="text" class="form-control form-control-compact" id="cli_notas" name="notas" placeholder="Observaciones del seguimiento comercial o acuerdos...">
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- SECCIÓN A: Ubicación y Padrón Oficial (CLUES & Domicilio) — 1:1 crm_ventas.pl -->
+                    <div class="crm-form-section">
+                        <div class="crm-form-section-title">
+                            <i class="bi bi-geo-alt-fill"></i><span>A. Ubicaci&oacute;n y Padr&oacute;n Oficial (CLUES &amp; Domicilio)</span>
+                        </div>
+                        <div class="row g-3">
+                            <div class="col-md-3">
+                                <label class="form-label-compact" for="saas_cp_org">C&oacute;digo Postal</label>
+                                <div class="input-group input-group-sm">
+                                    <input type="text" class="form-control form-control-compact" id="saas_cp_org" name="cp_org" maxlength="5" placeholder="01000">
+                                    <button class="btn btn-outline-primary" type="button" id="btn_search_saas_cp" title="Buscar C.P."><i class="bi bi-search"></i></button>
+                                </div>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label-compact" for="saas_entidad_org">Entidad Federativa</label>
+                                <input type="text" class="form-control form-control-compact bg-light" id="saas_entidad_org" name="entidad_org" readonly placeholder="Entidad">
+                            </div>
+                            <div class="col-md-5">
+                                <label class="form-label-compact" for="saas_municipio_org">Municipio o Alcald&iacute;a</label>
+                                <input type="text" class="form-control form-control-compact bg-light" id="saas_municipio_org" name="municipio_org" readonly placeholder="Municipio">
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label-compact" for="saas_colonia_org">Colonia / Localidad</label>
+                                <select class="form-select form-control-compact" id="saas_colonia_org" name="colonia_org">
+                                    <option value="">Ingrese C.P. para cargar colonias...</option>
+                                </select>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label-compact text-primary" for="saas_clues_org"><i class="bi bi-hospital me-1"></i>Establecimiento Oficial (CLUES)</label>
+                                <select class="form-select form-control-compact crm-clues-select" id="saas_clues_org" name="clues_org">
+                                    <option value="">Ninguno (Opcional)</option>
+                                </select>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label-compact" for="saas_razon_org">Raz&oacute;n Social Institucional</label>
+                                <input type="text" class="form-control form-control-compact" id="saas_razon_org" name="razon_org" placeholder="Raz&oacute;n Social SA de CV / P&uacute;blica">
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label-compact" for="saas_dir_org">Direcci&oacute;n Completa (Calle y No.)</label>
+                                <input type="text" class="form-control form-control-compact" id="saas_dir_org" name="dir_org" placeholder="Av. Insurgentes Sur 123">
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label-compact" for="saas_tel_org">Tel&eacute;fono de Oficina / Cl&iacute;nica</label>
+                                <input type="text" class="form-control form-control-compact" id="saas_tel_org" name="tel_org" placeholder="55 1234 5678">
+                            </div>
+                            <div class="col-md-2">
+                                <label class="form-label-compact" for="saas_ext_org">Extensi&oacute;n</label>
+                                <input type="text" class="form-control form-control-compact" id="saas_ext_org" name="ext_org" placeholder="0">
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- SECCIÓN B: Entidad y Administrador — 1:1 crm_ventas.pl -->
+                    <div class="crm-form-section">
+                        <div class="crm-form-section-title">
+                            <i class="bi bi-building"></i><span>B. Entidad y Administrador</span>
+                        </div>
+                        <div class="row g-3">
+                            <div class="col-md-4">
+                                <label class="form-label-compact" for="saas_nombre_org">Nombre Comercial *</label>
+                                <input type="text" class="form-control form-control-compact" id="saas_nombre_org" name="nombre_org" required placeholder="Cl&iacute;nicas Salud Total">
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label-compact" for="saas_naturaleza_juridica">Naturaleza Jur&iacute;dica *</label>
+                                <select class="form-select form-control-compact" id="saas_naturaleza_juridica" name="naturaleza_juridica" required>
+                                    <option value="Privado">Privado</option>
+                                    <option value="Público">P&uacute;blico</option>
+                                    <option value="Mixto">Mixto</option>
+                                </select>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label-compact" for="saas_rfc_org">RFC Institucional (Opcional)</label>
+                                <input type="text" class="form-control form-control-compact text-uppercase" id="saas_rfc_org" name="rfc_org" maxlength="13" placeholder="ABC123456T89">
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label-compact" for="saas_nombre_admin">Nombre Administrador / Contacto *</label>
+                                <input type="text" class="form-control form-control-compact" id="saas_nombre_admin" name="nombre_admin" required placeholder="Ej: Dr. Roberto G&oacute;mez">
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label-compact" for="saas_correo_admin">Correo Electr&oacute;nico (Login) *</label>
+                                <input type="email" class="form-control form-control-compact" id="saas_correo_admin" name="correo_admin" required placeholder="admin\@clinica.com" autocomplete="username">
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label-compact" for="input_clave_admin" id="lbl_clave_admin">Contrase&ntilde;a Inicial</label>
+                                <input type="password" class="form-control form-control-compact" id="input_clave_admin" name="clave_admin" placeholder="••••••••" autocomplete="new-password">
+                                <small class="text-muted d-block mt-1" id="hint_clave_admin">Opcional en etapa Prospecto; obligatoria al cambiar a Activo.</small>
+                            </div>
+
+                            <!-- Perfil Médico para Consultorio Individual -->
+                            <div class="col-12 d-none" id="bloqueMedicoConsultorio">
+                                <div class="crm-form-section crm-medico-box">
+                                    <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
+                                        <span class="small fw-bold text-primary"><i class="bi bi-person-badge text-teal me-2"></i>Perfil Profesional M&eacute;dico (Consultorio Individual)</span>
+                                        <span class="badge bg-info-subtle text-teal rounded-pill px-2 py-1">Multirrol Autom&aacute;tico</span>
+                                    </div>
+                                    <div class="row g-2">
+                                        <div class="col-md-5">
+                                            <label class="form-label-compact" for="select_espe_admin">Especialidad M&eacute;dica Principal</label>
+                                            <select class="form-select form-control-compact" name="id_espe_admin" id="select_espe_admin">
+                                                $html_opciones_especialidades
+                                            </select>
+                                        </div>
+                                        <div class="col-md-4">
+                                            <label class="form-label-compact" for="select_subespe_admin">Subespecialidad (Opcional)</label>
+                                            <select class="form-select form-control-compact" name="id_subespe_admin" id="select_subespe_admin">
+                                                <option value="0">General / Ninguna</option>
+                                            </select>
+                                        </div>
+                                        <div class="col-md-3">
+                                            <label class="form-label-compact" for="input_cedula_admin">C&eacute;dula Profesional</label>
+                                            <input type="text" class="form-control form-control-compact" name="cedula_admin" id="input_cedula_admin" placeholder="Ej: 12345678">
+                                        </div>
+                                    </div>
+                                    <small class="text-muted d-block mt-2">
+                                        <i class="bi bi-info-circle me-1 text-primary"></i>En consultorios individuales, el Director funge simult&aacute;neamente como Administrador y M&eacute;dico Tratante con conmutador de perfil en 1 clic.
+                                    </small>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- SECCIÓN C: Operación y Reportes — 1:1 crm_ventas.pl -->
+                    <div class="crm-form-section">
+                        <div class="crm-form-section-title">
+                            <i class="bi bi-diagram-3"></i><span>C. Operaci&oacute;n y Reportes</span>
+                        </div>
+                        <div class="row g-3">
+                            <div class="col-md-6">
+                                <label class="form-label-compact" for="saas_tipo_organizacion">Tipo de Organizaci&oacute;n *</label>
+                                <select class="form-select form-control-compact" id="saas_tipo_organizacion" name="tipo_organizacion" required>
+                                    <option value="Consultorio Individual">Consultorio Individual</option>
+                                    <option value="Consultorio Compartido">Consultorio Compartido</option>
+                                    <option value="Clínica" selected>Cl&iacute;nica</option>
+                                    <option value="Hospital">Hospital</option>
+                                    <option value="Cadena">Cadena</option>
+                                    <option value="Universidad">Universidad</option>
+                                    <option value="Gobierno">Gobierno</option>
+                                    <option value="Laboratorio">Laboratorio</option>
+                                    <option value="Imagenología">Imagenolog&iacute;a</option>
+                                    <option value="Otro">Otro</option>
+                                </select>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label-compact" for="selectReportaInstitucion">&iquest;Reporta a Instituci&oacute;n P&uacute;blica?</label>
+                                <select class="form-select form-control-compact" id="selectReportaInstitucion" name="reporta_institucion" required>
+                                    <option value="No" selected>No</option>
+                                    <option value="Sí">S&iacute;</option>
+                                </select>
+                            </div>
+                            <div class="col-12 d-none" id="cajaInstituciones">
+                                <div class="crm-cap-grid">
+                                    <span class="form-label-compact mb-2">Seleccione Instituci&oacute;n(es)</span>
+                                    <div class="d-flex flex-wrap gap-2">
+                                        <div class="crm-cap-item"><input class="form-check-input m-0" type="checkbox" name="institucion[]" value="SIS" id="inst1"><label class="form-check-label" for="inst1">SIS</label></div>
+                                        <div class="crm-cap-item"><input class="form-check-input m-0" type="checkbox" name="institucion[]" value="IMSS" id="inst2"><label class="form-check-label" for="inst2">IMSS</label></div>
+                                        <div class="crm-cap-item"><input class="form-check-input m-0" type="checkbox" name="institucion[]" value="ISSSTE" id="inst3"><label class="form-check-label" for="inst3">ISSSTE</label></div>
+                                        <div class="crm-cap-item"><input class="form-check-input m-0" type="checkbox" name="institucion[]" value="IMSS Bienestar" id="inst4"><label class="form-check-label" for="inst4">IMSS Bienestar</label></div>
+                                        <div class="crm-cap-item"><input class="form-check-input m-0" type="checkbox" name="institucion[]" value="Secretaría Estatal" id="inst5"><label class="form-check-label" for="inst5">Secretar&iacute;a Estatal</label></div>
+                                        <div class="crm-cap-item"><input class="form-check-input m-0" type="checkbox" name="institucion[]" value="PEMEX" id="inst6"><label class="form-check-label" for="inst6">PEMEX</label></div>
+                                        <div class="crm-cap-item"><input class="form-check-input m-0" type="checkbox" name="institucion[]" value="SEDENA" id="inst7"><label class="form-check-label" for="inst7">SEDENA</label></div>
+                                        <div class="crm-cap-item"><input class="form-check-input m-0" type="checkbox" name="institucion[]" value="SEMAR" id="inst8"><label class="form-check-label" for="inst8">SEMAR</label></div>
+                                        <div class="crm-cap-item"><input class="form-check-input m-0" type="checkbox" name="institucion[]" value="Universidad" id="inst9"><label class="form-check-label" for="inst9">Universidad</label></div>
+                                        <div class="crm-cap-item"><input class="form-check-input m-0" type="checkbox" name="institucion[]" value="Otro" id="inst10"><label class="form-check-label" for="inst10">Otro</label></div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- SECCIÓN D: Capacidades SaaS Requeridas — 1:1 crm_ventas.pl -->
+                    <div class="crm-form-section">
+                        <div class="crm-form-section-title">
+                            <i class="bi bi-box-seam"></i><span>D. Capacidades SaaS Requeridas</span>
+                        </div>
+                        <div class="crm-cap-grid">
+                            <div class="row g-2">
+                                <div class="col-sm-4 col-6"><div class="crm-cap-item"><input class="form-check-input m-0" type="checkbox" name="pacientes_estado" value="1" id="saas_pacientes_estado"><label class="form-check-label" for="saas_pacientes_estado">Pacientes del Estado</label></div></div>
+                                <div class="col-sm-4 col-6"><div class="crm-cap-item"><input class="form-check-input m-0" type="checkbox" name="portal_paciente" value="1" id="saas_portal_paciente" checked><label class="form-check-label" for="saas_portal_paciente">Portal del Paciente</label></div></div>
+                                <div class="col-sm-4 col-6"><div class="crm-cap-item"><input class="form-check-input m-0" type="checkbox" name="maneja_hospitalizacion" value="1" id="saas_maneja_hospitalizacion"><label class="form-check-label" for="saas_maneja_hospitalizacion">Hospitalizaci&oacute;n</label></div></div>
+                                <div class="col-sm-4 col-6"><div class="crm-cap-item"><input class="form-check-input m-0" type="checkbox" name="capacidades[]" value="Expediente Clínico" id="cap1"><label class="form-check-label" for="cap1">Expediente Cl&iacute;nico</label></div></div>
+                                <div class="col-sm-4 col-6"><div class="crm-cap-item"><input class="form-check-input m-0" type="checkbox" name="capacidades[]" value="Agenda" id="cap2"><label class="form-check-label" for="cap2">Agenda</label></div></div>
+                                <div class="col-sm-4 col-6"><div class="crm-cap-item"><input class="form-check-input m-0" type="checkbox" name="capacidades[]" value="Imagenología" id="cap3"><label class="form-check-label" for="cap3">Imagenolog&iacute;a</label></div></div>
+                                <div class="col-sm-4 col-6"><div class="crm-cap-item"><input class="form-check-input m-0" type="checkbox" name="capacidades[]" value="Inventario" id="cap4"><label class="form-check-label" for="cap4">Inventario</label></div></div>
+                                <div class="col-sm-4 col-6"><div class="crm-cap-item"><input class="form-check-input m-0" type="checkbox" name="capacidades[]" value="Facturación" id="cap5"><label class="form-check-label" for="cap5">Facturaci&oacute;n</label></div></div>
+                                <div class="col-sm-4 col-6"><div class="crm-cap-item"><input class="form-check-input m-0" type="checkbox" name="capacidades[]" value="Telemedicina" id="cap6"><label class="form-check-label" for="cap6">Telemedicina</label></div></div>
+                                <div class="col-sm-4 col-6"><div class="crm-cap-item"><input class="form-check-input m-0" type="checkbox" name="capacidades[]" value="CRM" id="cap7"><label class="form-check-label" for="cap7">CRM</label></div></div>
+                                <div class="col-sm-4 col-6"><div class="crm-cap-item"><input class="form-check-input m-0" type="checkbox" name="capacidades[]" value="Interoperabilidad SIS" id="cap8"><label class="form-check-label" for="cap8">Interop. SIS</label></div></div>
+                                <div class="col-sm-4 col-6"><div class="crm-cap-item"><input class="form-check-input m-0" type="checkbox" name="capacidades[]" value="Interoperabilidad FHIR" id="cap9"><label class="form-check-label" for="cap9">Interop. FHIR</label></div></div>
+                                <div class="col-sm-4 col-6"><div class="crm-cap-item"><input class="form-check-input m-0" type="checkbox" name="capacidades[]" value="HL7" id="cap10"><label class="form-check-label" for="cap10">HL7</label></div></div>
+                                <div class="col-sm-4 col-6"><div class="crm-cap-item"><input class="form-check-input m-0" type="checkbox" name="capacidades[]" value="DICOM" id="cap11"><label class="form-check-label" for="cap11">DICOM</label></div></div>
+                                <div class="col-sm-4 col-6"><div class="crm-cap-item"><input class="form-check-input m-0" type="checkbox" name="capacidades[]" value="Exportación CSV" id="cap12"><label class="form-check-label" for="cap12">Exportaci&oacute;n CSV</label></div></div>
+                                <div class="col-sm-4 col-6"><div class="crm-cap-item"><input class="form-check-input m-0" type="checkbox" name="capacidades[]" value="API REST" id="cap13"><label class="form-check-label" for="cap13">API REST</label></div></div>
+                                <div class="col-sm-4 col-6"><div class="crm-cap-item"><input class="form-check-input m-0" type="checkbox" name="capacidades[]" value="Renta de Espacios" id="cap14"><label class="form-check-label" for="cap14"><i class="bi bi-door-open-fill text-teal me-1"></i>Renta de Espacios</label></div></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card-footer bg-white border-top px-3 px-md-4 py-3 d-flex justify-content-end gap-2 flex-wrap">
+                    <button type="button" class="btn btn-sm btn-light border rounded-pill px-4 fw-semibold crm-mobile-touch-btn" id="btnCancelarFormSaaS">Cancelar</button>
+                    <button type="submit" class="btn btn-sm btn-blue-deep rounded-pill px-4 fw-bold shadow-sm crm-mobile-touch-btn" id="btn-submit-org">
+                        <i class="bi bi-cloud-check-fill me-2"></i><span id="txt-submit-org">Guardar Cliente y Perfil SaaS</span>
+                    </button>
+                </div>
+            </div>
+        </form>
+    </div>
 </div>
 
 <!-- DRAWER LATERAL RÁPIDO DE CONSULTA -->
@@ -236,98 +550,6 @@ print <<HTML;
     </div>
     <div class="offcanvas-body bg-light d-flex flex-column gap-3" id="crmDrawerCliBody">
         <div class="text-center py-5 text-muted"><div class="spinner-border text-primary"></div></div>
-    </div>
-</div>
-
-<!-- MODAL ALTA / EDICIÓN DE CLIENTE O PROSPECTO -->
-<div class="modal fade modal-diamond crm-modal-diamond" id="modalCrmCliente" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
-        <div class="modal-content">
-            <form id="formCrmCliente">
-                <input type="hidden" name="action" value="save">
-                <input type="hidden" name="id_cliente" id="cli_id" value="">
-                <div class="modal-header">
-                    <div class="d-flex align-items-center gap-2">
-                        <span class="crm-modal-icon"><i class="bi bi-building-add"></i></span>
-                        <div>
-                            <h5 class="modal-title mb-0" id="modalClienteTitulo">Nuevo Cliente / Prospecto</h5>
-                            <small class="text-white-50">Estado comercial independiente de sus suscripciones</small>
-                        </div>
-                    </div>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
-                </div>
-                <div class="modal-body d-flex flex-column gap-3">
-                    <div class="row g-2">
-                        <div class="col-md-6">
-                            <label class="form-label-compact" for="cli_nombre">Nombre Comercial *</label>
-                            <input type="text" class="form-control form-control-compact" id="cli_nombre" name="nombre_comercial" required placeholder="Ej: Cl&iacute;nica Dental Norte">
-                        </div>
-                        <div class="col-md-6">
-                            <label class="form-label-compact" for="cli_razon">Raz&oacute;n Social</label>
-                            <input type="text" class="form-control form-control-compact" id="cli_razon" name="razon_social" placeholder="Opcional (ej. Servicios M&eacute;dicos SA de CV)">
-                        </div>
-                        <div class="col-md-4">
-                            <label class="form-label-compact" for="cli_tipo">Tipo de Cliente</label>
-                            <select class="form-select form-control-compact" id="cli_tipo" name="tipo_cliente">
-                                <option value="Consultorio Individual">Consultorio Individual</option>
-                                <option value="Clínica" selected>Cl&iacute;nica</option>
-                                <option value="Hospital">Hospital</option>
-                                <option value="Cadena Multi-Sucursal">Cadena Multi-Sucursal</option>
-                                <option value="Institución CLUES">Instituci&oacute;n CLUES</option>
-                                <option value="Laboratorio / Imagenología">Laboratorio / Imagenolog&iacute;a</option>
-                            </select>
-                        </div>
-                        <div class="col-md-4">
-                            <label class="form-label-compact" for="cli_rfc">RFC (Opcional)</label>
-                            <input type="text" class="form-control form-control-compact text-uppercase" id="cli_rfc" name="rfc" maxlength="13" placeholder="ABC123456T89">
-                        </div>
-                        <div class="col-md-4">
-                            <label class="form-label-compact" for="cli_estado">Estado Comercial *</label>
-                            <select class="form-select form-control-compact" id="cli_estado" name="estado_comercial" required>
-                                <option value="Prospecto">Prospecto</option>
-                                <option value="Activo">Activo</option>
-                                <option value="Inactivo">Inactivo</option>
-                            </select>
-                        </div>
-                        <div class="col-md-4">
-                            <label class="form-label-compact" for="cli_contacto">Contacto Principal *</label>
-                            <input type="text" class="form-control form-control-compact" id="cli_contacto" name="contacto_principal" required placeholder="Ej: Dra. Laura M&eacute;ndez">
-                        </div>
-                        <div class="col-md-4">
-                            <label class="form-label-compact" for="cli_correo">Correo Principal *</label>
-                            <input type="email" class="form-control form-control-compact" id="cli_correo" name="correo" required placeholder="contacto\@clinica.com">
-                        </div>
-                        <div class="col-md-4">
-                            <label class="form-label-compact" for="cli_telefono">Tel&eacute;fono / WhatsApp</label>
-                            <input type="text" class="form-control form-control-compact" id="cli_telefono" name="telefono" placeholder="55 1234 5678">
-                        </div>
-                        <div class="col-md-6">
-                            <label class="form-label-compact" for="cli_origen">Origen del Lead / Cliente</label>
-                            <select class="form-select form-control-compact" id="cli_origen" name="origen">
-                                <option value="Prospección Directa">Prospecci&oacute;n Directa</option>
-                                <option value="WhatsApp / Landing">WhatsApp / Landing</option>
-                                <option value="Referido">Referido</option>
-                                <option value="Deck Comercial">Deck Comercial</option>
-                                <option value="Tenant Existente">Tenant Existente</option>
-                            </select>
-                        </div>
-                        <div class="col-md-6">
-                            <label class="form-label-compact" for="cli_org_saas">ID Tenant SaaS Vinculado (Opcional)</label>
-                            <input type="text" class="form-control form-control-compact font-monospace" id="cli_org_saas" name="id_org_saas" placeholder="Ej: 723800 (solo referencia)">
-                        </div>
-                        $bloque_ej_modal
-                        <div class="col-12">
-                            <label class="form-label-compact" for="cli_notas">Notas Comerciales</label>
-                            <textarea class="form-control" id="cli_notas" name="notas" rows="2" placeholder="Observaciones relevantes del seguimiento comercial..."></textarea>
-                        </div>
-                    </div>
-                </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-sm btn-light border rounded-pill px-4 fw-semibold crm-mobile-touch-btn" data-bs-dismiss="modal">Cancelar</button>
-                    <button type="submit" class="btn btn-sm btn-blue-deep rounded-pill px-4 fw-bold crm-mobile-touch-btn"><i class="bi bi-check2-circle me-1"></i>Guardar Cliente</button>
-                </div>
-            </form>
-        </div>
     </div>
 </div>
 HTML
@@ -347,9 +569,11 @@ print <<HTML;
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.1.53/vfs_fonts.js"></script>
 <script src="https://cdn.datatables.net/buttons/2.4.2/js/buttons.html5.min.js"></script>
 <script src="https://cdn.datatables.net/buttons/2.4.2/js/buttons.print.min.js"></script>
-<script src="../js/crm_context_menu.js?v=$^T"></script>
-<script src="../js/crm_clientes.js?v=$^T"></script>
 HTML
+
+print qq{<script type="application/json" id="crm_subespe_data">$subespe_json</script>\n};
+print qq{<script src="../js/crm_context_menu.js?v=$^T"></script>\n};
+print qq{<script src="../js/crm_clientes.js?v=$^T"></script>\n};
 
 render_bottom_nav('crm_clientes');
 

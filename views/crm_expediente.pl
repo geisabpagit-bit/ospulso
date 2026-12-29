@@ -85,6 +85,10 @@ my $btn_save_gen = $can_update
     ? qq{<button type="submit" class="btn btn-sm btn-blue-deep rounded-pill px-4 fw-bold crm-mobile-touch-btn"><i class="bi bi-check2-circle me-1"></i>Guardar Ficha General</button>}
     : '';
 
+my $btn_edit_saas_hdr = $can_update
+    ? qq{<a href="crm_clientes.pl?editar=$id_esc" class="btn-tier1-primary crm-mobile-touch-btn"><i class="bi bi-sliders2"></i><span>Configurador SaaS</span></a>}
+    : '';
+
 print $q->header(
     -type          => 'text/html',
     -charset       => 'UTF-8',
@@ -127,6 +131,7 @@ print <<HTML;
                     <span class="tier1-enabled-badge font-monospace" id="hdrExpId">$id_esc</span>
                 </div>
                 <div class="d-flex align-items-center gap-2 ms-auto flex-wrap">
+                    $btn_edit_saas_hdr
                     <a href="crm_clientes.pl" class="btn-tier1-config crm-mobile-touch-btn">
                         <i class="bi bi-arrow-left"></i><span>Volver a Clientes</span>
                     </a>
@@ -188,21 +193,24 @@ print <<HTML;
                             <form id="formExpGeneral">
                                 <input type="hidden" name="action" value="save">
                                 <input type="hidden" name="id_cliente" value="$id_esc">
+                                <input type="hidden" name="solo_general" value="1">
                                 <div class="row g-2">
                                     <div class="col-md-6">
-                                        <label class="form-label-compact" for="exp_nombre">Nombre Comercial *</label>
-                                        <input type="text" class="form-control form-control-compact" id="exp_nombre" name="nombre_comercial" required>
+                                        <label class="form-label-compact" for="exp_nombre">Nombre Comercial / Organizaci&oacute;n *</label>
+                                        <input type="text" class="form-control form-control-compact" id="exp_nombre" name="nombre_org" required>
                                     </div>
                                     <div class="col-md-6">
                                         <label class="form-label-compact" for="exp_razon">Raz&oacute;n Social</label>
-                                        <input type="text" class="form-control form-control-compact" id="exp_razon" name="razon_social">
+                                        <input type="text" class="form-control form-control-compact" id="exp_razon" name="razon_org">
                                     </div>
                                     <div class="col-md-4">
-                                        <label class="form-label-compact" for="exp_tipo">Tipo</label>
+                                        <label class="form-label-compact" for="exp_tipo">Tipo de Cliente</label>
                                         <select class="form-select form-control-compact" id="exp_tipo" name="tipo_cliente">
                                             <option value="Consultorio Individual">Consultorio Individual</option>
+                                            <option value="Consultorio Compartido">Consultorio Compartido</option>
                                             <option value="Clínica">Cl&iacute;nica</option>
                                             <option value="Hospital">Hospital</option>
+                                            <option value="Centro de Diagnóstico">Centro de Diagn&oacute;stico</option>
                                             <option value="Cadena Multi-Sucursal">Cadena Multi-Sucursal</option>
                                             <option value="Institución CLUES">Instituci&oacute;n CLUES</option>
                                             <option value="Clínica / Consultorio">Cl&iacute;nica / Consultorio</option>
@@ -211,7 +219,7 @@ print <<HTML;
                                     </div>
                                     <div class="col-md-4">
                                         <label class="form-label-compact" for="exp_rfc">RFC</label>
-                                        <input type="text" class="form-control form-control-compact text-uppercase" id="exp_rfc" name="rfc" maxlength="13">
+                                        <input type="text" class="form-control form-control-compact text-uppercase" id="exp_rfc" name="rfc_org" maxlength="13">
                                     </div>
                                     <div class="col-md-4">
                                         <label class="form-label-compact" for="exp_estado">Estado Comercial *</label>
@@ -222,19 +230,19 @@ print <<HTML;
                                         </select>
                                     </div>
                                     <div class="col-md-4">
-                                        <label class="form-label-compact" for="exp_contacto">Contacto Principal *</label>
-                                        <input type="text" class="form-control form-control-compact" id="exp_contacto" name="contacto_principal" required>
+                                        <label class="form-label-compact" for="exp_contacto">Nombre del Administrador / Contacto *</label>
+                                        <input type="text" class="form-control form-control-compact" id="exp_contacto" name="nombre_admin" required>
                                     </div>
                                     <div class="col-md-4">
-                                        <label class="form-label-compact" for="exp_correo">Correo Principal *</label>
-                                        <input type="email" class="form-control form-control-compact" id="exp_correo" name="correo" required>
+                                        <label class="form-label-compact" for="exp_correo">Correo del Administrador *</label>
+                                        <input type="email" class="form-control form-control-compact" id="exp_correo" name="correo_admin" required>
                                     </div>
                                     <div class="col-md-4">
                                         <label class="form-label-compact" for="exp_telefono">Tel&eacute;fono</label>
-                                        <input type="text" class="form-control form-control-compact" id="exp_telefono" name="telefono">
+                                        <input type="text" class="form-control form-control-compact" id="exp_telefono" name="tel_org">
                                     </div>
                                     <div class="col-md-4">
-                                        <label class="form-label-compact" for="exp_origen">Origen</label>
+                                        <label class="form-label-compact" for="exp_origen">Origen del Lead</label>
                                         <input type="text" class="form-control form-control-compact" id="exp_origen" name="origen">
                                     </div>
                                     <div class="col-md-4">
@@ -247,7 +255,8 @@ print <<HTML;
                                         <textarea class="form-control" id="exp_notas" name="notas" rows="3"></textarea>
                                     </div>
                                 </div>
-                                <div class="d-flex justify-content-end mt-3">
+                                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mt-3">
+                                    <a href="crm_clientes.pl?editar=$id_esc" class="btn btn-sm btn-outline-primary rounded-pill px-3 fw-semibold crm-mobile-touch-btn"><i class="bi bi-sliders2 me-1"></i>Editar Perfil Completo (SEPOMEX, CLUES, Capacidades y Clave)</a>
                                     $btn_save_gen
                                 </div>
                             </form>
@@ -255,8 +264,18 @@ print <<HTML;
                     </div>
                 </div>
 
-                <div class="col-lg-5">
-                    <div class="card card-mobile-flush shadow-sm crm-table-card h-100">
+                <div class="col-lg-5 d-flex flex-column gap-3">
+                    <div class="card card-mobile-flush shadow-sm crm-table-card">
+                        <div class="card-body p-3 d-flex flex-column gap-2">
+                            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+                                <h6 class="fw-bold text-navy mb-0"><i class="bi bi-sliders2-vertical text-teal me-2"></i>Perfil T&eacute;cnico SaaS</h6>
+                                <a href="crm_clientes.pl?editar=$id_esc" class="btn btn-sm btn-outline-primary rounded-pill px-3 fw-bold">Editar</a>
+                            </div>
+                            <div id="expPerfilSaasCard" class="small text-muted">Cargando perfil t&eacute;cnico...</div>
+                        </div>
+                    </div>
+
+                    <div class="card card-mobile-flush shadow-sm crm-table-card flex-grow-1">
                         <div class="card-body p-3 d-flex flex-column gap-2">
                             <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
                                 <h6 class="fw-bold text-navy mb-0"><i class="bi bi-people-fill text-teal me-2"></i>Contactos del Cliente</h6>

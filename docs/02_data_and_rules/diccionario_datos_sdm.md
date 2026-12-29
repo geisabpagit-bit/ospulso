@@ -500,6 +500,7 @@ Para aislar por completo el ciclo comercial SaaS (prospectos, planes, suscripcio
 | Archivo en `dat/crm/` | Separador | Columnas Canónicas | Propósito |
 | :--- | :---: | :---: | :--- |
 | `crm_clientes.dat` | `\|` | 15 | Identidad comercial (prospectos y clientes), ejecutivo responsable y vínculo opcional `ID_ORG_SAAS` |
+| `crm_clientes_perfil.dat` | `\|` | 20 | Tabla satélite 1:1 (`ID_CLIENTE`) con perfil técnico del Configurador SaaS (SEPOMEX, CLUES, domicilio, naturaleza, tipo organización, reporte a instituciones, 17 capacidades, perfil médico y `CLAVE_ADMIN_HASH` SHA-256). Diseñada vía `obtener_cliente_unificado()` para futura unificación sin ruptura |
 | `crm_contactos.dat` | `\|` | 10 | Personas de contacto asociadas a cada cliente |
 | `crm_productos.dat` | `\|` | 7 | Catálogo de productos SaaS (OSpulso Core, Add-ons) |
 | `crm_planes.dat` | `\|` | 13 | Planes, periodicidades, precio base, gracia default y vigencias |

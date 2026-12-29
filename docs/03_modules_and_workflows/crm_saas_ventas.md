@@ -36,14 +36,16 @@ Todas las tablas planas del nuevo CRM viven exclusivamente bajo **`dat/crm/`** (
 ## 4. Especificación Operativa — Fase 1 (Productos/Planes, Clientes y Expediente 360°)
 - **Catálogo Comercial (`views/crm_planes.pl`, `api/crm_planes_api.pl`, `js/crm_planes.js`)**:
   - CRUD de Productos SaaS (`dat/crm/crm_productos.dat`) y Planes (`dat/crm/crm_planes.dat`) con DataTables Server-Side AJAX, cálculo en vivo de MRR equivalente por periodicidad (`Mensual`, `Bimestral`, `Trimestral`, `Semestral`, `Anual`), días de gracia default, vigencias, presets de capacidades, exportación (Copy/Excel/PDF/Imprimir) y siembra opcional de catálogo base (`action=seed_default`).
-- **Directorio de Clientes y Prospectos (`views/crm_clientes.pl`, `api/crm_clientes_api.pl`, `js/crm_clientes.js`)**:
-  - DataTable Server-Side AJAX con las 10 columnas de la especificación + selección múltiple y acciones masivas auditables (`bulk_status`).
+- **Directorio de Clientes y Prospectos + Configurador SaaS Completo (`views/crm_clientes.pl`, `api/crm_clientes_api.pl`, `js/crm_clientes.js`)**:
+  - DataTable Server-Side AJAX (`autoWidth: false`, columnas compactas `.crm-saas-table`) + selección múltiple y acciones masivas auditables (`bulk_status`).
   - Filtros por estado (`Todos`, `Prospectos`, `Activos`, `Inactivos`), rango de fechas de registro, búsqueda y exportación (Copy/Excel/CSV/PDF/Imprimir).
-  - Menú contextual completo por fila + **Drawer Lateral Rápido** (`#crmClienteDrawer`) para consulta sin salir del listado.
-  - **Sincronización No Invasiva (`action=sync_from_negocios`)**: lee `dat/negocios.dat` en modo estrictamente solo-lectura e importa organizaciones faltantes hacia `dat/crm/crm_clientes.dat` enlazadas mediante `ID_ORG_SAAS`.
+  - **Configurador SaaS Full-Page Homologado (`#contenedorFormularioSaaS`)**: elimina el modal previo y replica 1:1 los campos, IDs y reglas de `views/crm_ventas.pl` (Sección Comercial CRM + Secciones A–D: Identidad, SEPOMEX/CLUES AJAX, Domicilio, Perfil Médico de Consultorio Individual, Naturaleza, Reporte a Instituciones Públicas y 17 Capacidades SaaS), persistiendo el perfil técnico extendido en la tabla satélite **`dat/crm/crm_clientes_perfil.dat`** (1:1 por `ID_CLIENTE`) con lectura unificada mediante `obtener_cliente_unificado()` para preparar una futura unificación sin alterar las 15 columnas de `crm_clientes.dat`.
+  - **Regla de Activación (`Prospecto` → `Activo`)**: `clave_admin` es opcional mientras el cliente es `Prospecto`; al crear o promover a `Activo` (sin tenant vinculado ni hash previo), backend y frontend exigen contraseña inicial (mínimo 6 caracteres, almacenada exclusivamente como hash SHA-256 en `CLAVE_ADMIN_HASH`, nunca en texto plano).
+  - Menú contextual portal (`js/crm_context_menu.js`) + **Drawer Lateral Rápido** (`#crmClienteDrawer`) con perfil técnico y capacidades + soporte de deep-link `?editar=CLI-XXXX`.
+  - **Sincronización No Invasiva (`action=sync_from_negocios`)**: lee `dat/negocios.dat` y `dat/negocios_config.dat` en modo estrictamente solo-lectura e importa organizaciones y perfiles técnicos hacia `dat/crm/crm_clientes.dat` y `dat/crm/crm_clientes_perfil.dat`.
 - **Expediente 360° (`views/crm_expediente.pl`, `js/crm_expediente.js`)**:
-  - Encabezado con identidad comercial, estado independiente de suscripciones, ejecutivo responsable, saldo pendiente, suscripciones activas y resumen solo-lectura del tenant vinculado.
-  - 7 pestañas con soporte `#hash` (`General` + CRUD de múltiples contactos en `dat/crm/crm_contactos.dat`, `Suscripciones`, `Cobranza`, `Facturación`, `Comunicaciones`, `Atención` y `Actividad` en línea de tiempo auditable desde `dat/crm/crm_auditoria.dat`).
+  - Encabezado con identidad comercial, botón directo **Configurador SaaS** (`crm_clientes.pl?editar=CLI-XXXX`), estado independiente de suscripciones, ejecutivo responsable, saldo pendiente, suscripciones activas y resumen solo-lectura del tenant vinculado.
+  - 7 pestañas con soporte `#hash`: `General` (con campos homologados `nombre_org`, `razon_org`, `rfc_org`, `nombre_admin`, `correo_admin`, `tel_org` + bandera `solo_general=1` para preservar el perfil satélite + tarjeta resumen de **Perfil Técnico SaaS** + CRUD de múltiples contactos en `dat/crm/crm_contactos.dat`), `Suscripciones`, `Cobranza`, `Facturación`, `Comunicaciones`, `Atención` y `Actividad` en línea de tiempo auditable desde `dat/crm/crm_auditoria.dat`.
 
 ---
 

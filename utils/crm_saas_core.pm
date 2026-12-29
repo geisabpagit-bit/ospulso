@@ -33,6 +33,8 @@ our @EXPORT_OK = qw(
     obtener_badge_estado_crm
     obtener_resumen_alertas_crm
     leer_organizaciones_saas_readonly
+    leer_config_organizacion_readonly
+    obtener_cliente_unificado
     estado_repositorio_crm
 );
 
@@ -48,6 +50,7 @@ our @EXPORT_OK = qw(
 
 my %ESQUEMA_TABLAS = (
     'crm_clientes.dat'            => [qw(ID_CLIENTE TIPO_CLIENTE NOMBRE_COMERCIAL RAZON_SOCIAL RFC CONTACTO_PRINCIPAL CORREO TELEFONO ESTADO_COMERCIAL ID_EJECUTIVO ID_ORG_SAAS ORIGEN FECHA_REGISTRO FECHA_ACTUALIZACION NOTAS)],
+    'crm_clientes_perfil.dat'     => [qw(ID_CLIENTE CP_ORG ENTIDAD_ORG MUNICIPIO_ORG COLONIA_ORG CLUES_ORG DIR_ORG EXT_ORG NATURALEZA_JURIDICA TIPO_ORGANIZACION REPORTA_INSTITUCION INSTITUCIONES PACIENTES_ESTADO PORTAL_PACIENTE MANEJA_HOSPITALIZACION CAPACIDADES ID_ESPE_ADMIN ID_SUBESPE_ADMIN CEDULA_ADMIN CLAVE_ADMIN_HASH)],
     'crm_contactos.dat'           => [qw(ID_CONTACTO ID_CLIENTE NOMBRE CARGO CORREO TELEFONO WHATSAPP ES_PRINCIPAL ACTIVO FECHA_ALTA)],
     'crm_productos.dat'           => [qw(ID_PRODUCTO CODIGO NOMBRE DESCRIPCION TIPO_PRODUCTO ACTIVO FECHA_ALTA)],
     'crm_planes.dat'              => [qw(ID_PLAN ID_PRODUCTO CODIGO NOMBRE PERIODICIDAD PRECIO_BASE MONEDA DIAS_GRACIA_DEFAULT CAPACIDADES_PRESET VIGENCIA_DESDE VIGENCIA_HASTA ACTIVO FECHA_ALTA)],
@@ -523,11 +526,101 @@ sub leer_organizaciones_saas_readonly {
             rfc          => $r[10] // '',
             razon_social => $r[11] // '',
             id_vendedor  => $r[13] // '',
+            cp           => $r[14] // '',
+            entidad      => $r[15] // '',
+            municipio    => $r[16] // '',
+            colonia      => $r[17] // '',
             clues        => $r[18] // '',
+            extension    => $r[19] // '0',
         };
     }
     close($fh);
     return \@orgs;
+}
+
+# Lectura SOLO-LECTURA de dat/negocios_config.dat para hidratar perfil técnico SaaS
+sub leer_config_organizacion_readonly {
+    my ($id_org) = @_;
+    my %cfg = (
+        tipo_organizacion      => 'Clínica',
+        naturaleza_juridica    => 'Privado',
+        reporta_institucion    => 'No',
+        pacientes_estado       => '0',
+        portal_paciente        => '1',
+        maneja_hospitalizacion => '0',
+        id_espe_admin          => '0',
+        instituciones          => [],
+        capacidades            => [],
+    );
+    return \%cfg unless defined $id_org && $id_org ne '';
+
+    my $ruta = File::Spec->catfile(_root_dir(), 'dat', 'negocios_config.dat');
+    return \%cfg unless -e $ruta;
+
+    open(my $fh, '<:encoding(UTF-8)', $ruta) or return \%cfg;
+    flock($fh, LOCK_SH);
+    my $hdr = <$fh>;
+    while (my $ln = <$fh>) {
+        chomp($ln);
+        $ln =~ s/\r$//;
+        next if $ln =~ /^\s*$/ || $ln =~ /^\s*#/;
+        my ($biz, $k, $v) = split(/\|/, $ln, -1);
+        next unless defined $biz && $biz eq $id_org;
+        $v //= '';
+        if    ($k eq 'TIPO_ORGANIZACION')      { $cfg{tipo_organizacion}      = $v; }
+        elsif ($k eq 'NATURALEZA_JURIDICA')    { $cfg{naturaleza_juridica}    = $v; }
+        elsif ($k eq 'REPORTE_INSTITUCION')    { $cfg{reporta_institucion}    = $v; }
+        elsif ($k eq 'PACIENTES_ESTADO')       { $cfg{pacientes_estado}       = $v; }
+        elsif ($k eq 'PORTAL_PACIENTE')        { $cfg{portal_paciente}        = $v; }
+        elsif ($k eq 'MANEJA_HOSPITALIZACION') { $cfg{maneja_hospitalizacion} = $v; }
+        elsif ($k eq 'ESPECIALIDAD_PRINCIPAL') { $cfg{id_espe_admin}          = $v; }
+        elsif ($k eq 'INSTITUCION' && $v ne '' && lc($v) ne 'no aplica') { push @{$cfg{instituciones}}, $v; }
+        elsif ($k eq 'CAPACIDAD'   && $v ne '')                          { push @{$cfg{capacidades}},   $v; }
+    }
+    close($fh);
+    return \%cfg;
+}
+
+# Abstracción unificada 1:1 (crm_clientes.dat + crm_clientes_perfil.dat) preparada para futura unificación física
+sub obtener_cliente_unificado {
+    my ($id_cliente) = @_;
+    return undef unless defined $id_cliente && $id_cliente ne '';
+    asegurar_repositorio_crm();
+    my $clis = leer_crm_tabla_hashes('crm_clientes.dat');
+    my ($cli) = grep { ($_->{ID_CLIENTE} // '') eq $id_cliente } @$clis;
+    return undef unless $cli;
+
+    my $perfiles = leer_crm_tabla_hashes('crm_clientes_perfil.dat');
+    my ($perf)   = grep { ($_->{ID_CLIENTE} // '') eq $id_cliente } @$perfiles;
+    $perf ||= {};
+
+    my @insts = grep { $_ ne '' } split(/;/, $perf->{INSTITUCIONES} // '');
+    my @caps  = grep { $_ ne '' } split(/;/, $perf->{CAPACIDADES}   // '');
+
+    return {
+        %$cli,
+        perfil => {
+            cp_org                 => $perf->{CP_ORG}                 // '',
+            entidad_org            => $perf->{ENTIDAD_ORG}            // '',
+            municipio_org          => $perf->{MUNICIPIO_ORG}          // '',
+            colonia_org            => $perf->{COLONIA_ORG}            // '',
+            clues_org              => $perf->{CLUES_ORG}              // '',
+            dir_org                => $perf->{DIR_ORG}                // '',
+            ext_org                => $perf->{EXT_ORG}                // '0',
+            naturaleza_juridica    => $perf->{NATURALEZA_JURIDICA}    || 'Privado',
+            tipo_organizacion      => $perf->{TIPO_ORGANIZACION}      || $cli->{TIPO_CLIENTE} || 'Clínica',
+            reporta_institucion    => $perf->{REPORTA_INSTITUCION}    || 'No',
+            instituciones          => \@insts,
+            pacientes_estado       => $perf->{PACIENTES_ESTADO}       // '0',
+            portal_paciente        => (defined $perf->{PORTAL_PACIENTE} && $perf->{PORTAL_PACIENTE} ne '') ? $perf->{PORTAL_PACIENTE} : '1',
+            maneja_hospitalizacion => $perf->{MANEJA_HOSPITALIZACION} // '0',
+            capacidades            => \@caps,
+            id_espe_admin          => $perf->{ID_ESPE_ADMIN}          // '100',
+            id_subespe_admin       => $perf->{ID_SUBESPE_ADMIN}       // '0',
+            cedula_admin           => $perf->{CEDULA_ADMIN}           // '',
+            tiene_clave_admin      => (($perf->{CLAVE_ADMIN_HASH} // '') ne '' ? 1 : 0),
+        }
+    };
 }
 
 # ------------------------------------------------------------------------------

@@ -44,6 +44,38 @@
         }
     }
 
+    function renderPerfilSaas(p, c) {
+        var el = document.getElementById('expPerfilSaasCard');
+        if (!el) return;
+        p = p || {};
+        var caps = Array.isArray(p.capacidades) && p.capacidades.length
+            ? p.capacidades.map(function (cap) { return '<span class="badge bg-info-subtle text-navy rounded-pill">' + esc(cap) + '</span>'; }).join(' ')
+            : '<span class="text-muted">Sin capacidades configuradas</span>';
+        var insts = Array.isArray(p.instituciones) && p.instituciones.length
+            ? p.instituciones.join(', ')
+            : (p.reporta_institucion === 'Sí' ? 'Pendiente seleccionar' : 'No aplica');
+        var ubiParts = [p.dir_org, p.colonia_org, p.municipio_org, p.entidad_org].filter(Boolean);
+        var ubiStr = ubiParts.length ? ubiParts.join(', ') : 'Domicilio sin capturar';
+        var claveBadge = p.tiene_clave_admin
+            ? '<span class="crm-sem-badge crm-sem-verde"><i class="bi bi-shield-lock-fill"></i>Hash SHA-256 configurado</span>'
+            : (c.ID_ORG_SAAS
+                ? '<span class="crm-sem-badge crm-sem-azul"><i class="bi bi-hdd-network"></i>Tenant #' + esc(c.ID_ORG_SAAS) + '</span>'
+                : '<span class="crm-sem-badge crm-sem-amarillo"><i class="bi bi-key"></i>Pendiente para activar</span>');
+
+        el.innerHTML = ''
+            + '<div class="border rounded-3 p-2 bg-light d-flex flex-column gap-1">'
+            + '  <div class="d-flex justify-content-between align-items-center flex-wrap gap-1 mb-1">'
+            + '    <strong class="text-navy">' + esc(p.naturaleza_juridica || 'Privado') + ' &bull; ' + esc(p.tipo_organizacion || c.TIPO_CLIENTE || 'Clínica') + '</strong>'
+            +      claveBadge
+            + '  </div>'
+            + '  <div><strong>CLUES:</strong> <span class="font-monospace">' + esc(p.clues_org || 'Sin asignar') + '</span> &bull; <strong>C.P.:</strong> ' + esc(p.cp_org || '—') + '</div>'
+            + '  <div><strong>Ubicaci&oacute;n:</strong> ' + esc(ubiStr) + '</div>'
+            + '  <div><strong>Instituciones:</strong> ' + esc(insts) + ' &bull; <strong>Portal Paciente:</strong> ' + (String(p.portal_paciente) === '1' ? 'S&iacute;' : 'No') + ' &bull; <strong>Hospitalizaci&oacute;n:</strong> ' + (String(p.maneja_hospitalizacion) === '1' ? 'S&iacute;' : 'No') + '</div>'
+            + (p.tipo_organizacion === 'Consultorio Individual' ? '<div><strong>C&eacute;dula Admin:</strong> ' + esc(p.cedula_admin || 'Sin capturar') + '</div>' : '')
+            + '  <div class="mt-1"><strong class="d-block mb-1">Capacidades SaaS:</strong><div class="d-flex flex-wrap gap-1">' + caps + '</div></div>'
+            + '</div>';
+    }
+
     function renderContactos(list) {
         contactosCache = Array.isArray(list) ? list : [];
         var wrap = document.getElementById('expContactosList');
@@ -223,6 +255,7 @@
                     }
                 }
 
+                renderPerfilSaas(res.perfil, c);
                 renderContactos(res.contactos);
                 renderSuscripciones(res.suscripciones);
                 renderCobranza(res.cargos, res.pagos);
@@ -282,6 +315,20 @@
                     if (d.status === 'success') {
                         Swal.fire({ icon: 'success', title: d.message, timer: 1300, showConfirmButton: false });
                         cargarExpediente();
+                    } else if (d.code === 'CLAVE_REQUERIDA_ACTIVO') {
+                        Swal.fire({
+                            icon: 'warning',
+                            title: 'Contraseña inicial requerida',
+                            text: d.message,
+                            showCancelButton: true,
+                            confirmButtonColor: '#0A2A66',
+                            confirmButtonText: 'Abrir Configurador SaaS',
+                            cancelButtonText: 'Cancelar'
+                        }).then(function (r) {
+                            if (r.isConfirmed) {
+                                window.location.href = 'crm_clientes.pl?editar=' + encodeURIComponent(ID_CLIENTE);
+                            }
+                        });
                     } else {
                         Swal.fire('Error', d.message, 'error');
                     }
