@@ -4270,3 +4270,151 @@ body.agenda-page-layout .agenda-view-container.d-none {
     background-color: #f1f5f9 !important;
     color: #0f172a !important;
 }
+
+/* =========================================================
+   MÓDULO DECK COMERCIAL (CRM VENTAS · HERENCIA MEDENTIA AURA)
+   ========================================================= */
+.crm-topbar-hero {
+    border-bottom-left-radius: 30px;
+    border-bottom-right-radius: 30px;
+    margin-bottom: 1.75rem;
+}
+
+.deck-kpi-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.45rem 0.9rem;
+    border-radius: 999px;
+    font-size: 0.8rem;
+    font-weight: 700;
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    color: var(--md-blue-deep, #0A2A66);
+    box-shadow: 0 2px 6px rgba(10, 42, 102, 0.05);
+}
+
+.deck-kpi-chip .deck-kpi-val {
+    color: var(--md-teal-clinical, #19B7A5);
+    font-weight: 800;
+}
+
+.deck-filter-pill {
+    border-radius: 999px;
+    font-size: 0.82rem;
+    font-weight: 700;
+    padding: 0.42rem 0.95rem;
+    border: 1px solid #cbd5e1;
+    background: #ffffff;
+    color: #334155;
+    transition: all 0.18s ease;
+}
+
+.deck-filter-pill:hover {
+    border-color: var(--md-teal-clinical, #19B7A5);
+    color: var(--md-blue-deep, #0A2A66);
+}
+
+.deck-filter-pill.active {
+    background: var(--md-blue-deep, #0A2A66);
+    border-color: var(--md-blue-deep, #0A2A66);
+    color: #ffffff;
+    box-shadow: 0 4px 10px rgba(10, 42, 102, 0.18);
+}
+
+.deck-doc-card {
+    border: 1px solid #e2e8f0;
+    border-radius: 16px;
+    background: #ffffff;
+    transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+}
+
+.deck-doc-card:hover {
+    transform: translateY(-2px);
+    border-color: rgba(25, 183, 165, 0.55);
+    box-shadow: 0 10px 24px rgba(10, 42, 102, 0.09);
+}
+
+.deck-icon-box {
+    width: 48px;
+    height: 48px;
+    border-radius: 12px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.45rem;
+    flex-shrink: 0;
+}
+
+.deck-icon-pdf {
+    background: rgba(220, 38, 38, 0.10);
+    color: #dc2626;
+}
+
+.deck-icon-html {
+    background: rgba(25, 183, 165, 0.14);
+    color: #0f766e;
+}
+
+.deck-badge-fmt {
+    display: inline-flex;
+    align-items: center;
+    font-size: 0.7rem;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    padding: 0.24rem 0.6rem;
+    border-radius: 999px;
+    white-space: nowrap;
+}
+
+.deck-badge-pdf {
+    background: #fee2e2;
+    color: #b91c1c;
+}
+
+.deck-badge-html {
+    background: #ccfbf1;
+    color: #0f766e;
+}
+
+.deck-badge-tier {
+    display: inline-flex;
+    align-items: center;
+    font-size: 0.7rem;
+    font-weight: 700;
+    padding: 0.24rem 0.62rem;
+    border-radius: 999px;
+    background: #eff6ff;
+    color: var(--md-blue-deep, #0A2A66);
+    border: 1px solid #bfdbfe;
+    white-space: nowrap;
+}
+
+.deck-doc-filename {
+    font-size: 0.76rem;
+    color: #64748b;
+    word-break: break-all;
+}
+
+.deck-doc-meta {
+    font-size: 0.78rem;
+    color: #475569;
+}
+
+@media (max-width: 767.98px) {
+    .crm-topbar-hero {
+        border-bottom-left-radius: 18px;
+        border-bottom-right-radius: 18px;
+        margin-bottom: 1rem;
+    }
+
+    .deck-doc-actions {
+        width: 100%;
+    }
+
+    .deck-doc-actions .btn {
+        min-height: 48px;
+        flex: 1 1 auto;
+        justify-content: center;
+    }
+}

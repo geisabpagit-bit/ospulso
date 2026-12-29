@@ -1,0 +1,3 @@
+# Aislamiento Perimetral Zero-Trust (Deck Comercial)
+# Los documentos PDF y HTML comerciales solo se sirven autenticados vía api/decks_comerciales_api.pl
+Require all denied

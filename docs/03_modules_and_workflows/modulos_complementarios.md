@@ -356,3 +356,17 @@ Este documento agrupa la especificación de los módulos complementarios y espec
          - *Bloqueo de Horario Estimado (`#bloqueo-horario-avena`)*: Tarjeta suave en amarillo avena que muestra el intervalo exacto bloqueado (`#bloqueo-horario-rango`, ej. `09:30 - 10:00 hrs (30 min)`) y el detalle informativo.
          - *Cuadrícula de Horarios Anticolisión (`#slots-container`)*: Lista de slots sincronizada con la jornada clínica y validación estricta de solapamientos con citas médicas y reservas de espacios físicos.
        - **Footer Estandarizado**: Botón Eliminar (`#btn-del-cita`) a la izquierda, y en la derecha: Cancelar, Cobrar en Recepción (`#btn-cobrar-recepcion`), Tomar Cita (`#btn-tomar-cita` con icono de verificación esmeralda) y Guardar Cita (`saveCita()` con `.btn-teal-primary`).
+
+### 2.10 CRM Ventas y Biblioteca "Deck Comercial" (`views/crm_ventas.pl`, `api/decks_comerciales_api.pl`, `docs/decks_comerciales/`)
+- **Propósito**: Centralizar la consulta, previsualización y descarga de presentaciones comerciales (`.pdf` y `.html`) generadas por los playbooks comerciales (`venta-ospulso-basico`, `venta-ospulso-intermedio`, `venta-ospulso-avanzado`) directamente dentro del entorno operativo de la Fuerza de Ventas.
+- **Navegación RBAC (`utils/sub_sidebar.pl`)**: Dentro del acordeón **Ventas**, tanto `Ejecutivo Ventas` como `Administrador Global` visualizan la opción **Deck Comercial** (`views/crm_ventas.pl?seccion=deck_comercial`), manteniendo marcado el estado activo (`pagina_actual => 'deck_comercial'`).
+- **Aislamiento Perimetral Zero-Trust (`docs/decks_comerciales/.htaccess`)**:
+  - La carpeta `docs/decks_comerciales/` almacena exclusivamente materiales comerciales (`.pdf` y `.html`) separados de los documentos legales/técnicos de `docs/` (como `INDAUTOR` y `LFDA`).
+  - Su directiva `.htaccess` (`Require all denied`) impide acceso HTTP directo anónimo por URL.
+- **Proxy Autenticado RBAC (`api/decks_comerciales_api.pl`)**:
+  - Valida sesión activa (`check_session()`), rol autorizado (`Ejecutivo Ventas` o `Administrador Global`) y permiso híbrido `tiene_permiso_modulo($id_empresa, $role, 'crm_ventas', 'R', $id_usuario)`.
+  - `action=list`: lista archivos regulares `.pdf` y `.html` en `docs/decks_comerciales/` con inferencia automática de nivel (`Básico`, `Intermedio`, `Avanzado`, `General`), tamaño y fecha de modificación.
+  - `action=view&file=...` y `action=download&file=...`: aplican validación estricta de nombre (`^[A-Za-z0-9._-]+\.(?:pdf|html)$` + `basename`, blindaje anti *Path Traversal*) y entregan el archivo con `X-Content-Type-Options: nosniff` y `Content-Disposition` `inline` o `attachment`.
+  - **Convención `.html` portable**: los decks `.html` alojados en `docs/decks_comerciales/` referencian recursos de marca mediante rutas relativas `../img/...`, compatibles de forma nativa al abrirse desde `api/decks_comerciales_api.pl`.
+- **Interfaz y Herencia CSS (`views/crm_ventas.pl`, `css/ospulso_master_v2.css`)**:
+  - La sección `deck_comercial` hereda la hoja de estilos mandante (`css/ospulso_master_v2.css` + `css/sdm_mobile_standards.css`), sin etiquetas `<style>` inline en `.pl`, con filtros por formato (`Todos`/`PDF`/`HTML`), filtro por nivel, buscador instantáneo y botones táctiles de **Abrir** (`target="_blank"`) y **Descargar** (`min-height: 48px` en `<768px`).

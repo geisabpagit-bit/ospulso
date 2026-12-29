@@ -775,7 +775,7 @@ HTML
 
     # 7. Ventas Accordion (Ejecutivo Ventas o Administrador Global)
     if (( ($is_allowed{crm_ventas} && $role eq 'Ejecutivo Ventas') || ($is_allowed{admin_global} && $role eq 'Administrador Global') ) && !$mostrar_menu_paciente) {
-        my $ventas_has_active = ($pagina_actual eq 'crm_ventas' || $pagina_actual eq 'admin_ejecutivos' || $pagina_actual eq 'registros') ? 1 : 0;
+        my $ventas_has_active = ($pagina_actual eq 'crm_ventas' || $pagina_actual eq 'deck_comercial' || $pagina_actual eq 'admin_ejecutivos' || $pagina_actual eq 'registros') ? 1 : 0;
         my $ventas_active = $ventas_has_active ? 'show' : '';
         my $collapsed_class = ($ventas_active eq 'show') ? '' : 'collapsed';
         my $ventas_aria = ($ventas_active eq 'show') ? 'true' : 'false';
@@ -787,6 +787,15 @@ HTML
             $crm_html = qq{
                 <a href="../views/crm_ventas.pl" class="sub-link $crm_active w-100 text-start text-decoration-none d-flex align-items-center mb-1" data-sidebar-title="CRM Ventas">
                     <i class="bi bi-shop me-2 text-primary" style="font-size:1.1rem;"></i> <span class="sidebar-text">CRM Ventas</span>
+                </a>
+            };
+        }
+        my $deck_html = '';
+        if ($role eq 'Ejecutivo Ventas' || $role eq 'Administrador Global') {
+            my $deck_active = ($pagina_actual eq 'deck_comercial') ? 'active' : '';
+            $deck_html = qq{
+                <a href="../views/crm_ventas.pl?seccion=deck_comercial" class="sub-link $deck_active w-100 text-start text-decoration-none d-flex align-items-center mb-1" data-sidebar-title="Deck Comercial">
+                    <i class="bi bi-file-earmark-easel-fill me-2 text-teal" style="font-size:1.1rem;"></i> <span class="sidebar-text">Deck Comercial</span>
                 </a>
             };
         }
@@ -819,6 +828,7 @@ HTML
                     <div class="accordion-body pb-0 pt-1">
                         $registros_html
                         $crm_html
+                        $deck_html
                         $ejec_html
                     </div>
                 </div>

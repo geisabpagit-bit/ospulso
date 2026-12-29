@@ -12,6 +12,7 @@ use open qw(:std :utf8);
 use JSON::PP;
 use lib "$FindBin::Bin/..";
 require File::Spec->catfile($FindBin::Bin, '..', 'auth', 'check_session.pl');
+require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'permisos_utils.pl');
 require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'sub_header.pl');
 require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'sub_sidebar.pl');
 require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'sub_bottom_nav.pl');
@@ -27,10 +28,16 @@ unless ($sd->{session_ok}) {
 
 my $usuario    = $sd->{usuario};
 my $role       = $sd->{role};
-my $id_usuario = $sd->{id_medico}; # ID del usuario activo (Ejecutivo de ventas)
+my $id_usuario = $sd->{id_registro} // $sd->{id_medico}; # ID del usuario activo (Ejecutivo de ventas)
+my $id_empresa = $sd->{id_empresa} // 0;
 
-# Seguridad: Sólo Ejecutivo de Ventas (o Admin Global para revisar)
-if ($role ne 'Ejecutivo Ventas' && $role ne 'Administrador Global') {
+# Seguridad RBAC Híbrida: Sólo Ejecutivo de Ventas (o Admin Global para supervisión) + permiso lectura crm_ventas
+my $rol_permitido = ($role eq 'Ejecutivo Ventas' || $role eq 'Administrador Global') ? 1 : 0;
+my $tiene_acceso  = $rol_permitido
+    ? utils::permisos_utils::tiene_permiso_modulo($id_empresa, $role, 'crm_ventas', 'R', $id_usuario)
+    : 0;
+
+if (!$tiene_acceso) {
     render_acceso_denegado(
         q => $q, usuario => $usuario, role => $role,
         mensaje => 'Esta sección es exclusiva para la Fuerza de Ventas.',
@@ -39,11 +46,15 @@ if ($role ne 'Ejecutivo Ventas' && $role ne 'Administrador Global') {
     exit;
 }
 
+my $seccion       = (($q->param('seccion') // '') eq 'deck_comercial') ? 'deck_comercial' : 'organizaciones';
+my $pagina_actual = ($seccion eq 'deck_comercial') ? 'deck_comercial' : 'crm_ventas';
+my $titulo_vista  = ($seccion eq 'deck_comercial') ? 'Deck Comercial' : 'CRM Ventas Corporativo';
+
 print $q->header(-type => 'text/html', -charset => 'UTF-8');
 render_header(
-    usuario     => $usuario, 
-    role        => $role, 
-    titulo      => "CRM Ventas Corporativo",
+    usuario     => $usuario,
+    role        => $role,
+    titulo      => $titulo_vista,
     skip_header => 1
 );
 
@@ -101,10 +112,236 @@ if ($regs_negocios) {
     }
 }
 
-utils::sub_sidebar::render_sidebar(role => $role, usuario => $usuario, pagina_actual => 'crm_ventas');
+utils::sub_sidebar::render_sidebar(role => $role, usuario => $usuario, pagina_actual => $pagina_actual);
+
+if ($seccion eq 'deck_comercial') {
+    my $btn_volver_org = ($role eq 'Ejecutivo Ventas')
+        ? qq{<a href="crm_ventas.pl" class="btn btn-light rounded-pill px-3 fw-bold shadow-sm btn-mobile-standard d-inline-flex align-items-center"><i class="bi bi-shop me-2 text-primary"></i><span>CRM Ventas</span></a>}
+        : '';
+
+    print <<HTML;
+        <!-- TOPBAR DECK COMERCIAL -->
+        <header class="bg-medentia-gradient text-white p-4 shadow-sm crm-topbar-hero">
+            <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
+                <div>
+                    <h2 class="fw-black mb-0"><i class="bi bi-file-earmark-easel-fill me-2"></i>Deck Comercial</h2>
+                    <p class="text-white-50 small mb-0 mt-1">Biblioteca oficial de presentaciones PDF y HTML para la Fuerza de Ventas</p>
+                </div>
+                <div class="d-flex flex-wrap gap-2">
+                    $btn_volver_org
+                    <button type="button" id="btnRecargarDecks" class="btn btn-blue-deep rounded-pill px-4 fw-bold shadow-sm btn-mobile-standard d-inline-flex align-items-center">
+                        <i class="bi bi-arrow-clockwise me-2"></i><span>Actualizar</span>
+                    </button>
+                </div>
+            </div>
+        </header>
+
+        <!-- CONTAINER DECK COMERCIAL -->
+        <div class="container-fluid px-3 px-md-4 pb-5 container-mobile-flush" id="deckComercialApp" data-api-url="../api/decks_comerciales_api.pl">
+            <div class="card card-medentia-aura border-0 shadow-sm rounded-4 card-mobile-flush mb-4">
+                <div class="card-body p-3 p-md-4">
+                    <div class="d-flex flex-column flex-lg-row justify-content-between align-items-lg-center gap-3 mb-3">
+                        <div class="d-flex flex-wrap gap-2" id="deckKpiResumen">
+                            <span class="deck-kpi-chip"><i class="bi bi-folder2-open"></i>Total: <span class="deck-kpi-val" id="kpiTotalDecks">0</span></span>
+                            <span class="deck-kpi-chip"><i class="bi bi-file-earmark-pdf-fill text-danger"></i>PDF: <span class="deck-kpi-val" id="kpiTotalPdf">0</span></span>
+                            <span class="deck-kpi-chip"><i class="bi bi-filetype-html text-teal"></i>HTML: <span class="deck-kpi-val" id="kpiTotalHtml">0</span></span>
+                        </div>
+                        <div class="input-group" style="max-width: 340px;">
+                            <span class="input-group-text bg-white border-end-0 text-muted"><i class="bi bi-search"></i></span>
+                            <input type="search" id="deckSearchInput" class="form-control border-start-0" placeholder="Buscar deck por nombre o nivel...">
+                        </div>
+                    </div>
+
+                    <div class="d-flex flex-wrap align-items-center gap-2 pt-2 border-top">
+                        <span class="small fw-bold text-muted me-1">Formato:</span>
+                        <button type="button" class="deck-filter-pill active" data-filter-fmt="ALL">Todos</button>
+                        <button type="button" class="deck-filter-pill" data-filter-fmt="PDF">PDF</button>
+                        <button type="button" class="deck-filter-pill" data-filter-fmt="HTML">HTML</button>
+
+                        <span class="small fw-bold text-muted ms-md-3 me-1">Nivel:</span>
+                        <select id="deckTierFilter" class="form-select form-select-sm w-auto rounded-pill fw-semibold">
+                            <option value="ALL">Todos los niveles</option>
+                            <option value="Básico">Básico</option>
+                            <option value="Intermedio">Intermedio</option>
+                            <option value="Avanzado">Avanzado</option>
+                            <option value="General">General</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+
+            <div id="deckListaEstado" class="text-center py-5 text-muted">
+                <div class="spinner-border text-primary mb-3" role="status"></div>
+                <p class="mb-0 fw-semibold">Cargando decks comerciales...</p>
+            </div>
+
+            <div class="row g-3 d-none" id="deckListaGrid"></div>
+        </div>
+HTML
+
+    utils::sub_sidebar::render_sidebar_footer();
+
+    print <<'JS';
+<script>
+(function() {
+    var appEl = document.getElementById("deckComercialApp");
+    if (!appEl) return;
+
+    var apiUrl = appEl.dataset.apiUrl || "../api/decks_comerciales_api.pl";
+    var gridEl = document.getElementById("deckListaGrid");
+    var stateEl = document.getElementById("deckListaEstado");
+    var searchEl = document.getElementById("deckSearchInput");
+    var tierEl = document.getElementById("deckTierFilter");
+    var btnReload = document.getElementById("btnRecargarDecks");
+
+    var allDocs = [];
+    var activeFmt = "ALL";
+
+    function escapeHtml(str) {
+        return String(str || "")
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;");
+    }
+
+    function renderDocs() {
+        var term = (searchEl ? searchEl.value : "").trim().toLowerCase();
+        var tier = tierEl ? tierEl.value : "ALL";
+
+        var filtered = allDocs.filter(function(doc) {
+            if (activeFmt !== "ALL" && doc.extension !== activeFmt) return false;
+            if (tier !== "ALL" && doc.nivel !== tier) return false;
+            if (term) {
+                var hay = (doc.titulo + " " + doc.archivo + " " + doc.nivel + " " + doc.extension).toLowerCase();
+                if (hay.indexOf(term) === -1) return false;
+            }
+            return true;
+        });
+
+        if (!filtered.length) {
+            gridEl.classList.add("d-none");
+            gridEl.innerHTML = "";
+            stateEl.classList.remove("d-none");
+            stateEl.innerHTML =
+                '<div class="card card-medentia-aura border-0 shadow-sm rounded-4 p-5">' +
+                    '<i class="bi bi-folder2-open display-4 text-muted opacity-50 d-block mb-3"></i>' +
+                    '<h5 class="fw-bold text-dark mb-1">Sin documentos coincidentes</h5>' +
+                    '<p class="text-muted small mb-0">No se encontraron archivos PDF o HTML con los filtros seleccionados.</p>' +
+                '</div>';
+            return;
+        }
+
+        var html = filtered.map(function(doc) {
+            var isPdf = (doc.extension === "PDF");
+            var iconWrapCls = isPdf ? "deck-icon-pdf" : "deck-icon-html";
+            var iconCls = isPdf ? "bi-file-earmark-pdf-fill" : "bi-filetype-html";
+            var badgeFmtCls = isPdf ? "deck-badge-pdf" : "deck-badge-html";
+            var openLabel = isPdf ? "Abrir PDF" : "Abrir HTML";
+
+            return (
+                '<div class="col-12 col-xl-6">' +
+                    '<div class="deck-doc-card p-3 p-md-4 h-100 d-flex flex-column justify-content-between gap-3">' +
+                        '<div class="d-flex align-items-start gap-3">' +
+                            '<div class="deck-icon-box ' + iconWrapCls + '"><i class="bi ' + iconCls + '"></i></div>' +
+                            '<div class="flex-grow-1 min-w-0">' +
+                                '<div class="d-flex flex-wrap align-items-center gap-2 mb-1">' +
+                                    '<span class="deck-badge-fmt ' + badgeFmtCls + '">' + escapeHtml(doc.extension) + '</span>' +
+                                    '<span class="deck-badge-tier">' + escapeHtml(doc.nivel) + '</span>' +
+                                '</div>' +
+                                '<h6 class="fw-bold text-dark mb-1">' + escapeHtml(doc.titulo) + '</h6>' +
+                                '<div class="deck-doc-filename">' + escapeHtml(doc.archivo) + '</div>' +
+                            '</div>' +
+                        '</div>' +
+                        '<div class="d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-2 pt-2 border-top">' +
+                            '<div class="deck-doc-meta d-flex flex-wrap gap-3">' +
+                                '<span><i class="bi bi-hdd me-1 text-primary"></i>' + escapeHtml(doc.tamano_legible) + '</span>' +
+                                '<span><i class="bi bi-clock me-1 text-teal"></i>' + escapeHtml(doc.fecha_mod) + '</span>' +
+                            '</div>' +
+                            '<div class="deck-doc-actions d-flex flex-wrap gap-2">' +
+                                '<a href="' + escapeHtml(doc.url_abrir) + '" target="_blank" rel="noopener" class="btn btn-sm btn-blue-deep rounded-pill px-3 fw-bold d-inline-flex align-items-center gap-1">' +
+                                    '<i class="bi bi-box-arrow-up-right"></i><span>' + openLabel + '</span>' +
+                                '</a>' +
+                                '<a href="' + escapeHtml(doc.url_descargar) + '" class="btn btn-sm btn-outline-secondary rounded-pill px-3 fw-semibold d-inline-flex align-items-center gap-1">' +
+                                    '<i class="bi bi-download"></i><span>Descargar</span>' +
+                                '</a>' +
+                            '</div>' +
+                        '</div>' +
+                    '</div>' +
+                '</div>'
+            );
+        }).join("");
+
+        stateEl.classList.add("d-none");
+        gridEl.innerHTML = html;
+        gridEl.classList.remove("d-none");
+    }
+
+    function loadDecks() {
+        stateEl.classList.remove("d-none");
+        gridEl.classList.add("d-none");
+        stateEl.innerHTML =
+            '<div class="spinner-border text-primary mb-3" role="status"></div>' +
+            '<p class="mb-0 fw-semibold">Cargando decks comerciales...</p>';
+
+        fetch(apiUrl + "?action=list", { credentials: "same-origin", cache: "no-store" })
+            .then(function(res) {
+                if (!res.ok) throw new Error("HTTP " + res.status);
+                return res.json();
+            })
+            .then(function(data) {
+                if (data.status !== "success") {
+                    throw new Error(data.message || "Error al consultar decks comerciales.");
+                }
+                allDocs = Array.isArray(data.documentos) ? data.documentos : [];
+                var elTot = document.getElementById("kpiTotalDecks");
+                var elPdf = document.getElementById("kpiTotalPdf");
+                var elHtml = document.getElementById("kpiTotalHtml");
+                if (elTot) elTot.textContent = String(data.total || 0);
+                if (elPdf) elPdf.textContent = String(data.total_pdf || 0);
+                if (elHtml) elHtml.textContent = String(data.total_html || 0);
+                renderDocs();
+            })
+            .catch(function(err) {
+                stateEl.classList.remove("d-none");
+                gridEl.classList.add("d-none");
+                stateEl.innerHTML =
+                    '<div class="alert alert-danger rounded-4 d-inline-block px-4 py-3 mb-0">' +
+                        '<i class="bi bi-shield-exclamation me-2"></i>' + escapeHtml(err.message || "No fue posible cargar el listado.") +
+                    '</div>';
+            });
+    }
+
+    document.querySelectorAll("[data-filter-fmt]").forEach(function(btn) {
+        btn.addEventListener("click", function() {
+            document.querySelectorAll("[data-filter-fmt]").forEach(function(b) { b.classList.remove("active"); });
+            btn.classList.add("active");
+            activeFmt = btn.dataset.filterFmt || "ALL";
+            renderDocs();
+        });
+    });
+
+    if (searchEl) searchEl.addEventListener("input", renderDocs);
+    if (tierEl) tierEl.addEventListener("change", renderDocs);
+    if (btnReload) btnReload.addEventListener("click", loadDecks);
+
+    loadDecks();
+})();
+</script>
+JS
+
+    print <<HTML;
+</body>
+</html>
+HTML
+
+    render_bottom_nav('deck_comercial');
+    exit;
+}
+
 print <<HTML;
         <!-- TOPBAR -->
-        <header class="bg-medentia-gradient text-white p-4 shadow-sm" style="border-bottom-left-radius: 30px; border-bottom-right-radius: 30px; margin-bottom: 2rem;">
+        <header class="bg-medentia-gradient text-white p-4 shadow-sm crm-topbar-hero">
             <div class="d-flex justify-content-between align-items-center">
                 <div>
                     <h2 class="fw-black mb-0"><i class="bi bi-briefcase-fill me-2"></i>CRM Ventas Corporativo</h2>
@@ -967,9 +1204,6 @@ print <<'JS';
     });
 </script>
 JS
-
-
-utils::sub_sidebar::render_sidebar_footer();
 
 print <<HTML;
 </body>

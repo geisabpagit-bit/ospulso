@@ -1,0 +1,1403 @@
+<!DOCTYPE html>
+<html lang="es-MX">
+<head>
+<meta charset="UTF-8">
+<title>OSpulso — ¿Qué es y Cómo Funciona? (Nivel Básico · Consultorios Individuales)</title>
+<style>
+  @page {
+    size: 11in 8.5in;
+    margin: 0;
+  }
+
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  :root {
+    --navy: #0A2A66;
+    --navy-dark: #061A42;
+    --navy-mid: #123B88;
+    --teal: #19B7A5;
+    --teal-dark: #0E9384;
+    --teal-soft: #E8FAF7;
+    --bg: #F6F9FE;
+    --ink: #0F172A;
+    --muted: #475569;
+    --border: #DCE6F5;
+    --white: #FFFFFF;
+    --red-soft: #FEE2E2;
+    --red-ink: #991B1B;
+    --amber-soft: #FEF3C7;
+    --amber-ink: #92400E;
+    --green-soft: #DCFCE7;
+    --green-ink: #166534;
+  }
+
+  body {
+    font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif;
+    background: #1E293B;
+    color: var(--ink);
+  }
+
+  .slide {
+    width: 11in;
+    height: 8.5in;
+    position: relative;
+    overflow: hidden;
+    page-break-after: always;
+    break-after: page;
+    background: var(--bg);
+    display: flex;
+    flex-direction: column;
+  }
+
+  .slide:last-child {
+    page-break-after: avoid;
+    break-after: avoid;
+  }
+
+  /* ==================== DARK COVER & CLOSING ==================== */
+  .slide-dark {
+    background: radial-gradient(circle at 84% 18%, rgba(25, 183, 165, 0.26) 0%, rgba(10, 42, 102, 0) 50%),
+                linear-gradient(135deg, var(--navy-dark) 0%, var(--navy) 58%, #0E3A7A 100%);
+    color: var(--white);
+  }
+
+  .cover-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 0.44in 0.62in 0.16in;
+  }
+
+  .logo-badge {
+    display: inline-flex;
+    align-items: center;
+    background: rgba(255, 255, 255, 0.98);
+    padding: 7px 13px;
+    border-radius: 15px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
+  }
+
+  .logo-badge img {
+    height: 42px;
+    width: auto;
+    display: block;
+  }
+
+  .pill-tag {
+    display: inline-flex;
+    align-items: center;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    padding: 7px 14px;
+    border-radius: 999px;
+    background: rgba(25, 183, 165, 0.18);
+    border: 1px solid rgba(25, 183, 165, 0.55);
+    color: #7DF2E4;
+  }
+
+  .cover-body {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 1.06fr 0.94fr;
+    gap: 0.42in;
+    align-items: center;
+    padding: 0.12in 0.62in 0.28in;
+  }
+
+  .cover-kicker {
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--teal);
+    margin-bottom: 12px;
+  }
+
+  .cover-title {
+    font-size: 38px;
+    line-height: 1.13;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    margin-bottom: 16px;
+    color: var(--white);
+  }
+
+  .cover-title span { color: #5CF0DF; }
+
+  .cover-sub {
+    font-size: 15.2px;
+    line-height: 1.52;
+    color: rgba(255, 255, 255, 0.86);
+    margin-bottom: 22px;
+  }
+
+  .cover-badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 9px;
+  }
+
+  .c-badge {
+    font-size: 11.5px;
+    font-weight: 600;
+    padding: 6px 12px;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.1);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    color: #F1F5F9;
+  }
+
+  .showcase-frame {
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    border-radius: 18px;
+    padding: 12px;
+    box-shadow: 0 24px 50px rgba(0, 0, 0, 0.35);
+  }
+
+  .showcase-frame img {
+    width: 100%;
+    height: auto;
+    max-height: 4.35in;
+    object-fit: contain;
+    border-radius: 12px;
+    display: block;
+  }
+
+  .cover-footer {
+    padding: 0.16in 0.62in 0.28in;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 11.5px;
+    color: rgba(255, 255, 255, 0.7);
+    border-top: 1px solid rgba(255, 255, 255, 0.12);
+  }
+
+  /* ==================== CONTENT CHROME ==================== */
+  .slide-header {
+    padding: 0.32in 0.56in 0.17in;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    border-bottom: 2px solid var(--border);
+    background: var(--white);
+  }
+
+  .sh-left { max-width: 8.5in; }
+
+  .sh-eyebrow {
+    display: inline-block;
+    font-size: 10.5px;
+    font-weight: 800;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--teal-dark);
+    background: var(--teal-soft);
+    padding: 3px 10px;
+    border-radius: 6px;
+    margin-bottom: 6px;
+  }
+
+  .sh-title {
+    font-size: 24.5px;
+    line-height: 1.18;
+    font-weight: 800;
+    color: var(--navy);
+    letter-spacing: -0.015em;
+  }
+
+  .sh-logo img {
+    height: 38px;
+    width: auto;
+    display: block;
+    border-radius: 8px;
+  }
+
+  .slide-main {
+    flex: 1;
+    padding: 0.26in 0.56in 0.18in;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 14px;
+  }
+
+  .slide-footer {
+    height: 0.44in;
+    padding: 0 0.56in;
+    background: var(--white);
+    border-top: 1px solid var(--border);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 11px;
+    color: var(--muted);
+  }
+
+  .sf-num {
+    font-weight: 800;
+    color: var(--navy);
+    background: var(--bg);
+    border: 1px solid var(--border);
+    padding: 3px 10px;
+    border-radius: 999px;
+  }
+
+  /* ==================== GRIDS & CARDS ==================== */
+  .two-col {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.28in;
+    align-items: stretch;
+    flex: 1;
+  }
+
+  .two-col-wide-left {
+    display: grid;
+    grid-template-columns: 1.12fr 0.88fr;
+    gap: 0.28in;
+    align-items: stretch;
+    flex: 1;
+  }
+
+  .two-col-wide-right {
+    display: grid;
+    grid-template-columns: 0.92fr 1.08fr;
+    gap: 0.28in;
+    align-items: stretch;
+    flex: 1;
+  }
+
+  .three-col {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 0.2in;
+    flex: 1;
+  }
+
+  .five-steps {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 12px;
+    flex: 1;
+  }
+
+  .stack {
+    display: flex;
+    flex-direction: column;
+    gap: 11px;
+    justify-content: center;
+  }
+
+  .card {
+    background: var(--white);
+    border: 1px solid var(--border);
+    border-radius: 13px;
+    padding: 14px 16px;
+    box-shadow: 0 5px 15px rgba(10, 42, 102, 0.05);
+  }
+
+  .card-accent { border-left: 5px solid var(--teal); }
+  .card-navy { border-left: 5px solid var(--navy); }
+  .card-warn { border-left: 5px solid #EF4444; background: #FFFDFD; }
+
+  .card-title {
+    font-size: 14.2px;
+    font-weight: 800;
+    color: var(--navy);
+    margin-bottom: 5px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .card-text {
+    font-size: 12.6px;
+    line-height: 1.46;
+    color: var(--muted);
+  }
+
+  .card-text strong { color: var(--ink); }
+
+  .icon-box {
+    width: 30px;
+    height: 30px;
+    border-radius: 9px;
+    background: var(--teal-soft);
+    color: var(--teal-dark);
+    font-weight: 800;
+    font-size: 13.5px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  .icon-box-navy { background: #E8EEF9; color: var(--navy); }
+  .icon-box-red { background: var(--red-soft); color: var(--red-ink); }
+
+  .visual-card {
+    background: var(--white);
+    border: 1px solid var(--border);
+    border-radius: 15px;
+    padding: 11px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 9px;
+    box-shadow: 0 10px 24px rgba(10, 42, 102, 0.07);
+  }
+
+  .visual-card img {
+    width: 100%;
+    height: auto;
+    border-radius: 10px;
+    object-fit: contain;
+    background: #FFFFFF;
+    display: block;
+    border: 1px solid #E2E8F0;
+  }
+
+  .visual-caption {
+    font-size: 11.2px;
+    font-weight: 600;
+    color: var(--navy);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .vc-tag {
+    font-size: 9.8px;
+    font-weight: 700;
+    text-transform: uppercase;
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: var(--teal-soft);
+    color: var(--teal-dark);
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .callout-bar {
+    background: linear-gradient(90deg, var(--navy) 0%, var(--navy-mid) 100%);
+    color: var(--white);
+    border-radius: 12px;
+    padding: 11px 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    font-size: 12.6px;
+    line-height: 1.4;
+  }
+
+  .callout-bar strong { color: #5CF0DF; }
+
+  .callout-pill {
+    flex-shrink: 0;
+    background: var(--teal);
+    color: var(--navy-dark);
+    font-weight: 800;
+    font-size: 10.5px;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    padding: 5px 11px;
+    border-radius: 999px;
+    white-space: nowrap;
+  }
+
+  /* ==================== SLIDE 2: DEFINITION HERO ==================== */
+  .def-hero {
+    background: linear-gradient(135deg, #0A2A66 0%, #123E8C 100%);
+    color: var(--white);
+    border-radius: 15px;
+    padding: 16px 20px;
+  }
+
+  .def-hero .k {
+    font-size: 10.5px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: #5CF0DF;
+    margin-bottom: 5px;
+  }
+
+  .def-hero p {
+    font-size: 14.5px;
+    line-height: 1.48;
+    color: rgba(255, 255, 255, 0.94);
+  }
+
+  .def-hero strong { color: #5CF0DF; }
+
+  /* ==================== SLIDE 3: HOW IT WORKS (5 STEPS) ==================== */
+  .wf-card {
+    background: var(--white);
+    border: 1px solid var(--border);
+    border-top: 5px solid var(--teal);
+    border-radius: 14px;
+    padding: 14px 12px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    box-shadow: 0 6px 16px rgba(10, 42, 102, 0.06);
+  }
+
+  .wf-card.navy-top { border-top-color: var(--navy); }
+
+  .wf-num {
+    width: 32px;
+    height: 32px;
+    border-radius: 10px;
+    background: var(--navy);
+    color: var(--white);
+    font-weight: 800;
+    font-size: 14px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 10px;
+  }
+
+  .wf-card.teal-num .wf-num { background: var(--teal); color: var(--navy-dark); }
+
+  .wf-title {
+    font-size: 14px;
+    font-weight: 800;
+    color: var(--navy);
+    line-height: 1.22;
+    margin-bottom: 7px;
+  }
+
+  .wf-text {
+    font-size: 12px;
+    line-height: 1.45;
+    color: var(--muted);
+    flex: 1;
+  }
+
+  .wf-text strong { color: var(--ink); }
+
+  .wf-tag {
+    margin-top: 10px;
+    font-size: 10.5px;
+    font-weight: 700;
+    color: var(--teal-dark);
+    background: var(--teal-soft);
+    padding: 5px 8px;
+    border-radius: 7px;
+    text-align: center;
+  }
+
+  .rule-strip {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12px;
+  }
+
+  .rule-pill-box {
+    background: var(--white);
+    border: 1px solid var(--border);
+    border-left: 4px solid var(--navy);
+    border-radius: 11px;
+    padding: 10px 13px;
+    font-size: 12px;
+    line-height: 1.4;
+    color: var(--muted);
+  }
+
+  .rule-pill-box strong { color: var(--navy); display: block; margin-bottom: 2px; font-size: 12.4px; }
+
+  /* ==================== SLIDE 6 & 7 DUAL VISUAL ==================== */
+  .dual-visual {
+    display: grid;
+    grid-template-rows: 1fr 1fr;
+    gap: 10px;
+    height: 100%;
+  }
+
+  .dual-visual .visual-card { padding: 8px; gap: 6px; }
+  .dual-visual img { height: 2.02in; object-fit: contain; background: #FFFFFF; }
+
+  /* ==================== SLIDE 8 HOLO CARDS ==================== */
+  .holo-card {
+    background: var(--white);
+    border: 1px solid var(--border);
+    border-radius: 15px;
+    padding: 15px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    box-shadow: 0 8px 20px rgba(10, 42, 102, 0.06);
+  }
+
+  .holo-top {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    margin-bottom: 8px;
+  }
+
+  .holo-thumb {
+    width: 56px;
+    height: 56px;
+    border-radius: 12px;
+    object-fit: cover;
+    border: 1px solid var(--border);
+    background: var(--navy-dark);
+    flex-shrink: 0;
+  }
+
+  .holo-title { font-size: 14.5px; font-weight: 800; color: var(--navy); line-height: 1.2; }
+  .holo-badge {
+    display: inline-block;
+    margin-top: 4px;
+    font-size: 9.8px;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: var(--teal-soft);
+    color: var(--teal-dark);
+    text-transform: uppercase;
+  }
+
+  .holo-list {
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    margin: 7px 0 11px;
+    flex: 1;
+  }
+
+  .holo-list li {
+    font-size: 12.2px;
+    line-height: 1.43;
+    color: var(--muted);
+    padding-left: 14px;
+    position: relative;
+  }
+
+  .holo-list li::before {
+    content: "●";
+    color: var(--teal);
+    font-size: 8.5px;
+    position: absolute;
+    left: 0;
+    top: 2px;
+  }
+
+  .holo-list li strong { color: var(--ink); }
+
+  .holo-foot {
+    font-size: 11.2px;
+    font-weight: 700;
+    color: var(--navy);
+    background: var(--bg);
+    padding: 8px 10px;
+    border-radius: 8px;
+    border-left: 3px solid var(--teal);
+  }
+
+  /* ==================== SLIDE 9 OBJECTIONS + SCOPE ==================== */
+  .ob-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+  }
+
+  .ob-card {
+    background: var(--white);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    overflow: hidden;
+    box-shadow: 0 8px 20px rgba(10, 42, 102, 0.06);
+    display: flex;
+    flex-direction: column;
+  }
+
+  .ob-head {
+    background: linear-gradient(135deg, var(--navy) 0%, var(--navy-mid) 100%);
+    color: var(--white);
+    padding: 13px 16px;
+  }
+
+  .ob-head .tag {
+    font-size: 9.8px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: #5CF0DF;
+    margin-bottom: 3px;
+  }
+
+  .ob-head .q {
+    font-size: 14.5px;
+    font-weight: 800;
+    line-height: 1.25;
+  }
+
+  .ob-body {
+    padding: 14px 16px;
+    font-size: 12.4px;
+    line-height: 1.46;
+    color: var(--muted);
+    flex: 1;
+  }
+
+  .ob-body strong { color: var(--ink); }
+
+  .ob-mini-steps {
+    margin-top: 10px;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 7px;
+  }
+
+  .ob-mini-steps div {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-top: 3px solid var(--teal);
+    border-radius: 8px;
+    padding: 7px 8px;
+    font-size: 10.8px;
+    line-height: 1.3;
+  }
+
+  .ob-mini-steps strong { display: block; color: var(--navy); margin-bottom: 2px; }
+
+  .scope-grid {
+    display: grid;
+    grid-template-columns: 1.15fr 0.85fr;
+    gap: 14px;
+  }
+
+  .scope-box {
+    background: var(--white);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 11px 14px;
+  }
+
+  .scope-green { border-left: 5px solid #16A34A; }
+  .scope-yellow { border-left: 5px solid #D97706; background: #FFFDF7; }
+
+  .scope-title { font-size: 12.2px; font-weight: 800; margin-bottom: 4px; color: var(--navy); }
+  .scope-body { font-size: 11.5px; line-height: 1.4; color: var(--muted); }
+  .scope-body strong { color: var(--ink); }
+
+  /* ==================== SLIDE 10 CTA ==================== */
+  .cta-grid {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 1.12fr 0.88fr;
+    gap: 0.42in;
+    align-items: center;
+    padding: 0.1in 0.62in 0.28in;
+  }
+
+  .cta-card {
+    background: rgba(255, 255, 255, 0.98);
+    color: var(--ink);
+    border-radius: 18px;
+    padding: 22px 24px;
+    box-shadow: 0 24px 54px rgba(0, 0, 0, 0.34);
+  }
+
+  .cta-card-title { font-size: 19px; font-weight: 800; color: var(--navy); margin-bottom: 12px; }
+
+  .cta-check {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    margin-bottom: 10px;
+    font-size: 13px;
+    line-height: 1.4;
+    color: var(--muted);
+  }
+
+  .cta-check b { color: var(--ink); }
+
+  .chk-dot {
+    width: 22px;
+    height: 22px;
+    border-radius: 999px;
+    background: var(--teal);
+    color: var(--white);
+    font-weight: 800;
+    font-size: 11.5px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    margin-top: 1px;
+  }
+
+  .cta-box-link {
+    margin-top: 14px;
+    background: var(--navy);
+    color: var(--white);
+    border-radius: 12px;
+    padding: 13px 15px;
+    text-align: center;
+  }
+
+  .cta-box-link .lbl {
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: #5CF0DF;
+    font-weight: 700;
+    margin-bottom: 3px;
+  }
+
+  .cta-box-link .val { font-size: 15.5px; font-weight: 800; }
+
+  .cta-meta {
+    margin-top: 10px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    font-size: 11px;
+    color: var(--muted);
+  }
+
+  .cta-meta div {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 7px 10px;
+  }
+
+  .cta-meta strong { display: block; color: var(--navy); font-size: 10.5px; margin-bottom: 2px; }
+</style>
+</head>
+<body>
+
+<!-- ==================== SLIDE 1: PORTADA ==================== -->
+<section class="slide slide-dark">
+  <div class="cover-top">
+    <div class="logo-badge">
+      <img src="../img/logo_ospulso.png" alt="OSpulso">
+    </div>
+    <div class="pill-tag">Nivel Básico · Consultorios Médicos y Dentales · México</div>
+  </div>
+
+  <div class="cover-body">
+    <div>
+      <div class="cover-kicker">Guía de Presentación · ¿Qué es OSpulso y Cómo Funciona?</div>
+      <h1 class="cover-title">Tu consultorio completo en <span>un solo sistema operativo</span></h1>
+      <p class="cover-sub">
+        Hecho para médicos y odontólogos independientes en México que quieren dejar de redactar notas de noche, cumplir NOM-004 sin burocracia y ofrecer una experiencia moderna a cada paciente — sin menús de hospital.
+      </p>
+      <div class="cover-badges">
+        <span class="c-badge">NOM-004 / NOM-024 / NOM-151</span>
+        <span class="c-badge">Dictado por Voz SOAP</span>
+        <span class="c-badge">DICOM PACS + Odontograma 3D</span>
+        <span class="c-badge">Migración desde Excel</span>
+      </div>
+    </div>
+
+    <div class="showcase-frame">
+      <img src="../img/platform-showcase.png" alt="Plataforma OSpulso">
+    </div>
+  </div>
+
+  <div class="cover-footer">
+    <span>OSpulso México · ospulso.com · Presentación Introductoria — Nivel Básico</span>
+    <span>01 / 10</span>
+  </div>
+</section>
+
+<!-- ==================== SLIDE 2: ¿QUE ES OSPULSO? ==================== -->
+<section class="slide">
+  <div class="slide-header">
+    <div class="sh-left">
+      <span class="sh-eyebrow">01 · ¿Qué es OSpulso?</span>
+      <h2 class="sh-title">El Sistema Operativo Clínico diseñado para tu práctica independiente</h2>
+    </div>
+    <div class="sh-logo"><img src="../img/logo_ospulso.png" alt="OSpulso"></div>
+  </div>
+
+  <div class="slide-main">
+    <div class="def-hero">
+      <div class="k">En palabras simples</div>
+      <p>
+        <strong>OSpulso</strong> es una plataforma médica y odontológica en la nube (<strong>SaaS</strong>) diseñada bajo <strong>Metodología 5S japonesa</strong> que reúne en una sola pantalla todo lo que necesita un profesional independiente en México: <strong>agenda, expediente clínico NOM-004 con dictado por voz, estudios DICOM, odontograma 3D, cobro directo, Portal del Paciente y comunicación por WhatsApp y Correo.</strong>
+      </p>
+    </div>
+
+    <div class="two-col-wide-left">
+      <div class="stack">
+        <div class="card card-accent">
+          <div class="card-title"><span class="icon-box">5S</span> Adaptado a Consultorio Individual (Cero Ruido)</div>
+          <p class="card-text">
+            A diferencia de un software hospitalario pesado, en <strong>Nivel Básico</strong> OSpulso oculta sucursales ajenas, convenios públicos y menús que no necesitas. Operas directo sobre tu <strong>Consultorio 1 + Virtual</strong>.
+          </p>
+        </div>
+
+        <div class="card card-navy">
+          <div class="card-title"><span class="icon-box icon-box-navy">⚖</span> Respaldo Legal y Seguridad Mexicana</div>
+          <p class="card-text">
+            Cumple estructura <strong>NOM-004-SSA3-2012</strong>, <strong>NOM-024</strong> y sellado <strong>NOM-151</strong>, con arquitectura <strong>Zero-Trust</strong> para proteger expedientes/estudios y propiedad intelectual registrada ante <strong>INDAUTOR</strong>.
+          </p>
+        </div>
+
+        <div class="card card-accent">
+          <div class="card-title"><span class="icon-box">⇄</span> Diseñado para Médicos y Odontólogos</div>
+          <p class="card-text">
+            Su arquitectura clínica polimórfica se adapta automáticamente a tu especialidad (Medicina General, Especialidades o Odontología) e imprime tu <strong>cédula profesional</strong> en recetas y consultas.
+          </p>
+        </div>
+      </div>
+
+      <div class="visual-card" style="padding: 10px;">
+        <img src="../img/orden_clinico_hero.png" alt="Orden clínico 5S OSpulso" style="height: 3.45in; object-fit: cover;">
+        <div class="visual-caption">
+          <span>Orden 5S: claridad clínica y financiera en una sola interfaz</span>
+          <span class="vc-tag">100% En la nube</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="slide-footer">
+    <span>OSpulso México · ospulso.com · ¿Qué es OSpulso y Cómo Funciona? (Nivel Básico)</span>
+    <span class="sf-num">02 / 10</span>
+  </div>
+</section>
+
+<!-- ==================== SLIDE 3: ¿COMO FUNCIONA? (5 PASOS) ==================== -->
+<section class="slide">
+  <div class="slide-header">
+    <div class="sh-left">
+      <span class="sh-eyebrow">02 · ¿Cómo Funciona OSpulso?</span>
+      <h2 class="sh-title">Tu día completo de consulta conectado de principio a fin en 5 pasos</h2>
+    </div>
+    <div class="sh-logo"><img src="../img/logo_ospulso.png" alt="OSpulso"></div>
+  </div>
+
+  <div class="slide-main">
+    <div class="five-steps">
+      <div class="wf-card">
+        <div>
+          <div class="wf-num">1</div>
+          <div class="wf-title">Agendas sin Empalmes</div>
+          <p class="wf-text">Registras citas en tu <strong>Agenda Viva</strong> con algoritmo anti-colisión y 7 estados de color desde celular o computadora.</p>
+        </div>
+        <div class="wf-tag">Regla 3 Clics</div>
+      </div>
+
+      <div class="wf-card navy-top teal-num">
+        <div>
+          <div class="wf-num">2</div>
+          <div class="wf-title">Inicias Consulta (1 Clic)</div>
+          <p class="wf-text">Abres el expediente y alternas con el <strong>Role Switcher</strong> entre <em>Modo Médico</em> y <em>Modo Admin</em> en <strong>&lt;300 ms</strong> sin cerrar sesión.</p>
+        </div>
+        <div class="wf-tag">1 Sola Cuenta</div>
+      </div>
+
+      <div class="wf-card">
+        <div>
+          <div class="wf-num">3</div>
+          <div class="wf-title">Dictas y Diagnosticas</div>
+          <p class="wf-text">Llenas tu <strong>SOAP de 6 pasos con Dictado por Voz</strong>, abres radiografías en <strong>DICOM PACS</strong> o marcas el <strong>Odontograma 3D</strong>.</p>
+        </div>
+        <div class="wf-tag">NOM-004 / 151</div>
+      </div>
+
+      <div class="wf-card navy-top teal-num">
+        <div>
+          <div class="wf-num">4</div>
+          <div class="wf-title">Envías por WhatsApp y Correo</div>
+          <p class="wf-text">Emitida la <strong>receta, consentimiento o recibo Carta 1:1</strong>, lo envías en tiempo real con <strong>QR verificable</strong> y aparece en el <strong>Portal del Paciente</strong>.</p>
+        </div>
+        <div class="wf-tag">WYSIWYG 1:1</div>
+      </div>
+
+      <div class="wf-card">
+        <div>
+          <div class="wf-num">5</div>
+          <div class="wf-title">Cobras y Reactivas Cartera</div>
+          <p class="wf-text">Tu caja diaria cuadra al centavo y lanzas <strong>campañas Anti-SPAM</strong> a tus pacientes atendidos para chequeos y limpiezas.</p>
+        </div>
+        <div class="wf-tag">Retención ROI</div>
+      </div>
+    </div>
+
+    <div class="rule-strip">
+      <div class="rule-pill-box">
+        <strong>Sin descargas ni servidores locales</strong>
+        Entras desde cualquier navegador en computadora, tablet o celular (botones táctiles de 48px).
+      </div>
+      <div class="rule-pill-box">
+        <strong>Cero recaptura desde Excel</strong>
+        Nuestro equipo ejecuta la <em>Migración Blindada</em> de tu padrón y servicios para que arranques con tu historial.
+      </div>
+      <div class="rule-pill-box">
+        <strong>Unicidad de consulta activa</strong>
+        El sistema impide abrir dos consultas al mismo tiempo, evitando errores o cruces entre expedientes.
+      </div>
+    </div>
+  </div>
+
+  <div class="slide-footer">
+    <span>OSpulso México · ospulso.com · ¿Qué es OSpulso y Cómo Funciona? (Nivel Básico)</span>
+    <span class="sf-num">03 / 10</span>
+  </div>
+</section>
+
+<!-- ==================== SLIDE 4: DIAGNOSTICO SPIN (S + P + I) ==================== -->
+<section class="slide">
+  <div class="slide-header">
+    <div class="sh-left">
+      <span class="sh-eyebrow">03 · Diagnóstico SPIN · Situación, Problema e Implicación</span>
+      <h2 class="sh-title">Lo que hoy te cuesta operar entre papel, Excel y WhatsApp personal</h2>
+    </div>
+    <div class="sh-logo"><img src="../img/logo_ospulso.png" alt="OSpulso"></div>
+  </div>
+
+  <div class="slide-main">
+    <div class="two-col-wide-left">
+      <div class="stack">
+        <div class="card card-warn">
+          <div class="card-title"><span class="icon-box icon-box-red">1</span> Horas nocturnas tecleando notas clínicas</div>
+          <p class="card-text">
+            Quedarte 45 minutos diarios después de consulta para completar historiales suma <strong>más de 15 horas al mes</strong> de tu vida personal o de consultas que dejaste de atender.
+          </p>
+        </div>
+
+        <div class="card card-warn">
+          <div class="card-title"><span class="icon-box icon-box-red">2</span> Recetas y estudios dispersos en celular y carpetas</div>
+          <p class="card-text">
+            Buscar radiografías, ultrasonidos o recetas anteriores en WhatsApp y carpetas sueltas frena tu consulta, proyecta desorden y te quita tiempo respondiendo reenvíos fuera de horario.
+          </p>
+        </div>
+
+        <div class="card card-warn">
+          <div class="card-title"><span class="icon-box icon-box-red">3</span> Temor a revisión COFEPRIS y pacientes que no vuelven</div>
+          <p class="card-text">
+            Expedientes sin estructura <strong>NOM-004</strong> ni consentimientos organizados elevan tu riesgo legal, mientras la falta de seguimiento estructurado hace que tus pacientes antiguos olviden su revisión anual o limpieza.
+          </p>
+        </div>
+      </div>
+
+      <div class="visual-card" style="padding: 10px;">
+        <img src="../img/caos_administrativo_hero.png" alt="Desgaste por herramientas desconectadas" style="height: 4.25in; object-fit: cover;">
+        <div class="visual-caption">
+          <span>Operar fragmentado cuesta tiempo, tranquilidad e ingresos</span>
+          <span class="vc-tag">Costo de inacción</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="callout-bar">
+      <div><strong>El verdadero reto no es trabajar más horas:</strong> es contar con una herramienta ágil que capture, organice y proteja tu consulta <strong>mientras atiendes</strong>.</div>
+      <span class="callout-pill">Menos Papeles</span>
+    </div>
+  </div>
+
+  <div class="slide-footer">
+    <span>OSpulso México · ospulso.com · ¿Qué es OSpulso y Cómo Funciona? (Nivel Básico)</span>
+    <span class="sf-num">04 / 10</span>
+  </div>
+</section>
+
+<!-- ==================== SLIDE 5: EXPEDIENTE SOAP + DICTADO VOZ + NOM-004 ==================== -->
+<section class="slide">
+  <div class="slide-header">
+    <div class="sh-left">
+      <span class="sh-eyebrow">04 · Expediente Clínico 5.0 · Adiós a Teclear de Noche</span>
+      <h2 class="sh-title">Wizard SOAP con Dictado por Voz y Blindaje COFEPRIS (NOM-004)</h2>
+    </div>
+    <div class="sh-logo"><img src="../img/logo_ospulso.png" alt="OSpulso"></div>
+  </div>
+
+  <div class="slide-main">
+    <div class="two-col">
+      <div class="stack">
+        <div class="card card-accent">
+          <div class="card-title"><span class="icon-box">🎙</span> Dictado por Voz Universal en Toda la Nota</div>
+          <p class="card-text">
+            Cada campo narrativo del wizard clínico (motivo, evolución, exploración, impresión clínica y plan terapéutico) incluye <strong>botón de dictado por voz</strong> para cerrar tu expediente en minutos, sin teclear de noche.
+          </p>
+        </div>
+
+        <div class="card card-navy">
+          <div class="card-title"><span class="icon-box icon-box-navy">📋</span> Pipeline SOAP Único de 6 Pasos (3 Fases)</div>
+          <p class="card-text">
+            Flujo intuitivo en 3 macro-fases (<strong>Antes · Durante · Cierre</strong>) bajo contrato canónico <code>S-O-A-P</code> con subformularios adaptables a medicina general, especialidades y odontología.
+          </p>
+        </div>
+
+        <div class="card card-accent">
+          <div class="card-title"><span class="icon-box">⚖</span> Cumplimiento NOM-004 / NOM-024 / NOM-151</div>
+          <p class="card-text">
+            Candado inteligente de <strong>consentimientos informados</strong> (cero fricción en consulta de rutina; confirmación obligatoria en procedimientos), sellado <strong>NOM-151</strong> y bóveda documental sin duplicidad.
+          </p>
+        </div>
+      </div>
+
+      <div class="visual-card" style="padding: 16px; gap: 14px;">
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+          <div style="background: var(--bg); border: 1px solid var(--border); border-radius: 12px; padding: 12px; text-align: center;">
+            <img src="../img/holo/pilar_expediente_v2.png" alt="Expediente Clínico NOM-004" style="height: 1.85in; margin: 0 auto 8px; border: none; background: transparent;">
+            <div style="font-size: 12.5px; font-weight: 800; color: var(--navy);">Estructura NOM-004</div>
+            <div style="font-size: 11px; color: var(--muted); margin-top: 3px;">Notas firmadas con cédula y sellado NOM-151</div>
+          </div>
+          <div style="background: var(--bg); border: 1px solid var(--border); border-radius: 12px; padding: 12px; text-align: center;">
+            <img src="../img/holo/expediente.png" alt="Bóveda Documental Zero-Trust" style="height: 1.85in; margin: 0 auto 8px; border: none; background: transparent;">
+            <div style="font-size: 12.5px; font-weight: 800; color: var(--navy);">Bóveda Zero-Trust</div>
+            <div style="font-size: 11px; color: var(--muted); margin-top: 3px;">Recetas, consentimientos y archivos aislados</div>
+          </div>
+        </div>
+
+        <div style="background: var(--teal-soft); border: 1px solid rgba(25,183,165,0.38); border-radius: 10px; padding: 12px 14px;">
+          <div style="font-size: 12px; font-weight: 800; color: var(--navy); margin-bottom: 4px;">Tranquilidad ante cualquier visita sanitaria o auditoría:</div>
+          <div style="font-size: 11.8px; color: var(--muted); line-height: 1.44;">
+            Tus expedientes quedan ordenados cronológicamente con fecha/hora real de atención, firma digital, conservación legal y <strong>respaldo de obra registrada ante INDAUTOR</strong>.
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="callout-bar">
+      <div><strong>Impacto directo:</strong> Cierras la nota clínica antes de que el paciente salga del consultorio — recuperando tus tardes y noches.</div>
+      <span class="callout-pill">NOM-004 · NOM-151</span>
+    </div>
+  </div>
+
+  <div class="slide-footer">
+    <span>OSpulso México · ospulso.com · ¿Qué es OSpulso y Cómo Funciona? (Nivel Básico)</span>
+    <span class="sf-num">05 / 10</span>
+  </div>
+</section>
+
+<!-- ==================== SLIDE 6: DICOM PACS + ODONTOGRAMA 3D ==================== -->
+<section class="slide">
+  <div class="slide-header">
+    <div class="sh-left">
+      <span class="sh-eyebrow">05 · Herramientas Clínicas Avanzadas Incluidas desde Nivel Básico</span>
+      <h2 class="sh-title">Visor DICOM PACS Nativo + Odontograma Digital Plus 3D</h2>
+    </div>
+    <div class="sh-logo"><img src="../img/logo_ospulso.png" alt="OSpulso"></div>
+  </div>
+
+  <div class="slide-main">
+    <div class="two-col-wide-right">
+      <div class="stack">
+        <div class="card card-navy">
+          <div class="card-title"><span class="icon-box icon-box-navy">RX</span> Para Médicos y Especialistas: Visor DICOM PACS</div>
+          <p class="card-text">
+            Inspecciona <strong>radiografías, ultrasonidos, tomografías y estudios .dcm, JPG, PNG o WEBP</strong> directo en el expediente en entorno oscuro clínico con ajuste <strong>WW/WL, Zoom, Pan, Rotación y mediciones en mm</strong> — sin pagar software externo.
+          </p>
+        </div>
+
+        <div class="card card-accent">
+          <div class="card-title"><span class="icon-box">3D</span> Para Odontólogos: Odontograma Digital Plus 3D</div>
+          <p class="card-text">
+            32 piezas en <strong>porcelana 3D (estándar FDI / ISO 3950)</strong> con 5 caras interactivas, clonación de <strong>Evolución ("Antes y Después")</strong> sin alterar el diagnóstico inicial y <strong>presupuesto automático enviado directo a caja</strong>.
+          </p>
+        </div>
+
+        <div class="card card-navy">
+          <div class="card-title"><span class="icon-box icon-box-navy">🔒</span> Resguardo Zero-Trust (Proxy NOM-004)</div>
+          <p class="card-text">
+            Todos los estudios e imágenes complementarias (hasta 10 MB por archivo en carga múltiple) viven protegidos tras acceso autenticado, ligados al folio de consulta y visibles en el <strong>Portal del Paciente</strong>.
+          </p>
+        </div>
+      </div>
+
+      <div class="dual-visual">
+        <div class="visual-card">
+          <img src="../img/showcase-visor-dicom.png" alt="Visor DICOM PACS nativo">
+          <div class="visual-caption">
+            <span>Visor Médico DICOM PACS · Mediciones mm y WW/WL sin licencias extra</span>
+            <span class="vc-tag">Médico & Dental</span>
+          </div>
+        </div>
+        <div class="visual-card">
+          <img src="../img/showcase-odontograma.png" alt="Odontograma Digital Plus 3D">
+          <div class="visual-caption">
+            <span>Odontograma Digital Plus 3D · Estándar FDI con presupuesto a caja</span>
+            <span class="vc-tag">Odontología</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="slide-footer">
+    <span>OSpulso México · ospulso.com · ¿Qué es OSpulso y Cómo Funciona? (Nivel Básico)</span>
+    <span class="sf-num">06 / 10</span>
+  </div>
+</section>
+
+<!-- ==================== SLIDE 7: AGENDA 3 CLICS + ROLE SWITCHER + COBRO DIRECTO ==================== -->
+<section class="slide">
+  <div class="slide-header">
+    <div class="sh-left">
+      <span class="sh-eyebrow">06 · Operación Diaria Sin Fricción</span>
+      <h2 class="sh-title">Agenda en 3 Clics, Role Switcher 1-Clic y Cobro Directo al Centavo</h2>
+    </div>
+    <div class="sh-logo"><img src="../img/logo_ospulso.png" alt="OSpulso"></div>
+  </div>
+
+  <div class="slide-main">
+    <div class="two-col-wide-right">
+      <div class="stack">
+        <div class="card card-accent">
+          <div class="card-title"><span class="icon-box">⇄</span> Role Switcher 1-Clic (&lt;300 ms)</div>
+          <p class="card-text">
+            Si tú eres a la vez el titular y el administrador, alternas entre <strong>Modo Médico</strong> y <strong>Modo Administrador</strong> en un clic sin cerrar sesión, manteniendo orden total entre tu acto clínico y tus cuentas.
+          </p>
+        </div>
+
+        <div class="card card-navy">
+          <div class="card-title"><span class="icon-box icon-box-navy">📅</span> Agenda Viva Anti-Colisión</div>
+          <p class="card-text">
+            Vistas Diaria, Semanal Smart y Mensual con 7 estados de cita codificados por color, bloqueo automático de empalmes y navegación <strong>Agenda → Paciente → Expediente en 3 clics</strong> desde móvil o PC.
+          </p>
+        </div>
+
+        <div class="card card-accent">
+          <div class="card-title"><span class="icon-box">$</span> Cobro Directo y Recibo en 1 Hoja Carta</div>
+          <p class="card-text">
+            Sin ventanilla hospitalaria ni ruido de convenios públicos: registras ingresos reales y gastos al centavo, y emites <strong>Recibos de Consultorio WYSIWYG en 1 sola Hoja Carta exacta</strong> con tu membrete.
+          </p>
+        </div>
+      </div>
+
+      <div class="dual-visual">
+        <div class="visual-card">
+          <img src="../img/showcase-agenda-semanal.png" alt="Agenda Semanal OSpulso">
+          <div class="visual-caption">
+            <span>Agenda Viva · Anti-colisión en tiempo real y 7 estados de atención</span>
+            <span class="vc-tag">Regla 3 Clics</span>
+          </div>
+        </div>
+        <div class="visual-card">
+          <img src="../img/showcase-tablero-financiero.png" alt="Control Financiero Consultorio">
+          <div class="visual-caption">
+            <span>Control limpio de ingresos reales, gastos y recibos emitidos</span>
+            <span class="vc-tag">Al centavo</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="slide-footer">
+    <span>OSpulso México · ospulso.com · ¿Qué es OSpulso y Cómo Funciona? (Nivel Básico)</span>
+    <span class="sf-num">07 / 10</span>
+  </div>
+</section>
+
+<!-- ==================== SLIDE 8: WHATSAPP/CORREO + PORTAL + COMUNICACION MASIVA ==================== -->
+<section class="slide">
+  <div class="slide-header">
+    <div class="sh-left">
+      <span class="sh-eyebrow">07 · Diferenciación Premium y Retención de Pacientes</span>
+      <h2 class="sh-title">Entrega en Tiempo Real, Portal del Paciente y Comunicación Masiva</h2>
+    </div>
+    <div class="sh-logo"><img src="../img/logo_ospulso.png" alt="OSpulso"></div>
+  </div>
+
+  <div class="slide-main">
+    <div class="three-col">
+      <div class="holo-card">
+        <div>
+          <div class="holo-top">
+            <img class="holo-thumb" src="../img/holo/whatsapp.png" alt="Envío en tiempo real WhatsApp y Correo">
+            <div>
+              <div class="holo-title">Entrega WYSIWYG en Tiempo Real</div>
+              <span class="holo-badge">Correo + WhatsApp</span>
+            </div>
+          </div>
+          <ul class="holo-list">
+            <li>Al crear una <strong>receta, consentimiento o recibo</strong>, envíalo al instante por <strong>WhatsApp y Correo</strong>.</li>
+            <li><strong>Coincidencia 1:1:</strong> lo que ves en pantalla es idéntico al mensaje y al PDF Hoja Carta adjunto.</li>
+            <li>Membrete oficial de tu consultorio y <strong>Validador Público QR ospulso.com</strong>.</li>
+          </ul>
+        </div>
+        <div class="holo-foot">Tu paciente recibe todo al salir del consultorio, con respaldo automático.</div>
+      </div>
+
+      <div class="holo-card">
+        <div>
+          <div class="holo-top">
+            <img class="holo-thumb" src="../img/holo/portal_paciente.png" alt="Portal del Paciente">
+            <div>
+              <div class="holo-title">Portal del Paciente</div>
+              <span class="holo-badge">Experiencia Premium</span>
+            </div>
+          </div>
+          <ul class="holo-list">
+            <li>Espacio personal donde tu paciente consulta sus <strong>citas, recetas e historial financiero</strong>.</li>
+            <li>Acceso seguro a <strong>archivos complementarios</strong> (laboratorios, estudios DICOM y odontogramas).</li>
+            <li>Firma digital de consentimientos sin depender de papeles sueltos.</li>
+          </ul>
+        </div>
+        <div class="holo-foot">Proyecta un consultorio moderno y elimina reenvíos repetitivos.</div>
+      </div>
+
+      <div class="holo-card">
+        <div>
+          <div class="holo-top">
+            <img class="holo-thumb" src="../img/holo/mensajeria.png" alt="Comunicación Masiva Anti-SPAM">
+            <div>
+              <div class="holo-title">Comunicación Masiva Anti-SPAM</div>
+              <span class="holo-badge">Reactivación ROI</span>
+            </div>
+          </div>
+          <ul class="holo-list">
+            <li>Campañas <strong>1-a-1 personalizadas</strong> (nombre del paciente y tu consultorio) sin exponer correos en CC/BCC.</li>
+            <li>Acotado por <strong>NOM-024</strong> exclusivamente a tus propios pacientes atendidos.</li>
+            <li><strong>Termómetro Anti-SPAM</strong>, plantillas en 1 clic y auditoría de entrega para chequeos anuales o limpiezas.</li>
+          </ul>
+        </div>
+        <div class="holo-foot">Reactivando un par de pacientes dormidos al mes, el sistema se paga solo.</div>
+      </div>
+    </div>
+
+    <div class="callout-bar">
+      <div><strong>Valor tangible desde el primer mes:</strong> Mejor experiencia para tus pacientes actuales y más citas recurrentes sin gastar en publicidad externa.</div>
+      <span class="callout-pill">100% Productivo</span>
+    </div>
+  </div>
+
+  <div class="slide-footer">
+    <span>OSpulso México · ospulso.com · ¿Qué es OSpulso y Cómo Funciona? (Nivel Básico)</span>
+    <span class="sf-num">08 / 10</span>
+  </div>
+</section>
+
+<!-- ==================== SLIDE 9: DESACTIVANDO 2 OBJECIONES + SEMAFORO ==================== -->
+<section class="slide">
+  <div class="slide-header">
+    <div class="sh-left">
+      <span class="sh-eyebrow">08 · Transparencia y Arranque Sin Fricción</span>
+      <h2 class="sh-title">Respuestas claras a las 2 dudas más comunes antes de empezar</h2>
+    </div>
+    <div class="sh-logo"><img src="../img/logo_ospulso.png" alt="OSpulso"></div>
+  </div>
+
+  <div class="slide-main">
+    <div class="ob-grid">
+      <div class="ob-card">
+        <div class="ob-head">
+          <div class="tag">Duda #1 · Transición desde Excel o Papel</div>
+          <div class="q">“Ya tengo todo en Excel o libretas y me da miedo perder datos o empezar de cero.”</div>
+        </div>
+        <div class="ob-body">
+          Con nuestra <strong>Migración Blindada "Fricción Cero"</strong> pasamos tu padrón de pacientes y catálogo de servicios de Excel a OSpulso de forma segura, sin frenar tus consultas ni recapturar todo a mano:
+          <div class="ob-mini-steps">
+            <div><strong>1. Auditoría</strong>Homologamos tu Excel y precios.</div>
+            <div><strong>2. Migración</strong>Carga encriptada Zero-Trust.</div>
+            <div><strong>3. Arranque</strong>Agenda lista y guía práctica.</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="ob-card">
+        <div class="ob-head">
+          <div class="tag">Duda #2 · Escala y Presupuesto Individual</div>
+          <div class="q">“Soy un consultorio de 1 sola persona; esto suena a software de hospital caro.”</div>
+        </div>
+        <div class="ob-body">
+          OSpulso escala por nivel: el <strong>Nivel Básico</strong> está diseñado y cotizado a la medida de <strong>1 solo profesional</strong> (<code>[PRECIO_PLAN]</code>), sin pagar módulos hospitalarios que no usas. Además reúne herramientas que aparte cuestan licencias extra —<strong>Visor DICOM PACS, Odontograma 3D, Portal del Paciente y Comunicación Masiva</strong>— para que tu inversión se recupere con tu propia cartera.
+        </div>
+      </div>
+    </div>
+
+    <div class="scope-grid">
+      <div class="scope-box scope-green">
+        <div class="scope-title">🟢 Disponible Hoy en Producción (Arranque Inmediato)</div>
+        <p class="scope-body">
+          Role Switcher 1-clic · Agenda Viva 3 Clics · Wizard SOAP 6 pasos + Dictado por Voz + NOM-004/151 · Visor DICOM PACS · Odontograma 3D FDI a caja · Cobro Directo y Recibo Carta 1:1 · Envío WYSIWYG en tiempo real (WhatsApp y Correo con QR) · Portal del Paciente · Comunicación Masiva Anti-SPAM · Migración Blindada desde Excel · Obra registrada <strong>INDAUTOR</strong>.
+        </p>
+      </div>
+      <div class="scope-box scope-yellow">
+        <div class="scope-title">🟡 Opcional / Configurable a Medida</div>
+        <p class="scope-body">
+          Para total honestidad desde el primer día: <strong>Facturación CFDI 4.0 nativa</strong>, <strong>bots masivos vía WhatsApp Business API</strong> y <strong>Telemedicina con videollamada embebida</strong> se evalúan como add-ons o proyectos a la medida si tu práctica los llega a requerir.
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <div class="slide-footer">
+    <span>OSpulso México · ospulso.com · ¿Qué es OSpulso y Cómo Funciona? (Nivel Básico)</span>
+    <span class="sf-num">09 / 10</span>
+  </div>
+</section>
+
+<!-- ==================== SLIDE 10: CIERRE Y CTA DEMO GUIADA ==================== -->
+<section class="slide slide-dark">
+  <div class="cover-top">
+    <div class="logo-badge">
+      <img src="../img/logo_ospulso.png" alt="OSpulso">
+    </div>
+    <div class="pill-tag">Siguiente Paso · Demo Guiada 15 Minutos · México</div>
+  </div>
+
+  <div class="cta-grid">
+    <div>
+      <div class="cover-kicker">Sin compromisos · Adaptado a tu Especialidad Médica o Dental</div>
+      <h2 class="cover-title" style="font-size: 35px;">Pruébalo en vivo en <span>15 minutos</span> con un caso de tu consulta</h2>
+      <p class="cover-sub" style="margin-bottom: 20px;">
+        Agenda una Demo Guiada práctica 1-a-1: verás el Dictado por Voz NOM-004, Role Switcher, Visor DICOM / Odontograma 3D, envío instantáneo por WhatsApp con QR y cómo migramos tu Excel actual sin fricción.
+      </p>
+      <div class="cover-badges">
+        <span class="c-badge">Cotización a la Medida: [PRECIO_PLAN]</span>
+        <span class="c-badge">Hecho para Consultorios Individuales</span>
+      </div>
+    </div>
+
+    <div class="cta-card">
+      <div class="cta-card-title">¿Qué incluye tu Demo Guiada gratuita?</div>
+      <div class="cta-check">
+        <span class="chk-dot">1</span>
+        <div><b>Recorrido 100% a tu práctica:</b> Ejemplos reales de Medicina General, Especialidad u Odontología.</div>
+      </div>
+      <div class="cta-check">
+        <span class="chk-dot">2</span>
+        <div><b>Revisión de tu Excel actual:</b> Te mostramos paso a paso cómo hacemos la Migración Blindada sin detener tus citas.</div>
+      </div>
+      <div class="cta-check">
+        <span class="chk-dot">3</span>
+        <div><b>Cotización transparente:</b> Plan Nivel Básico a tu medida (<code>[PRECIO_PLAN]</code>) sin costos ocultos de módulos hospitalarios.</div>
+      </div>
+
+      <div class="cta-box-link">
+        <div class="lbl">Elige tu horario de Demo aquí</div>
+        <div class="val">[LINK_DEMO]</div>
+      </div>
+
+      <div class="cta-meta">
+        <div><strong>WhatsApp Directo</strong>[TELEFONO_WHATSAPP]</div>
+        <div><strong>Asesor Comercial</strong>[NOMBRE_EJECUTIVO] · ospulso.com</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="cover-footer">
+    <span>OSpulso México · ospulso.com · Nivel Básico — Consultorios Médicos y Dentales</span>
+    <span>10 / 10</span>
+  </div>
+</section>
+
+</body>
+</html>
