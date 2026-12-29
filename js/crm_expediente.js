@@ -79,10 +79,11 @@
         document.getElementById('cntTabSubs').textContent = (list || []).length;
         if (!tbody) return;
         if (!list || !list.length) {
-            tbody.innerHTML = '<tr><td colspan="7" class="text-center py-4 text-muted">Este cliente a&uacute;n no tiene suscripciones registradas en <code>dat/crm/crm_suscripciones.dat</code>.</td></tr>';
+            tbody.innerHTML = '<tr><td colspan="8" class="text-center py-4 text-muted">Este cliente a&uacute;n no tiene suscripciones registradas en <code>dat/crm/crm_suscripciones.dat</code>.</td></tr>';
             return;
         }
         tbody.innerHTML = list.map(function (s) {
+            var urlSub = 'crm_suscripciones.pl?cliente=' + encodeURIComponent(ID_CLIENTE) + '&ver=' + encodeURIComponent(s.ID_SUSCRIPCION);
             return '<tr>'
                 + '<td data-label="ID"><strong class="font-monospace text-navy">' + esc(s.ID_SUSCRIPCION) + '</strong></td>'
                 + '<td data-label="PRODUCTO / PLAN"><div class="fw-bold small text-navy">' + esc(s.PRODUCTO_NOMBRE) + '</div><div class="small text-muted">' + esc(s.PLAN_NOMBRE) + ' (' + esc(s.PERIODICIDAD) + ')</div></td>'
@@ -91,6 +92,7 @@
                 + '<td data-label="IMPORTE"><strong>' + money(s.PRECIO_CONTRATADO) + '</strong></td>'
                 + '<td data-label="ESTADO ADMIN">' + badgeHtml(s.BADGE, s.ESTADO_EFECTIVO) + '</td>'
                 + '<td data-label="ACCESO SAAS"><span class="crm-sem-badge crm-sem-azul"><i class="bi bi-shield-check"></i>' + esc(s.ESTADO_ACCESO || 'habilitado') + '</span></td>'
+                + '<td data-label="ACCIONES" class="text-end"><a href="' + urlSub + '" class="btn btn-sm btn-outline-primary rounded-pill px-3 fw-bold"><i class="bi bi-sliders me-1"></i>Gestionar</a></td>'
                 + '</tr>';
         }).join('');
     }

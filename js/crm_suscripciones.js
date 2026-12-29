@@ -12,11 +12,13 @@
     var CAN_CREATE  = root.dataset.canCreate === '1';
     var CAN_UPDATE  = root.dataset.canUpdate === '1';
     var ABRIR_NUEVO = root.dataset.abrirNuevo === '1';
+    var VER_INIT    = root.dataset.verInit || '';
 
-    var dtSubs         = null;
-    var estadoFiltro   = root.dataset.estadoInit || 'ALL';
-    var clienteFiltro  = root.dataset.clienteInit || '';
-    var pageRowsCache  = [];
+    var dtSubs           = null;
+    var estadoFiltro     = root.dataset.estadoInit || 'ALL';
+    var clienteFiltro    = root.dataset.clienteInit || '';
+    var pageRowsCache    = [];
+    var currentDrawerSub = null;
     var metaCache      = { hoy: '', dias_gracia: 5, clientes: [], productos: [], planes: [] };
 
     function esc(v) {
@@ -279,8 +281,8 @@
                         return '<div class="crm-actions-wrap">'
                             + '<button type="button" class="crm-act-btn crm-act-teal js-sub-drawer" data-id="' + sid + '" title="Ver detalle y trazabilidad"><i class="bi bi-layout-sidebar-inset-reverse"></i></button>'
                             + '<div class="dropdown d-inline-block">'
-                            + '  <button type="button" class="crm-act-btn crm-act-edit" data-bs-toggle="dropdown" data-bs-display="static" aria-expanded="false" title="Acciones de suscripci&oacute;n"><i class="bi bi-three-dots-vertical"></i></button>'
-                            + '  <ul class="dropdown-menu dropdown-menu-end shadow-lg border-0 rounded-4 small">'
+                            + '  <button type="button" class="crm-act-btn crm-act-edit js-ctx-dropdown" data-bs-toggle="dropdown" aria-expanded="false" title="Acciones de suscripci&oacute;n"><i class="bi bi-three-dots-vertical"></i></button>'
+                            + '  <ul class="dropdown-menu dropdown-menu-end shadow-lg border-0 rounded-4 small crm-context-menu">'
                             + '    <li><button type="button" class="dropdown-item py-1 js-sub-drawer" data-id="' + sid + '"><i class="bi bi-eye text-primary me-2"></i>Ver detalle e historial</button></li>'
                             + (CAN_UPDATE ? '<li><button type="button" class="dropdown-item py-1 js-sub-edit" data-id="' + sid + '"><i class="bi bi-pencil-fill text-teal me-2"></i>Editar condiciones</button></li>' : '')
                             + (CAN_UPDATE ? '<li><button type="button" class="dropdown-item py-1 js-sub-renew" data-id="' + sid + '"><i class="bi bi-calendar-plus-fill text-success me-2"></i>Renovar periodo</button></li>' : '')
@@ -299,7 +301,16 @@
                             + '</div></div>';
                     }
                 }
-            ]
+            ],
+            drawCallback: function () {
+                if (window.bootstrap && window.bootstrap.Dropdown) {
+                    document.querySelectorAll('#tablaCrmSuscripciones .js-ctx-dropdown').forEach(function (btn) {
+                        window.bootstrap.Dropdown.getOrCreateInstance(btn, {
+                            popperConfig: { strategy: 'fixed' }
+                        });
+                    });
+                }
+            }
         });
     }
 
@@ -419,8 +430,28 @@
                     return;
                 }
                 var s = res.suscripcion;
+                currentDrawerSub = s;
                 document.getElementById('crmDrawerSubTitle').textContent = s.ID_SUSCRIPCION + ' • ' + s.PLAN_NOMBRE;
                 document.getElementById('crmDrawerSubInfo').textContent  = s.CLIENTE_NOMBRE + ' (' + s.ID_CLIENTE + ')';
+
+                var estAdm = s.ESTADO_ADMIN || '';
+                var drawerActionsHtml = '';
+                if (CAN_UPDATE) {
+                    drawerActionsHtml = ''
+                        + '<div class="bg-white border rounded-3 p-3">'
+                        + '  <div class="small fw-bold text-navy mb-2"><i class="bi bi-sliders text-teal me-1"></i>Acciones de Ciclo de Vida</div>'
+                        + '  <div class="crm-drawer-actions-grid">'
+                        + '    <button type="button" class="btn btn-sm btn-outline-primary rounded-pill fw-bold crm-mobile-touch-btn js-drw-edit"><i class="bi bi-pencil-fill me-1"></i>Editar</button>'
+                        + '    <button type="button" class="btn btn-sm btn-success rounded-pill fw-bold crm-mobile-touch-btn js-drw-renew"><i class="bi bi-calendar-plus-fill me-1"></i>Renovar</button>'
+                        + '    <button type="button" class="btn btn-sm btn-outline-info rounded-pill fw-bold crm-mobile-touch-btn js-drw-cplan"><i class="bi bi-shuffle me-1"></i>Cambiar Plan</button>'
+                        + '    <button type="button" class="btn btn-sm btn-outline-warning text-dark rounded-pill fw-bold crm-mobile-touch-btn js-drw-grace"><i class="bi bi-hourglass-split me-1"></i>Gracia / Excep.</button>'
+                        + (estAdm === 'Pendiente' ? '<button type="button" class="btn btn-sm btn-success rounded-pill fw-bold crm-mobile-touch-btn js-drw-op" data-op="activate"><i class="bi bi-play-circle-fill me-1"></i>Activar</button>' : '')
+                        + (estAdm !== 'Suspendida' && estAdm !== 'Cancelada' ? '<button type="button" class="btn btn-sm btn-outline-danger rounded-pill fw-bold crm-mobile-touch-btn js-drw-op" data-op="suspend"><i class="bi bi-pause-octagon-fill me-1"></i>Suspender</button>' : '')
+                        + ((estAdm === 'Suspendida' || estAdm === 'Vencida') ? '<button type="button" class="btn btn-sm btn-success rounded-pill fw-bold crm-mobile-touch-btn js-drw-op" data-op="reactivate"><i class="bi bi-arrow-counterclockwise me-1"></i>Reactivar</button>' : '')
+                        + (estAdm !== 'Cancelada' ? '<button type="button" class="btn btn-sm btn-outline-secondary rounded-pill fw-bold crm-mobile-touch-btn js-drw-op" data-op="cancel"><i class="bi bi-x-circle-fill me-1"></i>Cancelar</button>' : '')
+                        + '  </div>'
+                        + '</div>';
+                }
 
                 var audHtml = (res.auditoria && res.auditoria.length)
                     ? '<div class="crm-timeline">' + res.auditoria.slice(0, 8).map(function (a) {
@@ -443,6 +474,7 @@
                     + '  <div class="small mb-1"><strong>Gracia:</strong> ' + esc(s.DIAS_GRACIA) + ' d&iacute;as &bull; <strong>Excepci&oacute;n No-Bloqueo:</strong> ' + (String(s.EXCEPCION_NO_BLOQUEAR) === '1' ? 'S&iacute;' : 'No') + '</div>'
                     + '  <div class="small mb-0"><strong>Saldo Adeudo:</strong> <strong class="' + (parseFloat(s.SALDO_ADEUDO) > 0 ? 'text-danger' : 'text-success') + '">' + money(s.SALDO_ADEUDO) + '</strong></div>'
                     + '</div>'
+                    + drawerActionsHtml
                     + '<div class="bg-white border rounded-3 p-3">'
                     + '  <div class="small fw-bold text-navy mb-2"><i class="bi bi-clock-history text-teal me-1"></i>Historial Auditable</div>'
                     +    audHtml
@@ -571,6 +603,18 @@
             }
         });
 
+        document.getElementById('crmDrawerSubBody')?.addEventListener('click', function (ev) {
+            if (!currentDrawerSub) return;
+            var s = currentDrawerSub;
+            var drawerInst = bootstrap.Offcanvas.getOrCreateInstance(document.getElementById('crmSubDrawer'));
+            if (ev.target.closest('.js-drw-edit'))  { drawerInst.hide(); openSubModal(s); return; }
+            if (ev.target.closest('.js-drw-renew')) { drawerInst.hide(); openRenewModal(s); return; }
+            if (ev.target.closest('.js-drw-cplan')) { drawerInst.hide(); openChangePlanModal(s); return; }
+            if (ev.target.closest('.js-drw-grace')) { drawerInst.hide(); openGraceModal(s); return; }
+            var opEl = ev.target.closest('.js-drw-op');
+            if (opEl) { drawerInst.hide(); openOpSensibleModal(s, opEl.getAttribute('data-op')); }
+        });
+
         document.getElementById('formCrmSuscripcion')?.addEventListener('submit', function (ev) {
             ev.preventDefault();
             document.getElementById('sub_cliente').disabled = false;
@@ -588,6 +632,8 @@
             initDataTable();
             if (ABRIR_NUEVO && CAN_CREATE) {
                 openSubModal(null);
+            } else if (VER_INIT) {
+                openSubDrawer(VER_INIT);
             }
         });
     });

@@ -61,6 +61,7 @@ my $user_esc     = _esc($usuario);
 my $role_esc     = _esc($role);
 my $cliente_init = _esc($q->param('cliente') // '');
 my $estado_init  = _esc($q->param('estado')  // 'ALL');
+my $ver_init     = _esc($q->param('ver')     // '');
 my $abrir_nuevo  = (($q->param('nuevo') // '') eq '1') ? 1 : 0;
 
 my $btn_nueva_sub = $can_create
@@ -95,6 +96,7 @@ print <<HTML;
      data-can-update="$can_update"
      data-cliente-init="$cliente_init"
      data-estado-init="$estado_init"
+     data-ver-init="$ver_init"
      data-abrir-nuevo="$abrir_nuevo"
      data-usuario="$user_esc"
      data-role="$role_esc">

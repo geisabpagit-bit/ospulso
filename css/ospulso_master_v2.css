@@ -5234,3 +5234,22 @@ body.agenda-page-layout .agenda-view-container.d-none {
         justify-content: center !important;
     }
 }
+
+/* Menús contextuales flotantes con Popper strategy:fixed (anti-recorte en tablas) */
+.crm-context-menu {
+    z-index: 1085 !important;
+    min-width: 225px;
+    padding: 0.4rem;
+}
+
+.crm-drawer-actions-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.5rem;
+}
+
+@media (max-width: 575.98px) {
+    .crm-drawer-actions-grid {
+        grid-template-columns: 1fr;
+    }
+}

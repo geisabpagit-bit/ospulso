@@ -291,10 +291,11 @@ print <<HTML;
                                     <th>IMPORTE</th>
                                     <th>ESTADO ADMIN</th>
                                     <th>ACCESO SAAS</th>
+                                    <th class="text-end">ACCIONES</th>
                                 </tr>
                             </thead>
                             <tbody id="expSubsBody">
-                                <tr><td colspan="7" class="text-center py-4 text-muted">Cargando...</td></tr>
+                                <tr><td colspan="8" class="text-center py-4 text-muted">Cargando...</td></tr>
                             </tbody>
                         </table>
                     </div>

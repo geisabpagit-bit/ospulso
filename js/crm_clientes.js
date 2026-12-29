@@ -186,8 +186,8 @@
                         return '<div class="crm-actions-wrap">'
                             + '<button type="button" class="crm-act-btn crm-act-teal js-open-drawer" data-id="' + cid + '" title="Consulta r&aacute;pida (Drawer)"><i class="bi bi-layout-sidebar-inset-reverse"></i></button>'
                             + '<div class="dropdown d-inline-block">'
-                            + '  <button type="button" class="crm-act-btn crm-act-edit" data-bs-toggle="dropdown" data-bs-display="static" aria-expanded="false" title="Men&uacute; contextual"><i class="bi bi-three-dots-vertical"></i></button>'
-                            + '  <ul class="dropdown-menu dropdown-menu-end shadow-lg border-0 rounded-4 small">'
+                            + '  <button type="button" class="crm-act-btn crm-act-edit js-ctx-dropdown" data-bs-toggle="dropdown" aria-expanded="false" title="Men&uacute; contextual"><i class="bi bi-three-dots-vertical"></i></button>'
+                            + '  <ul class="dropdown-menu dropdown-menu-end shadow-lg border-0 rounded-4 small crm-context-menu">'
                             + '    <li><a class="dropdown-item py-1" href="' + urlExp + '"><i class="bi bi-person-vcard text-primary me-2"></i>Ver expediente 360&deg;</a></li>'
                             + (CAN_UPDATE ? '<li><button type="button" class="dropdown-item py-1 js-edit-cli" data-id="' + cid + '"><i class="bi bi-pencil-fill text-teal me-2"></i>Editar cliente</button></li>' : '')
                             + '    <li><hr class="dropdown-divider my-1"></li>'
@@ -203,7 +203,16 @@
                             + '</div></div>';
                     }
                 }
-            ]
+            ],
+            drawCallback: function () {
+                if (window.bootstrap && window.bootstrap.Dropdown) {
+                    document.querySelectorAll('#tablaCrmClientes .js-ctx-dropdown').forEach(function (btn) {
+                        window.bootstrap.Dropdown.getOrCreateInstance(btn, {
+                            popperConfig: { strategy: 'fixed' }
+                        });
+                    });
+                }
+            }
         });
     }
 
