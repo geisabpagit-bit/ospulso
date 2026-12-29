@@ -11,6 +11,7 @@
     var API_URL     = root.dataset.apiUrl || '../api/crm_suscripciones_api.pl';
     var CAN_CREATE  = root.dataset.canCreate === '1';
     var CAN_UPDATE  = root.dataset.canUpdate === '1';
+    var CAN_DELETE  = root.dataset.canDelete === '1';
     var ABRIR_NUEVO = root.dataset.abrirNuevo === '1';
     var VER_INIT    = root.dataset.verInit || '';
 
@@ -248,8 +249,8 @@
                     render: function (d, type, row) {
                         var desc = parseFloat(row.DESCUENTO_PCT || 0) > 0 ? (' (-' + esc(row.DESCUENTO_PCT) + '%)') : '';
                         return '<div class="crm-cell-stack">'
-                            + '<span class="crm-cell-main">' + money(d) + '</span>'
-                            + '<span class="crm-cell-sub text-teal fw-semibold">MRR ' + money(row.MRR_NORMALIZADO) + desc + '</span>'
+                            + '<span class="crm-cell-main text-nowrap">' + money(d) + '</span>'
+                            + '<span class="crm-cell-sub text-teal fw-semibold text-nowrap">MRR ' + money(row.MRR_NORMALIZADO) + desc + '</span>'
                             + '</div>';
                     }
                 },
@@ -294,31 +295,42 @@
         }
         items.push({ divider: true });
         items.push({ label: 'Adeudos / Registrar pago', icon: 'bi-cash-coin text-warning', href: 'crm_cobranza.pl?suscripcion=' + encodeURIComponent(sub.ID_SUSCRIPCION) });
-        items.push({ label: 'Enviar recordatorio', icon: 'bi-envelope-fill text-teal', href: 'crm_saas_hub.pl?mod=comunicaciones&suscripcion=' + encodeURIComponent(sub.ID_SUSCRIPCION) });
+        items.push({ label: 'Enviar recordatorio', icon: 'bi-envelope-fill text-teal', href: 'crm_comunicaciones.pl?cliente=' + encodeURIComponent(sub.ID_CLIENTE) + '&suscripcion=' + encodeURIComponent(sub.ID_SUSCRIPCION) + '&plantilla=PROXIMO_VENCIMIENTO&nuevo=1' });
         items.push({ label: 'Ver expediente cliente', icon: 'bi-person-vcard text-primary', href: 'crm_expediente.pl?id=' + encodeURIComponent(sub.ID_CLIENTE) });
 
-        if (CAN_UPDATE) {
+        if (CAN_UPDATE || CAN_DELETE) {
             items.push({ divider: true });
-            var accSt = sub.ESTADO_ACCESO || '';
-            if (accSt === 'pendiente_reactivacion' || accSt === 'pendiente_bloqueo') {
+            var accSt = (sub.ESTADO_ACCESO || '').toLowerCase();
+            if (CAN_UPDATE && accSt !== 'habilitado') {
                 items.push({
-                    label: accSt === 'pendiente_reactivacion' ? 'Confirmar acceso habilitado' : 'Confirmar bloqueo técnico',
+                    label: 'Desbloquear Acceso SaaS',
+                    icon: 'bi-unlock-fill text-success',
+                    cls: 'text-success',
+                    onClick: function () { desbloquearAccesoSaas(sub); }
+                });
+            }
+            if (CAN_UPDATE && accSt === 'pendiente_bloqueo') {
+                items.push({
+                    label: 'Confirmar bloqueo técnico',
                     icon: 'bi-shield-check text-primary',
                     cls: 'text-primary',
                     onClick: function () { confirmAccessTecnico(sub); }
                 });
             }
-            if (est === 'Pendiente') {
+            if (CAN_UPDATE && est === 'Pendiente') {
                 items.push({ label: 'Activar servicio', icon: 'bi-play-circle-fill text-success', cls: 'text-success', onClick: function () { openOpSensibleModal(sub, 'activate'); } });
             }
-            if (est !== 'Suspendida' && est !== 'Cancelada') {
+            if (CAN_UPDATE && est !== 'Suspendida' && est !== 'Cancelada') {
                 items.push({ label: 'Suspender', icon: 'bi-pause-octagon-fill text-danger', cls: 'text-danger', onClick: function () { openOpSensibleModal(sub, 'suspend'); } });
             }
-            if (est === 'Suspendida' || est === 'Vencida') {
+            if (CAN_UPDATE && (est === 'Suspendida' || est === 'Vencida')) {
                 items.push({ label: 'Reactivar', icon: 'bi-arrow-counterclockwise text-success', cls: 'text-success', onClick: function () { openOpSensibleModal(sub, 'reactivate'); } });
             }
-            if (est !== 'Cancelada') {
+            if (CAN_UPDATE && est !== 'Cancelada') {
                 items.push({ label: 'Cancelar contratación', icon: 'bi-x-circle-fill text-secondary', cls: 'text-secondary', onClick: function () { openOpSensibleModal(sub, 'cancel'); } });
+            }
+            if (CAN_DELETE) {
+                items.push({ label: 'Eliminar suscripción', icon: 'bi-trash3-fill text-danger', cls: 'text-danger', onClick: function () { eliminarSuscripcion(sub); } });
             }
         }
         window.CrmContextMenu.open(btn, items);
@@ -445,12 +457,15 @@
                 document.getElementById('crmDrawerSubInfo').textContent  = s.CLIENTE_NOMBRE + ' (' + s.ID_CLIENTE + ')';
 
                 var estAdm = s.ESTADO_ADMIN || '';
-                var accSt  = s.ESTADO_ACCESO || '';
+                var accSt  = (s.ESTADO_ACCESO || '').toLowerCase();
                 var botonesHtml = '';
                 botonesHtml += '<a href="crm_expediente.pl?id=' + encodeURIComponent(s.ID_CLIENTE) + '#tab-suscripciones" class="crm-drw-btn crm-drw-btn-primary crm-drw-btn-full"><i class="bi bi-person-vcard"></i><span>Ir al Expediente 360&deg;</span></a>';
                 if (CAN_UPDATE) {
-                    if (accSt === 'pendiente_reactivacion' || accSt === 'pendiente_bloqueo') {
-                        botonesHtml += '<button type="button" class="crm-drw-btn crm-drw-btn-primary crm-drw-btn-full js-drw-confirm-acc"><i class="bi bi-shield-check"></i><span>' + (accSt === 'pendiente_reactivacion' ? 'Confirmar Acceso' : 'Confirmar Bloqueo') + '</span></button>';
+                    if (accSt !== 'habilitado') {
+                        botonesHtml += '<button type="button" class="crm-drw-btn crm-drw-btn-primary crm-drw-btn-full js-drw-unlock-acc"><i class="bi bi-unlock"></i><span>Desbloquear Acceso SaaS</span></button>';
+                    }
+                    if (accSt === 'pendiente_bloqueo') {
+                        botonesHtml += '<button type="button" class="crm-drw-btn crm-drw-btn-neutral crm-drw-btn-full js-drw-confirm-acc"><i class="bi bi-shield-check"></i><span>Confirmar Bloqueo</span></button>';
                     }
                     botonesHtml += '<button type="button" class="crm-drw-btn crm-drw-btn-neutral js-drw-edit"><i class="bi bi-pencil"></i><span>Editar</span></button>';
                     botonesHtml += '<button type="button" class="crm-drw-btn crm-drw-btn-neutral js-drw-renew"><i class="bi bi-calendar-plus"></i><span>Renovar</span></button>';
@@ -468,6 +483,9 @@
                     if (estAdm !== 'Cancelada') {
                         botonesHtml += '<button type="button" class="crm-drw-btn crm-drw-btn-danger js-drw-op" data-op="cancel"><i class="bi bi-x-circle"></i><span>Cancelar</span></button>';
                     }
+                }
+                if (CAN_DELETE) {
+                    botonesHtml += '<button type="button" class="crm-drw-btn crm-drw-btn-danger crm-drw-btn-full js-drw-delete-sub"><i class="bi bi-trash3"></i><span>Eliminar Suscripci&oacute;n</span></button>';
                 }
 
                 var audHtml = (res.auditoria && res.auditoria.length)
@@ -505,6 +523,71 @@
                     +    audHtml
                     + '</div>';
             });
+    }
+
+    function desbloquearAccesoSaas(sub) {
+        Swal.fire({
+            title: 'Desbloquear Acceso SaaS',
+            text: 'Se habilitará el estado técnico de acceso de ' + sub.ID_SUSCRIPCION + ' (' + sub.CLIENTE_NOMBRE + ') en dat/crm/ sin alterar negocios.dat.',
+            input: 'text',
+            inputLabel: 'Motivo auditable *',
+            inputValue: 'Desbloqueo / habilitación explícita de acceso SaaS',
+            showCancelButton: true,
+            confirmButtonColor: '#0A2A66',
+            confirmButtonText: 'Desbloquear Acceso',
+            cancelButtonText: 'Cancelar'
+        }).then(function (r) {
+            if (!r.isConfirmed) return;
+            var fd = new FormData();
+            fd.append('action', 'unlock_access');
+            fd.append('id_suscripcion', sub.ID_SUSCRIPCION);
+            fd.append('motivo', r.value || 'Desbloqueo explícito de acceso SaaS');
+            fetch(API_URL, { method: 'POST', body: fd, credentials: 'same-origin' })
+                .then(function (res) { return res.json(); })
+                .then(function (d) {
+                    if (d.status === 'success') {
+                        Swal.fire({ icon: 'success', title: d.message, timer: 1400, showConfirmButton: false });
+                        if (dtSubs) dtSubs.ajax.reload(null, false);
+                    } else {
+                        Swal.fire('Aviso', d.message, 'warning');
+                    }
+                });
+        });
+    }
+
+    function eliminarSuscripcion(sub) {
+        Swal.fire({
+            title: '¿Eliminar suscripción ' + sub.ID_SUSCRIPCION + '?',
+            html: '<div class="small text-start">Se eliminará <strong>' + esc(sub.ID_SUSCRIPCION) + '</strong> (' + esc(sub.PLAN_NOMBRE) + ' — ' + esc(sub.CLIENTE_NOMBRE) + ') junto con sus cargos sin pagos aplicados.<br><span class="text-muted">Si tiene pagos cobrados, el sistema impedirá borrarla para proteger la conciliación.</span></div>',
+            input: 'text',
+            inputLabel: 'Motivo obligatorio de eliminación (Auditable) *',
+            inputPlaceholder: 'Ej: Suscripción duplicada o creada por error',
+            icon: 'warning',
+            showCancelButton: true,
+            confirmButtonColor: '#B91C1C',
+            confirmButtonText: 'Sí, eliminar suscripción',
+            cancelButtonText: 'Cancelar',
+            inputValidator: function (val) {
+                if (!val || val.trim().length < 4) return 'Captura un motivo de al menos 4 caracteres.';
+            }
+        }).then(function (r) {
+            if (!r.isConfirmed) return;
+            var fd = new FormData();
+            fd.append('action', 'delete');
+            fd.append('id_suscripcion', sub.ID_SUSCRIPCION);
+            fd.append('eliminar_cargos', '1');
+            fd.append('motivo', r.value.trim());
+            fetch(API_URL, { method: 'POST', body: fd, credentials: 'same-origin' })
+                .then(function (res) { return res.json(); })
+                .then(function (d) {
+                    if (d.status === 'success') {
+                        Swal.fire({ icon: 'success', title: d.message, timer: 1600, showConfirmButton: false });
+                        if (dtSubs) dtSubs.ajax.reload(null, false);
+                    } else {
+                        Swal.fire('Operación detenida', d.message, 'warning');
+                    }
+                });
+        });
     }
 
     function confirmAccessTecnico(sub) {
@@ -637,7 +720,9 @@
             if (!currentDrawerSub) return;
             var s = currentDrawerSub;
             var drawerInst = bootstrap.Offcanvas.getOrCreateInstance(document.getElementById('crmSubDrawer'));
+            if (ev.target.closest('.js-drw-unlock-acc'))  { drawerInst.hide(); desbloquearAccesoSaas(s); return; }
             if (ev.target.closest('.js-drw-confirm-acc')) { drawerInst.hide(); confirmAccessTecnico(s); return; }
+            if (ev.target.closest('.js-drw-delete-sub'))  { drawerInst.hide(); eliminarSuscripcion(s); return; }
             if (ev.target.closest('.js-drw-edit'))  { drawerInst.hide(); openSubModal(s); return; }
             if (ev.target.closest('.js-drw-renew')) { drawerInst.hide(); openRenewModal(s); return; }
             if (ev.target.closest('.js-drw-cplan')) { drawerInst.hide(); openChangePlanModal(s); return; }

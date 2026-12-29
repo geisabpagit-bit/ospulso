@@ -50,6 +50,8 @@ if ($action =~ /^(save_cargo|register_payment|save_comprobante)$/) {
     $perm_req = 'C';
 } elsif ($action eq 'apply_credit') {
     $perm_req = 'U';
+} elsif ($action eq 'delete_cargo') {
+    $perm_req = 'D';
 }
 
 my ($ok_rbac, $msg_rbac) = validar_acceso_crm($sd, 'crm_cobranza', $perm_req);
@@ -644,6 +646,61 @@ if ($action eq 'save_comprobante') {
         detalle => { id_cliente => $id_cli, folio => $folio, uuid => $uuid, importe => $imp_fmt }
     );
     _json_out({ status => 'success', id_comprobante => $id_comp, message => "$tipo_doc ($folio) registrada documentalmente." });
+}
+
+# ==============================================================================
+# 10. ELIMINAR CARGO CREADO POR ERROR (RBAC D — SOLO SI NO TIENE PAGOS APLICADOS)
+# ==============================================================================
+if ($action eq 'delete_cargo') {
+    my $id_cargo = _p('id_cargo');
+    my $motivo   = _p('motivo');
+
+    _json_out({ status => 'error', message => 'ID de cargo y motivo obligatorio (mín. 4 caracteres) son requeridos.' })
+        unless $id_cargo ne '' && length($motivo) >= 4;
+
+    my ($cli_map) = _clientes_permitidos_map();
+    my $rows  = leer_crm_tabla('crm_cargos.dat');
+    my $found = 0;
+    my @kept  = ();
+    my ($id_cli, $concepto, $importe) = ('', '', '0.00');
+
+    foreach my $r (@$rows) {
+        if (($r->[0] // '') eq $id_cargo) {
+            $id_cli   = $r->[1] // '';
+            $concepto = $r->[3] // '';
+            $importe  = $r->[7] // '0.00';
+            unless (exists $cli_map->{$id_cli}) {
+                _json_out({ status => 'error', code => 403, message => 'Solo puede eliminar cargos de clientes de su cartera.' });
+            }
+            my $pagado = ($r->[8] // 0) + 0;
+            if ($pagado > 0.005) {
+                _json_out({
+                    status  => 'error',
+                    message => "No se puede eliminar el cargo $id_cargo porque ya tiene abonos aplicados (\$$pagado). Registre una Nota de Crédito para conservar la integridad contable."
+                });
+            }
+            $found = 1;
+            next;
+        }
+        push @kept, $r;
+    }
+    _json_out({ status => 'error', message => 'Cargo no encontrado.' }) unless $found;
+
+    # Doble verificación en tabla de aplicaciones de pago
+    my $apps = leer_crm_tabla_hashes('crm_aplicaciones_pago.dat');
+    if (grep { ($_->{ID_CARGO} // '') eq $id_cargo } @$apps) {
+        _json_out({ status => 'error', message => "El cargo $id_cargo tiene aplicaciones de pago vinculadas y no puede eliminarse." });
+    }
+
+    reescribir_crm_tabla('crm_cargos.dat', \@kept);
+
+    registrar_auditoria_crm(
+        usuario => $usuario, rol => $role, entidad => 'CARGO',
+        id_entidad => $id_cargo, accion => 'DELETE_CARGO', motivo => $motivo,
+        detalle => { id_cliente => $id_cli, concepto => $concepto, importe => $importe }
+    );
+
+    _json_out({ status => 'success', message => "Cargo $id_cargo eliminado correctamente." });
 }
 
 _json_out({ status => 'error', message => "Acción no soportada: $action" });

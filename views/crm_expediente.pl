@@ -86,7 +86,7 @@ my $btn_save_gen = $can_update
     : '';
 
 my $btn_edit_saas_hdr = $can_update
-    ? qq{<a href="crm_clientes.pl?editar=$id_esc" class="btn-tier1-primary crm-mobile-touch-btn"><i class="bi bi-sliders2"></i><span>Configurador SaaS</span></a>}
+    ? qq{<a href="crm_clientes.pl?editar=$id_esc" class="btn-tier1-reservar crm-mobile-touch-btn"><i class="bi bi-sliders2"></i><span>Configurador SaaS</span></a>}
     : '';
 
 print $q->header(

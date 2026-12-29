@@ -46,6 +46,7 @@ asegurar_repositorio_crm();
 
 my $can_create = utils::permisos_utils::tiene_permiso_modulo($id_empresa, $role, 'crm_suscripciones', 'C', $id_usuario) ? 1 : 0;
 my $can_update = utils::permisos_utils::tiene_permiso_modulo($id_empresa, $role, 'crm_suscripciones', 'U', $id_usuario) ? 1 : 0;
+my $can_delete = utils::permisos_utils::tiene_permiso_modulo($id_empresa, $role, 'crm_suscripciones', 'D', $id_usuario) ? 1 : 0;
 
 sub _esc {
     my ($v) = @_;
@@ -94,6 +95,7 @@ print <<HTML;
      data-api-url="../api/crm_suscripciones_api.pl"
      data-can-create="$can_create"
      data-can-update="$can_update"
+     data-can-delete="$can_delete"
      data-cliente-init="$cliente_init"
      data-estado-init="$estado_init"
      data-ver-init="$ver_init"

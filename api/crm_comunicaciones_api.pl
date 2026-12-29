@@ -755,6 +755,7 @@ foreach my $l (reverse @$logs) {
     my $cid = $l->{ID_CLIENTE} // '';
     my $cli = $cli_map{$cid};
     next if $cli && !_puede_ver_cliente($cli);
+    next if $f_cliente ne '' && $cid ne $f_cliente;
 
     my $est = $l->{ESTADO_ENVIO} || 'Enviado';
     $cnt_all++;
@@ -762,7 +763,6 @@ foreach my $l (reverse @$logs) {
     elsif (lc($est) eq 'fallback local') { $cnt_fb++;  }
     else                                 { $cnt_err++; }
 
-    next if $f_cliente ne '' && $cid ne $f_cliente;
     next if $f_estado ne 'ALL' && lc($est) ne lc($f_estado);
 
     my $b = (lc($est) eq 'fallback local')

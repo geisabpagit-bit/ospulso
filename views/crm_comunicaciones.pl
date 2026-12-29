@@ -64,7 +64,7 @@ my $plt_init   = _esc($q->param('plantilla') // '');
 my $nuevo_init = ($q->param('nuevo') // '') eq '1' ? '1' : '0';
 
 my $btn_nuevo_envio = $can_create
-    ? qq{<button type="button" class="btn-tier1-primary crm-mobile-touch-btn" id="btnAbrirCompositor"><i class="bi bi-send-fill"></i><span>Redactar / Enviar</span></button>}
+    ? qq{<button type="button" class="btn-tier1-reservar crm-mobile-touch-btn" id="btnAbrirCompositor"><i class="bi bi-send-fill"></i><span>Redactar / Enviar</span></button>}
     : '';
 
 print $q->header(

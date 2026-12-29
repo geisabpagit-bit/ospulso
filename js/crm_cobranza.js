@@ -11,6 +11,7 @@
     var API_URL    = root.dataset.apiUrl || '../api/crm_cobranza_api.pl';
     var CAN_CREATE = root.dataset.canCreate === '1';
     var CAN_UPDATE = root.dataset.canUpdate === '1';
+    var CAN_DELETE = root.dataset.canDelete === '1';
 
     var vistaActiva   = root.dataset.vistaInit || 'cargos';
     var estadoFiltro  = root.dataset.estadoInit || 'ALL';
@@ -526,7 +527,45 @@
         }
         items.push({ label: 'Enviar recordatorio', icon: 'bi-envelope-fill text-teal', href: 'crm_comunicaciones.pl?cliente=' + encodeURIComponent(cg.ID_CLIENTE) + '&plantilla=RECORDATORIO_PAGO&nuevo=1' });
         items.push({ label: 'Ver expediente cliente', icon: 'bi-person-vcard text-primary', href: 'crm_expediente.pl?id=' + encodeURIComponent(cg.ID_CLIENTE) + '#tab-cobranza' });
+        if (CAN_DELETE && parseFloat(cg.PAGADO || 0) <= 0.005) {
+            items.push({ divider: true });
+            items.push({ label: 'Eliminar cargo (error)', icon: 'bi-trash3-fill text-danger', cls: 'text-danger', onClick: function () { eliminarCargo(cg); } });
+        }
         window.CrmContextMenu.open(btn, items);
+    }
+
+    function eliminarCargo(cg) {
+        Swal.fire({
+            title: '¿Eliminar cargo ' + cg.ID_CARGO + '?',
+            html: '<div class="small text-start">Se eliminará el cargo <strong>' + esc(cg.ID_CARGO) + '</strong> (' + esc(cg.CONCEPTO) + ') por <strong>' + money(cg.IMPORTE) + '</strong>.<br><span class="text-muted">Solo se permite borrar cargos sin abonos aplicados.</span></div>',
+            input: 'text',
+            inputLabel: 'Motivo obligatorio de eliminación (Auditable) *',
+            inputPlaceholder: 'Ej: Cargo generado por error / duplicado',
+            icon: 'warning',
+            showCancelButton: true,
+            confirmButtonColor: '#B91C1C',
+            confirmButtonText: 'Sí, eliminar cargo',
+            cancelButtonText: 'Cancelar',
+            inputValidator: function (val) {
+                if (!val || val.trim().length < 4) return 'Captura un motivo de al menos 4 caracteres.';
+            }
+        }).then(function (r) {
+            if (!r.isConfirmed) return;
+            var fd = new FormData();
+            fd.append('action', 'delete_cargo');
+            fd.append('id_cargo', cg.ID_CARGO);
+            fd.append('motivo', r.value.trim());
+            fetch(API_URL, { method: 'POST', body: fd, credentials: 'same-origin' })
+                .then(function (res) { return res.json(); })
+                .then(function (d) {
+                    if (d.status === 'success') {
+                        Swal.fire({ icon: 'success', title: d.message, timer: 1500, showConfirmButton: false });
+                        reloadAll();
+                    } else {
+                        Swal.fire('Operación detenida', d.message, 'warning');
+                    }
+                });
+        });
     }
 
     function openCargoDrawer(idCargo) {
@@ -558,6 +597,9 @@
                     botonesCrg += '<button type="button" class="crm-drw-btn crm-drw-btn-neutral js-drw-favor"><i class="bi bi-piggy-bank"></i><span>Aplicar Saldo Favor</span></button>';
                 }
                 botonesCrg += '<a href="crm_expediente.pl?id=' + encodeURIComponent(c.ID_CLIENTE) + '#tab-cobranza" class="crm-drw-btn ' + (saldo > 0.009 ? 'crm-drw-btn-neutral' : 'crm-drw-btn-primary') + ' crm-drw-btn-full"><i class="bi bi-person-vcard"></i><span>Ver Expediente 360&deg;</span></a>';
+                if (CAN_DELETE && parseFloat(c.PAGADO || 0) <= 0.005) {
+                    botonesCrg += '<button type="button" class="crm-drw-btn crm-drw-btn-danger crm-drw-btn-full js-drw-del-cargo"><i class="bi bi-trash3"></i><span>Eliminar Cargo (Error)</span></button>';
+                }
 
                 var appsHtml = (res.aplicaciones && res.aplicaciones.length)
                     ? '<div class="crm-timeline">' + res.aplicaciones.map(function (a) {
@@ -687,8 +729,9 @@
         document.getElementById('crmDrawerCrgBody')?.addEventListener('click', function (ev) {
             if (!currentDrawerCargo) return;
             var drwInst = bootstrap.Offcanvas.getOrCreateInstance(document.getElementById('crmCargoDrawer'));
-            if (ev.target.closest('.js-drw-pay')) { drwInst.hide(); openPagoModal(currentDrawerCargo); return; }
-            if (ev.target.closest('.js-drw-favor')) { drwInst.hide(); openAplicarSaldoModal('', currentDrawerCargo.ID_CLIENTE, currentDrawerCargo.ID_CARGO); }
+            if (ev.target.closest('.js-drw-pay'))       { drwInst.hide(); openPagoModal(currentDrawerCargo); return; }
+            if (ev.target.closest('.js-drw-favor'))     { drwInst.hide(); openAplicarSaldoModal('', currentDrawerCargo.ID_CLIENTE, currentDrawerCargo.ID_CARGO); return; }
+            if (ev.target.closest('.js-drw-del-cargo')) { drwInst.hide(); eliminarCargo(currentDrawerCargo); }
         });
 
         document.getElementById('formRegistrarPago')?.addEventListener('submit', function (ev) {

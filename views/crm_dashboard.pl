@@ -120,7 +120,7 @@ print <<HTML;
                     <a href="crm_suscripciones.pl?nuevo=1" class="btn-tier1-config crm-mobile-touch-btn">
                         <i class="bi bi-arrow-repeat"></i><span class="d-none d-sm-inline">Nueva Suscripci&oacute;n</span>
                     </a>
-                    <a href="crm_cobranza.pl" class="btn-tier1-primary crm-mobile-touch-btn">
+                    <a href="crm_cobranza.pl" class="btn-tier1-reservar crm-mobile-touch-btn">
                         <i class="bi bi-cash-coin"></i><span>Registrar Pago</span>
                     </a>
                 </div>

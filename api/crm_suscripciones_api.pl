@@ -52,8 +52,10 @@ my $action = lc(_p('action', 'list'));
 my $perm_req = 'R';
 if ($action eq 'save') {
     $perm_req = _p('id_suscripcion') ne '' ? 'U' : 'C';
-} elsif ($action =~ /^(renew|change_plan|grant_grace|change_lifecycle|confirm_access)$/) {
+} elsif ($action =~ /^(renew|change_plan|grant_grace|change_lifecycle|confirm_access|unlock_access)$/) {
     $perm_req = 'U';
+} elsif ($action eq 'delete') {
+    $perm_req = 'D';
 }
 
 my ($ok_rbac, $msg_rbac) = validar_acceso_crm($sd, 'crm_suscripciones', $perm_req);
@@ -715,7 +717,7 @@ if ($action eq 'change_lifecycle') {
 # 9. CONFIRMAR ACCESO TÉCNICO PENDIENTE (PENDIENTE_REACTIVACION -> HABILITADO / PENDIENTE_BLOQUEO -> BLOQUEADO)
 #    Nota de blindaje: Opera 100% sobre /dat/crm/ sin escribir en dat/negocios.dat
 # ==============================================================================
-if ($action eq 'confirm_access') {
+if ($action eq 'confirm_access' || $action eq 'unlock_access') {
     my $id_sub = _p('id_suscripcion');
     my $motivo = _p('motivo', 'Verificación y confirmación de estado técnico de acceso');
     _json_out({ status => 'error', message => 'ID de suscripción requerido.' }) unless $id_sub ne '';
@@ -732,12 +734,14 @@ if ($action eq 'confirm_access') {
             $id_cli   = $r->[1];
             $id_org   = $r->[2] // '';
             $acc_prev = $r->[13] // '';
-            if ($acc_prev eq 'pendiente_reactivacion' || ($r->[12] // '') eq 'Activa') {
+            if ($action eq 'unlock_access') {
+                $acc_new = 'habilitado';
+            } elsif ($acc_prev eq 'pendiente_reactivacion' || $acc_prev eq 'bloqueado' || $acc_prev eq 'error' || ($r->[12] // '') eq 'Activa') {
                 $acc_new = 'habilitado';
             } elsif ($acc_prev eq 'pendiente_bloqueo') {
                 $acc_new = 'bloqueado';
             } else {
-                _json_out({ status => 'error', message => 'Esta suscripción no tiene una confirmación técnica pendiente.' });
+                _json_out({ status => 'error', message => 'Esta suscripción ya tiene acceso habilitado.' });
             }
             $r->[13] = $acc_new;
             $r->[18] = $ahora;
@@ -777,7 +781,74 @@ if ($action eq 'confirm_access') {
     );
 
     my $lbl = obtener_badge_estado_crm($acc_new)->{texto};
-    _json_out({ status => 'success', estado_acceso => $acc_new, message => "Acceso técnico confirmado como '$lbl'." });
+    _json_out({ status => 'success', estado_acceso => $acc_new, message => "Acceso técnico actualizado a '$lbl'." });
+}
+
+# ==============================================================================
+# 9. ELIMINAR SUSCRIPCIÓN (RBAC D — CON GUARDIA ANTI-BORRADO SI TIENE PAGOS)
+# ==============================================================================
+if ($action eq 'delete') {
+    my $id_sub      = _p('id_suscripcion');
+    my $motivo      = _p('motivo');
+    my $del_cargos  = _p('eliminar_cargos', '1') eq '1' ? 1 : 0;
+
+    _json_out({ status => 'error', message => 'ID de suscripción y motivo obligatorio son requeridos.' })
+        unless $id_sub ne '' && length($motivo) >= 4;
+
+    my $rows  = leer_crm_tabla('crm_suscripciones.dat');
+    my $found = 0;
+    my @kept  = ();
+    my ($id_cli, $plan_id, $est_prev) = ('', '', '');
+
+    foreach my $r (@$rows) {
+        if (($r->[0] // '') eq $id_sub) {
+            if (!$is_global && ($r->[16] // '') ne $id_usuario) {
+                _json_out({ status => 'error', code => 403, message => 'Solo puede eliminar suscripciones de su cartera.' });
+            }
+            $id_cli   = $r->[1] // '';
+            $plan_id  = $r->[4] // '';
+            $est_prev = $r->[12] // '';
+            $found    = 1;
+            next;
+        }
+        push @kept, $r;
+    }
+    _json_out({ status => 'error', message => 'Suscripción no encontrada.' }) unless $found;
+
+    # Guardia financiera: impedir borrar si existen cargos con abonos aplicados
+    my $cargos = leer_crm_tabla('crm_cargos.dat');
+    my @cargos_kept = ();
+    my $cargos_del  = 0;
+    foreach my $cg (@$cargos) {
+        if (($cg->[2] // '') eq $id_sub) {
+            my $pagado = ($cg->[8] // 0) + 0;
+            if ($pagado > 0.005) {
+                _json_out({
+                    status  => 'error',
+                    message => "No se puede eliminar $id_sub porque tiene un cargo ($cg->[0]) con pagos cobrados (\$$pagado). Utilice 'Cancelar' para preservar la trazabilidad contable."
+                });
+            }
+            if ($del_cargos) {
+                $cargos_del++;
+                next;
+            }
+        }
+        push @cargos_kept, $cg;
+    }
+
+    reescribir_crm_tabla('crm_suscripciones.dat', \@kept);
+    reescribir_crm_tabla('crm_cargos.dat', \@cargos_kept) if $cargos_del > 0;
+
+    registrar_auditoria_crm(
+        usuario => $usuario, rol => $role, entidad => 'SUSCRIPCION',
+        id_entidad => $id_sub, accion => 'DELETE_SUB', motivo => $motivo,
+        detalle => { id_cliente => $id_cli, id_plan => $plan_id, estado_previo => $est_prev, cargos_sin_pago_eliminados => $cargos_del }
+    );
+
+    _json_out({
+        status  => 'success',
+        message => "Suscripción $id_sub eliminada correctamente" . ($cargos_del > 0 ? " (junto con $cargos_del cargo(s) sin pagos)." : '.')
+    });
 }
 
 _json_out({ status => 'error', message => "Acción no soportada: $action" });
