@@ -126,6 +126,19 @@ Para optimizar el rendimiento y la memoria en el navegador frente a catálogos e
 - **Sincronización en Estado de Cuenta (`js/estado_cuenta_spa.js` -> `api/estado_cuenta_api.pl`)**:
   - Tanto la vista previa del carrito (`refrescarGUICarrito()`) como `accion=add_cargo` en `api/estado_cuenta_api.pl` aplican el 16% únicamente sobre los ítems con `aplica_iva == 1` cuando `#checkFactura` está activo, garantizando cuadre exacto entre pantalla y base de datos.
 
+---
+
+## 11. Backlog Estratégico — Medidas de Prevención (Pendiente)
+
+- **[PENDIENTE | Corto / Mediano Plazo] Consolidar el Catálogo Universal como Fuente Única de Verdad (SSOT) por CLUE y Evaluar Impacto Multi-Organización** *(Registrado: 2026-12-29)*:
+  - **Propósito:** Eliminar a corto y mediano plazo la fragmentación operativa entre `catalogo_items_<CLUES>.dat` (Depto. `CONSULTAS`) y los directorios auxiliares (`medicos_<CLUES>.dat`, `especialidades_<CLUES>.dat`), estableciendo formalmente al **Catálogo Universal** como SSOT para especialidades, médicos tratantes, servicios, tarifas y `COSTO_PROVEEDOR` en el CLUE **`QTSMP000116`** (superando la fusión en tiempo real implementada actualmente como mitigación en `api/finanzas_api.pl`).
+  - **Evaluación obligatoria de impacto hacia otras organizaciones (Multi-Tenant):**
+    1. **Organizaciones con CLUES (`is_universal == 1`) vs. Organizaciones 2D sin CLUES (`is_universal == 0`):** Definir frontera clara de arquitectura para no romper consultorios individuales o clínicas sin CLUES que dependen de `manage_servicios.pl`, `manage_productos.pl` y tablas 2D.
+    2. **Mapa de dependencias transversales:** Auditar impacto en Caja Rápida (`views/generar_recibo.pl`), Finanzas (`views/finanzas.pl`, `api/finanzas_api.pl`, `api/imprimir_recibo_gasto.pl`), Agenda Médica (`views/agenda_medica.pl`), Atención Clínica (`views/render_consultas_privado.pl`), Gestión de Usuarios (`id_medico` en `usuarios.dat`) y Reportes Ejecutivos.
+    3. **Retrocompatibilidad histórica:** Garantizar resolución 100% intacta de `ID_MEDICO` / `ID_ITEM` históricos en `folios_recibos_privados.dat`, `folios_recibos_publicos.dat`, `gastos.dat` y `citas.dat` antes de cualquier migración o deprecación.
+  - **Estatus:** En lista de tareas pendientes; **no ejecutar cambios de código** hasta contar con análisis de impacto aprobado.
+
+
 
 
 
