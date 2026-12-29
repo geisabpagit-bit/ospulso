@@ -457,7 +457,7 @@ my @alertas_accionables = (
         conteo      => $cnt_err_notif,
         severidad   => $cnt_err_notif > 0 ? 'alert-rojo' : 'alert-azul',
         icono       => 'bi-envelope-exclamation text-danger',
-        url         => 'crm_saas_hub.pl?mod=comunicaciones',
+        url         => 'crm_comunicaciones.pl',
         cta         => 'Revisar bitácora',
     },
 );

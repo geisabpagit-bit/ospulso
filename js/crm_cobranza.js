@@ -524,7 +524,7 @@
         if (CAN_CREATE) {
             items.push({ label: 'Registrar factura / NC', icon: 'bi-receipt text-teal', onClick: function () { openFiscalModal(cg); } });
         }
-        items.push({ label: 'Enviar recordatorio', icon: 'bi-envelope-fill text-teal', href: 'crm_saas_hub.pl?mod=comunicaciones&cliente=' + encodeURIComponent(cg.ID_CLIENTE) });
+        items.push({ label: 'Enviar recordatorio', icon: 'bi-envelope-fill text-teal', href: 'crm_comunicaciones.pl?cliente=' + encodeURIComponent(cg.ID_CLIENTE) + '&plantilla=RECORDATORIO_PAGO&nuevo=1' });
         items.push({ label: 'Ver expediente cliente', icon: 'bi-person-vcard text-primary', href: 'crm_expediente.pl?id=' + encodeURIComponent(cg.ID_CLIENTE) + '#tab-cobranza' });
         window.CrmContextMenu.open(btn, items);
     }

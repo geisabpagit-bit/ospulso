@@ -349,7 +349,7 @@ print <<HTML;
                 <div class="card-body p-3">
                     <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
                         <h6 class="fw-bold text-navy mb-0"><i class="bi bi-envelope-check-fill text-teal me-2"></i>Historial de Comunicaciones</h6>
-                        <a href="crm_saas_hub.pl?mod=comunicaciones&cliente=$id_esc" class="btn btn-sm btn-outline-primary rounded-pill px-3 fw-bold crm-mobile-touch-btn"><i class="bi bi-send me-1"></i>Enviar Correo</a>
+                        <a href="crm_comunicaciones.pl?cliente=$id_esc&nuevo=1" class="btn btn-sm btn-outline-primary rounded-pill px-3 fw-bold crm-mobile-touch-btn"><i class="bi bi-send me-1"></i>Enviar Correo</a>
                     </div>
                     <div id="expComunicacionesWrap" class="small text-muted">Cargando historial...</div>
                 </div>

@@ -86,7 +86,16 @@ Todas las tablas planas del nuevo CRM viven exclusivamente bajo **`dat/crm/`** (
 
 ---
 
-## 8. Roadmap de Fases
+## 8. Especificación Operativa — Fase 5 (Sub-Fase 5A: Comunicaciones y 11 Plantillas Base)
+- **Backend (`api/crm_comunicaciones_api.pl`) y Vista (`views/crm_comunicaciones.pl`, `js/crm_comunicaciones.js`)**:
+  - Auto-siembra idempotente de las **11 plantillas base** en `dat/crm/crm_plantillas.dat` (`BIENVENIDA`, `ACTIVACION`, `CONFIRMACION_PAGO`, `PROXIMO_VENCIMIENTO`, `RECORDATORIO_PAGO`, `PAGO_VENCIDO`, `AVISO_SUSPENSION`, `SERVICIO_SUSPENDIDO`, `REACTIVACION`, `RENOVACION_EXITOSA`, `CANCELACION`), todas editables en vivo.
+  - Motor de variables dinámicas (`{{CLIENTE}}`, `{{CONTACTO}}`, `{{PLAN}}`, `{{PRODUCTO}}`, `{{IMPORTE}}`, `{{SALDO_PENDIENTE}}`, `{{FECHA_VENCIMIENTO}}`, `{{DIAS_GRACIA}}`, `{{FOLIO_PAGO}}`, `{{EJECUTIVO}}`) con **Vista Previa WYSIWYG** en el compositor.
+  - Despacho real SMTP/Sendmail (`MIME::Lite`, `From => notificaciones@ospulso.com`, asunto RFC-2047 UTF-8) aislado 100% en `dat/crm/crm_comunicaciones_log.dat` (jamás contamina `dat/historial_correos.dat` clínico), con `Fallback Local` (`mailto:` + WhatsApp Web) en XAMPP sin SMTP y botón de **Reintento**.
+  - Aviso visual en compositor para Tenants Productivos en **Modo Satélite** (`#723800` / `#965257`), garantizando que solo reciban envíos manuales trazables.
+
+---
+
+## 9. Roadmap de Fases
 | Fase | Alcance | Estado |
 | :--- | :--- | :--- |
 | **Fase 0** | Bóveda aislada `/dat/crm/`, `utils/crm_saas_core.pm`, RBAC, menú lateral `#c-ventas`, dock móvil, CSS responsivo y wireframe navegable (`views/crm_saas_hub.pl`) | **Completada** |
@@ -94,5 +103,6 @@ Todas las tablas planas del nuevo CRM viven exclusivamente bajo **`dat/crm/`** (
 | **Fase 2 (P0)** | Gestor de Suscripciones 1:N (`views/crm_suscripciones.pl`) con ciclo de vida, renovaciones, cambios de plan, gracia/excepciones y estados calculados | **Completada** |
 | **Fase 3 (P0)** | Cobranza SaaS aislada (`views/crm_cobranza.pl`), parcialidades, saldos a favor, comprobante PDF WYSIWYG (`api/imprimir_comprobante_crm_api.pl`) y registro fiscal documental (hardcode sin PAC) | **Completada** |
 | **Fase 4 (P0)** | Dashboard Comercial en vivo (`views/crm_dashboard.pl`, `api/crm_dashboard_api.pl`, `js/crm_dashboard.js`) con KPIs, MRR/ARR y 6 alertas accionables | **Completada** |
-| **Fase 5 (P0)** | Comunicaciones (`utils/mail_utils.pl`), 11 plantillas, automatización Cron Dry-Run y Controlador de Acceso SaaS (evaluando `db_manager.pm` solo con autorización explícita) | Pendiente |
+| **Fase 5A (P0)** | Comunicaciones CRM (`views/crm_comunicaciones.pl`, `api/crm_comunicaciones_api.pl`, `js/crm_comunicaciones.js`), 11 plantillas editables, vista previa WYSIWYG y bitácora aislada | **Completada** |
+| **Fase 5B–5D (P0)** | Configuración CRM + Cron Dry-Run idempotente (5B), Controlador de Acceso Modo Shadow (5C) y conexión quirúrgica opcional con `db_manager.pm` (5D) | En progreso por sub-fases |
 | **Fase 6 (P1/P2)** | Atención a Clientes (`views/crm_tickets.pl`), 10 Reportes Gerenciales (`views/crm_reportes.pl`) y QA Multi-Rol | Pendiente |
