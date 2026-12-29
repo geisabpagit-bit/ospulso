@@ -47,12 +47,22 @@ Todas las tablas planas del nuevo CRM viven exclusivamente bajo **`dat/crm/`** (
 
 ---
 
-## 5. Roadmap de Fases
+## 5. Especificación Operativa — Fase 2 (Gestor de Suscripciones 1:N y Ciclo de Vida)
+- **Backend (`api/crm_suscripciones_api.pl`) y Vista (`views/crm_suscripciones.pl`, `js/crm_suscripciones.js`)**:
+  - Unidad operativa principal **1:N** (`dat/crm/crm_suscripciones.dat`): un cliente puede contratar múltiples productos y planes con periodicidad, precio, descuento, vencimiento y política de renovación independientes.
+  - **Estados persistidos vs. calculados**: `Pendiente`, `Activa`, `Vencida`, `Suspendida`, `Cancelada`, `Finalizada` + cálculo dinámico en tiempo real de **`Por vencer`** y **`En gracia`** vía `calcular_estado_suscripcion()`.
+  - **Separación Estado Administrativo vs. Estado Técnico de Acceso**: las operaciones sensibles (`suspend`, `reactivate`, `cancel`) exigen categoría + motivo auditable, validan la bandera `EXCEPCION_NO_BLOQUEAR`, registran la solicitud `solicitada` en `dat/crm/crm_access_log.dat` y preservan `dat/negocios.dat` completamente intacto (blindado).
+  - **Renovación desacoplada del pago**: `action=renew` extiende periodo y ofrece la opción de emitir el cargo correspondiente en `dat/crm/crm_cargos.dat`, sin confundir renovación con pago.
+  - **Cambios de plan y tolerancia de gracia**: modales dedicados (`change_plan`, `grant_grace`), exportación DataTables Server-Side AJAX, deep-linking (`?cliente=CLI-XXXX`, `?estado=...`, `&nuevo=1`) y **Drawer lateral de detalle** con historial de auditoría.
+
+---
+
+## 6. Roadmap de Fases
 | Fase | Alcance | Estado |
 | :--- | :--- | :--- |
 | **Fase 0** | Bóveda aislada `/dat/crm/`, `utils/crm_saas_core.pm`, RBAC, menú lateral `#c-ventas`, dock móvil, CSS responsivo y wireframe navegable (`views/crm_saas_hub.pl`) | **Completada** |
 | **Fase 1 (P0)** | Catálogo de Productos y Planes (`views/crm_planes.pl`), Clientes/Prospectos Server-Side (`views/crm_clientes.pl`) y Expediente 360° (`views/crm_expediente.pl`) | **Completada** |
-| **Fase 2 (P0)** | Gestor de Suscripciones 1:N (`views/crm_suscripciones.pl`) con ciclo de vida, renovaciones y estados calculados | Pendiente |
+| **Fase 2 (P0)** | Gestor de Suscripciones 1:N (`views/crm_suscripciones.pl`) con ciclo de vida, renovaciones, cambios de plan, gracia/excepciones y estados calculados | **Completada** |
 | **Fase 3 (P0)** | Cobranza SaaS aislada (`views/crm_cobranza.pl`), parcialidades, saldos a favor, comprobante PDF WYSIWYG y registro fiscal documental (hardcode sin PAC) | Pendiente |
 | **Fase 4 (P0)** | Dashboard Comercial en vivo (`views/crm_dashboard.pl`) con KPIs, MRR/ARR y alertas accionables | Pendiente |
 | **Fase 5 (P0)** | Comunicaciones (`utils/mail_utils.pl`), 11 plantillas, automatización Cron Dry-Run y Controlador de Acceso SaaS (evaluando `db_manager.pm` solo con autorización explícita) | Pendiente |

@@ -233,7 +233,7 @@ HTML
 my @NAV_ORDER = (
     ['clientes',       'bi-building-check',       'Clientes',           'crm_clientes.pl'],
     ['planes',         'bi-layers-fill',          'Planes',             'crm_planes.pl'],
-    ['suscripciones',  'bi-arrow-repeat',         'Suscripciones',      'crm_saas_hub.pl?mod=suscripciones'],
+    ['suscripciones',  'bi-arrow-repeat',         'Suscripciones',      'crm_suscripciones.pl'],
     ['cobranza',       'bi-cash-coin',            'Cobranza',           'crm_saas_hub.pl?mod=cobranza'],
     ['comunicaciones', 'bi-envelope-check-fill',  'Comunicaciones',     'crm_saas_hub.pl?mod=comunicaciones'],
     ['tickets',        'bi-life-preserver',       'Atenci&oacute;n',    'crm_saas_hub.pl?mod=tickets'],
@@ -335,7 +335,7 @@ if ($mod eq 'dashboard') {
                 <span class="crm-sem-badge crm-sem-gris"><i class="bi bi-hand-index-thumb"></i>Cada tarjeta abre su vista filtrada</span>
             </div>
             <div class="crm-alert-grid">
-                <a href="crm_saas_hub.pl?mod=suscripciones" class="crm-alert-card alert-amarillo">
+                <a href="crm_suscripciones.pl?estado=Por%20vencer" class="crm-alert-card alert-amarillo">
                     <div>
                         <div class="fw-bold small">Vencimientos pr&oacute;ximos</div>
                         <div class="text-muted small">Umbral: $cfg_crm->{UMBRAL_POR_VENCER} d&iacute;as</div>
@@ -356,7 +356,7 @@ if ($mod eq 'dashboard') {
                     </div>
                     <span class="crm-alert-count">0</span>
                 </a>
-                <a href="crm_saas_hub.pl?mod=suscripciones" class="crm-alert-card alert-naranja">
+                <a href="crm_suscripciones.pl?estado=Suspendida" class="crm-alert-card alert-naranja">
                     <div>
                         <div class="fw-bold small">Suspensiones / Reactivaciones</div>
                         <div class="text-muted small">Operaciones pendientes de confirmar</div>

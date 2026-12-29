@@ -218,7 +218,7 @@ HTML
             <i class="bi bi-briefcase-fill"></i>
             <span>Tenants</span>
         </a>
-        <a href="crm_saas_hub.pl?mod=suscripciones" class="main-tab-item @{[$active eq 'crm_suscripciones' ? 'active' : '']}" title="Suscripciones">
+        <a href="crm_suscripciones.pl" class="main-tab-item @{[$active eq 'crm_suscripciones' ? 'active' : '']}" title="Suscripciones">
             <i class="bi bi-arrow-repeat"></i>
             <span>Planes</span>
         </a>

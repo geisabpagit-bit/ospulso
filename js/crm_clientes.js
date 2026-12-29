@@ -192,7 +192,7 @@
                             + (CAN_UPDATE ? '<li><button type="button" class="dropdown-item py-1 js-edit-cli" data-id="' + cid + '"><i class="bi bi-pencil-fill text-teal me-2"></i>Editar cliente</button></li>' : '')
                             + '    <li><hr class="dropdown-divider my-1"></li>'
                             + '    <li><a class="dropdown-item py-1" href="' + urlExp + '#tab-suscripciones"><i class="bi bi-arrow-repeat text-success me-2"></i>Ver suscripciones</a></li>'
-                            + '    <li><a class="dropdown-item py-1" href="crm_saas_hub.pl?mod=suscripciones&cliente=' + encodeURIComponent(row.ID_CLIENTE) + '"><i class="bi bi-plus-circle text-success me-2"></i>Nueva suscripci&oacute;n</a></li>'
+                            + '    <li><a class="dropdown-item py-1" href="crm_suscripciones.pl?cliente=' + encodeURIComponent(row.ID_CLIENTE) + '&nuevo=1"><i class="bi bi-plus-circle text-success me-2"></i>Nueva suscripci&oacute;n</a></li>'
                             + '    <li><a class="dropdown-item py-1" href="' + urlExp + '#tab-cobranza"><i class="bi bi-wallet2 text-warning me-2"></i>Estado de cuenta</a></li>'
                             + '    <li><a class="dropdown-item py-1" href="crm_saas_hub.pl?mod=cobranza&cliente=' + encodeURIComponent(row.ID_CLIENTE) + '"><i class="bi bi-cash-coin text-warning me-2"></i>Registrar pago</a></li>'
                             + '    <li><hr class="dropdown-divider my-1"></li>'

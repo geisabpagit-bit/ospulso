@@ -278,7 +278,7 @@ print <<HTML;
                 <div class="card-body p-3">
                     <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
                         <h6 class="fw-bold text-navy mb-0"><i class="bi bi-arrow-repeat text-teal me-2"></i>Suscripciones Contratadas (1:N)</h6>
-                        <a href="crm_saas_hub.pl?mod=suscripciones&cliente=$id_esc" class="btn btn-sm btn-blue-deep rounded-pill px-3 fw-bold crm-mobile-touch-btn"><i class="bi bi-plus-circle me-1"></i>Gestionar en Suscripciones</a>
+                        <a href="crm_suscripciones.pl?cliente=$id_esc&nuevo=1" class="btn btn-sm btn-blue-deep rounded-pill px-3 fw-bold crm-mobile-touch-btn"><i class="bi bi-plus-circle me-1"></i>Nueva / Gestionar Suscripciones</a>
                     </div>
                     <div class="table-responsive">
                         <table class="table table-diamond w-100 m-0 border-0">
