@@ -117,6 +117,10 @@ if ($mod eq 'comunicaciones') {
     print $q->redirect(-uri => $uri);
     exit;
 }
+if ($mod eq 'config') {
+    print $q->redirect(-uri => 'crm_configuracion.pl');
+    exit;
+}
 my $meta = $MODULOS_META{$mod};
 
 # Guardia RBAC Híbrida (5 parámetros)

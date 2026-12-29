@@ -866,7 +866,8 @@ HTML
             { key => 'crm_cobranza',       href => 'crm_cobranza.pl',                  icon => 'bi-cash-coin text-warning',          label => 'Cobranza y Fact.',      badge => $badge_cobr },
             { key => 'crm_comunicaciones', href => 'crm_comunicaciones.pl',            icon => 'bi-envelope-check-fill text-teal',   label => 'Comunicaciones',        badge => '' },
             { key => 'crm_tickets',        href => 'crm_saas_hub.pl?mod=tickets',        icon => 'bi-life-preserver text-primary',     label => 'Atenci&oacute;n Clientes', badge => $badge_tkts },
-            { key => 'crm_reportes',       href => 'crm_saas_hub.pl?mod=reportes',       icon => 'bi-graph-up-arrow text-secondary',   label => 'Reportes y Config.',    badge => '' },
+            { key => 'crm_reportes',       href => 'crm_saas_hub.pl?mod=reportes',       icon => 'bi-graph-up-arrow text-secondary',   label => 'Reportes Gerenciales',  badge => '' },
+            { key => 'crm_config',         href => 'crm_configuracion.pl',               icon => 'bi-sliders2 text-teal',              label => 'Config. &amp; Cron',    badge => '' },
         );
 
         my $crm_saas_html = '';

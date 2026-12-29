@@ -1,0 +1,287 @@
+#!/usr/bin/perl
+use cPanelUserConfig;
+use strict;
+use warnings;
+use utf8;
+use CGI;
+use CGI::Carp qw(fatalsToBrowser);
+use FindBin;
+use File::Spec;
+use POSIX qw(strftime);
+use open qw(:std :utf8);
+
+use lib "$FindBin::Bin/..";
+require File::Spec->catfile($FindBin::Bin, '..', 'auth', 'check_session.pl');
+require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'permisos_utils.pl');
+require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'sub_header.pl');
+require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'sub_sidebar.pl');
+require File::Spec->catfile($FindBin::Bin, '..', 'utils', 'sub_bottom_nav.pl');
+use utils::crm_saas_core qw(asegurar_repositorio_crm validar_acceso_crm);
+
+my $sd = check_session();
+my $q  = $sd->{q};
+
+unless ($sd->{session_ok}) {
+    print $q->header(-status => '302 Found', -location => '../index.html');
+    exit;
+}
+
+my $usuario   = $sd->{usuario} // 'Usuario';
+my $role      = $sd->{role} // '';
+my $is_global = ($role eq 'Administrador Global') ? 1 : 0;
+
+my ($ok_rbac, $msg_rbac) = validar_acceso_crm($sd, 'crm_config', 'R');
+unless ($ok_rbac) {
+    render_acceso_denegado(
+        q             => $q,
+        usuario       => $usuario,
+        role          => $role,
+        mensaje       => $msg_rbac,
+        rol_requerido => 'Administrador Global'
+    );
+    exit;
+}
+
+asegurar_repositorio_crm();
+
+my $hoy = strftime('%Y-%m-%d', localtime);
+
+sub _esc {
+    my ($v) = @_;
+    $v //= '';
+    $v =~ s/&/&amp;/g;
+    $v =~ s/"/&quot;/g;
+    $v =~ s/</&lt;/g;
+    $v =~ s/>/&gt;/g;
+    return $v;
+}
+
+my $hoy_esc = _esc($hoy);
+
+my $btn_simular_hdr = $is_global
+    ? qq{<button type="button" class="btn-tier1-reservar crm-mobile-touch-btn" id="btnSimularCronHdr"><i class="bi bi-play-circle-fill"></i><span>Simular Cron (Dry-Run)</span></button>}
+    : '';
+
+my $btn_guardar_cfg = $is_global
+    ? qq{<button type="submit" class="btn btn-sm btn-blue-deep rounded-pill px-4 fw-semibold crm-mobile-touch-btn"><i class="bi bi-check2-circle me-1"></i>Guardar Configuraci&oacute;n</button>}
+    : qq{<span class="small text-muted"><i class="bi bi-lock me-1"></i>Modo solo lectura (edici&oacute;n exclusiva Administrador Global)</span>};
+
+my $btn_limpiar_dry = $is_global
+    ? qq{<button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3" id="btnLimpiarDryRuns"><i class="bi bi-eraser me-1"></i>Limpiar Simulaciones QA</button>}
+    : '';
+
+print $q->header(
+    -type          => 'text/html',
+    -charset       => 'UTF-8',
+    -cache_control => 'no-store, no-cache, must-revalidate, max-age=0',
+    -pragma        => 'no-cache'
+);
+
+render_header(
+    usuario     => $usuario,
+    role        => $role,
+    titulo      => 'Configuración y Motor Cron • CRM SaaS',
+    skip_header => 1
+);
+
+utils::sub_sidebar::render_sidebar(
+    role          => $role,
+    usuario       => $usuario,
+    pagina_actual => 'crm_config'
+);
+
+print <<HTML;
+<div id="crmConfigApp"
+     class="content-wrapper container-mobile-flush crm-saas-root p-1 p-md-3"
+     data-api-url="../api/crm_config_api.pl"
+     data-worker-url="../api/cron_crm_saas_worker.pl"
+     data-is-global="$is_global"
+     data-hoy="$hoy_esc">
+
+    <!-- ENCABEZADO EJECUTIVO 3-TIER -->
+    <header class="agenda-header agenda-header-two-tier crm-header-three-tier mb-3">
+        <div class="agenda-toolbar-tier1">
+            <div class="container-fluid px-1 px-md-2 d-flex align-items-center justify-content-between gap-2 flex-wrap">
+                <div class="tier1-context-title">
+                    <span class="tier1-context-icon"><i class="bi bi-sliders2"></i></span>
+                    <span>Configuraci&oacute;n CRM &amp; Motor Cron</span>
+                    <span class="opacity-50 d-none d-sm-inline">&bull;</span>
+                    <span class="tier1-enabled-badge d-none d-md-inline-flex" id="hdrModoBadge"><i class="bi bi-shield-check me-1"></i>Dry-Run Seguro</span>
+                </div>
+                <div class="d-flex align-items-center gap-2 ms-auto flex-wrap">
+                    $btn_simular_hdr
+                    <button type="button" class="btn-tier1-config crm-mobile-touch-btn" id="btnRecargarConfig">
+                        <i class="bi bi-arrow-clockwise"></i><span class="d-none d-sm-inline">Actualizar</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <div class="agenda-toolbar-tier2">
+            <div class="container-fluid px-1 px-md-2">
+                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 w-100">
+                    <div class="tier2-view-group" role="group" id="cfgVistaPills">
+                        <button type="button" class="btn-view-toggle btn-crm-filter-pill active" data-vista="parametros"><i class="bi bi-gear me-1"></i>Par&aacute;metros y Blindaje Sat&eacute;lite</button>
+                        <button type="button" class="btn-view-toggle btn-crm-filter-pill" data-vista="cron"><i class="bi bi-robot me-1"></i>Simulador y Bit&aacute;cora Cron <span class="pill-count" id="cntRunsAll">0</span></button>
+                    </div>
+
+                    <div class="tier2-view-group d-none" role="group" id="runsEstadoPills">
+                        <button type="button" class="btn-view-toggle btn-crm-filter-pill active" data-estado="ALL">Todos</button>
+                        <button type="button" class="btn-view-toggle btn-crm-filter-pill" data-estado="SIMULADO">Simulados <span class="pill-count" id="cntRunsSim">0</span></button>
+                        <button type="button" class="btn-view-toggle btn-crm-filter-pill" data-estado="OMITIDO_SATELITE">Sat&eacute;lite <span class="pill-count" id="cntRunsSat">0</span></button>
+                        <button type="button" class="btn-view-toggle btn-crm-filter-pill" data-estado="EJECUTADO">Ejecutados <span class="pill-count" id="cntRunsEje">0</span></button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="agenda-toolbar-tier3">
+            <div class="container-fluid px-1 px-md-2">
+                <div class="tier3-kpi-strip">
+                    <div class="tier3-kpi-group">
+                        <span class="tier3-kpi-chip"><i class="bi bi-shield-lock-fill text-primary"></i>Blindados Inmutables: <strong>#723800, #965257</strong></span>
+                        <span class="tier3-kpi-chip"><i class="bi bi-play-circle-fill text-teal"></i>Simulaciones: <span class="kpi-accent" id="kpiRunsSim">0</span></span>
+                        <span class="tier3-kpi-chip"><i class="bi bi-shield-exclamation text-warning"></i>Omitidos Sat&eacute;lite: <strong id="kpiRunsSat">0</strong></span>
+                        <span class="tier3-kpi-chip"><i class="bi bi-hdd-network text-secondary"></i>Sync negocios.dat: <strong>OFF (Shadow)</strong></span>
+                    </div>
+                    <span class="small text-muted d-none d-lg-inline"><i class="bi bi-lock-fill text-teal me-1"></i>Cero impacto en login/sesiones durante Gate 5B</span>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- PANEL 1: PARÁMETROS Y BLINDAJE SATÉLITE -->
+    <div id="panelCfgParametros">
+        <div class="row g-3 mb-4">
+            <div class="col-lg-8">
+                <section class="card card-mobile-flush shadow-sm crm-saas-card h-100">
+                    <div class="card-body p-3">
+                        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                            <h6 class="fw-bold text-navy mb-0"><i class="bi bi-sliders text-teal me-2"></i>Reglas del Ciclo SaaS y Automatizaci&oacute;n</h6>
+                            <span class="small text-muted">Persistencia: <code>dat/crm/crm_config.dat</code></span>
+                        </div>
+                        <form id="formCrmConfig">
+                            <input type="hidden" name="action" value="save_config">
+                            <div class="row g-3">
+                                <div class="col-md-4">
+                                    <label class="form-label-compact" for="cfg_umbral_pv">Umbral "Por vencer" (d&iacute;as) *</label>
+                                    <input type="number" min="1" max="90" class="form-control form-control-compact" id="cfg_umbral_pv" name="UMBRAL_POR_VENCER" required>
+                                </div>
+                                <div class="col-md-4">
+                                    <label class="form-label-compact" for="cfg_gracia">D&iacute;as de Gracia Default *</label>
+                                    <input type="number" min="0" max="60" class="form-control form-control-compact" id="cfg_gracia" name="DIAS_GRACIA_DEFAULT" required>
+                                </div>
+                                <div class="col-md-4">
+                                    <label class="form-label-compact" for="cfg_max_env">Tope Env&iacute;os / Corrida *</label>
+                                    <input type="number" min="1" max="500" class="form-control form-control-compact" id="cfg_max_env" name="MAX_ENVIOS_CORRIDA" required>
+                                </div>
+
+                                <div class="col-md-6">
+                                    <label class="form-label-compact" for="cfg_reglas">Reglas de Aviso (d&iacute;as relativos a vencimiento) *</label>
+                                    <input type="text" class="form-control form-control-compact font-monospace" id="cfg_reglas" name="REGLAS_AVISO_DIAS" required placeholder="-15,-7,-3,0,+3,+7,+10">
+                                    <small class="text-muted">Negativos = antes de vencer; <code>0</code> = d&iacute;a l&iacute;mite; positivos = d&iacute;as de atraso.</small>
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="form-label-compact" for="cfg_reply_to">Correo Reply-To Comercial (Opcional)</label>
+                                    <input type="email" class="form-control form-control-compact" id="cfg_reply_to" name="REPLY_TO_COMERCIAL" placeholder="ventas\@ospulso.com">
+                                </div>
+
+                                <div class="col-md-4">
+                                    <label class="form-label-compact" for="cfg_dry_run">Modo del Motor Cron *</label>
+                                    <select class="form-select form-control-compact" id="cfg_dry_run" name="CRON_DRY_RUN">
+                                        <option value="1">1 — Dry-Run (Simulaci&oacute;n segura)</option>
+                                        <option value="0">0 — Activo (Solo no-sat&eacute;lite)</option>
+                                    </select>
+                                </div>
+                                <div class="col-md-4">
+                                    <label class="form-label-compact" for="cfg_sync_neg">Sync Acceso &rarr; negocios.dat</label>
+                                    <input type="text" class="form-control form-control-compact bg-light" id="cfg_sync_neg" value="0 — Shadow Mode (Gate 5D)" readonly>
+                                </div>
+                                <div class="col-md-4">
+                                    <label class="form-label-compact" for="cfg_satelites">Tenants Modo Sat&eacute;lite</label>
+                                    <input type="text" class="form-control form-control-compact font-monospace" id="cfg_satelites" name="TENANTS_MODO_SATELITE" placeholder="723800,965257">
+                                    <small class="text-muted"><code>723800</code> y <code>965257</code> siempre quedan blindados.</small>
+                                </div>
+                            </div>
+                            <div class="d-flex justify-content-end align-items-center mt-3 pt-2 border-top">
+                                $btn_guardar_cfg
+                            </div>
+                        </form>
+                    </div>
+                </section>
+            </div>
+
+            <div class="col-lg-4">
+                <section class="card card-mobile-flush shadow-sm crm-saas-card h-100">
+                    <div class="card-body p-3 d-flex flex-column gap-2">
+                        <h6 class="fw-bold text-navy mb-0"><i class="bi bi-shield-lock-fill text-teal me-2"></i>Mapa de Protecci&oacute;n de Tenants</h6>
+                        <p class="small text-muted mb-1">Lectura directa de <code>dat/negocios.dat</code> (solo lectura). Los tenants marcados como <strong>Sat&eacute;lite Blindado</strong> nunca son tocados por Cron ni Hard Delete.</p>
+                        <div id="cfgListaTenants" class="d-flex flex-column gap-2 small">
+                            <div class="text-muted">Cargando organizaciones...</div>
+                        </div>
+                    </div>
+                </section>
+            </div>
+        </div>
+    </div>
+
+    <!-- PANEL 2: SIMULADOR Y BITÁCORA CRON -->
+    <div id="panelCfgCron" class="d-none">
+        <section class="card card-mobile-flush shadow-sm crm-saas-card mb-3">
+            <div class="card-body p-3">
+                <div class="row g-2 align-items-end">
+                    <div class="col-md-4">
+                        <label class="form-label-compact" for="sim_fecha">Fecha Simulada para Prueba Dry-Run</label>
+                        <input type="date" class="form-control form-control-compact" id="sim_fecha" value="$hoy_esc">
+                        <small class="text-muted">Ej: prueba <code>2027-01-22</code> (-7 d&iacute;as) sin alterar reloj ni suscripciones reales.</small>
+                    </div>
+                    <div class="col-md-8 d-flex flex-wrap gap-2 justify-content-md-end align-items-center">
+                        $btn_limpiar_dry
+                        <button type="button" class="btn btn-sm btn-blue-deep rounded-pill px-4 fw-semibold crm-mobile-touch-btn" id="btnEjecutarSimulacion">
+                            <i class="bi bi-play-circle-fill me-1"></i>Ejecutar Simulaci&oacute;n Dry-Run
+                        </button>
+                    </div>
+                </div>
+                <div id="simResultadoBanner" class="mt-3 d-none"></div>
+            </div>
+        </section>
+
+        <section class="card card-mobile-flush shadow-sm mb-4 crm-saas-card">
+            <div class="card-body p-2 p-md-3">
+                <div class="crm-saas-table-wrap">
+                    <table id="tablaCrmRuns" class="table table-diamond crm-saas-table w-100 m-0 border-0">
+                        <thead>
+                            <tr>
+                                <th>FOLIO / FECHA</th>
+                                <th>SUSCRIPCI&Oacute;N / CLIENTE</th>
+                                <th>REGLA / PLANTILLA</th>
+                                <th>LLAVE IDEMPOTENCIA</th>
+                                <th>MODO / ESTADO</th>
+                                <th>DETALLE</th>
+                            </tr>
+                        </thead>
+                        <tbody></tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+    </div>
+</div>
+HTML
+
+utils::sub_sidebar::render_sidebar_footer();
+
+print <<HTML;
+<link rel="stylesheet" href="https://cdn.datatables.net/1.13.7/css/dataTables.bootstrap5.min.css">
+<script src="https://cdn.datatables.net/1.13.7/js/jquery.dataTables.min.js"></script>
+<script src="https://cdn.datatables.net/1.13.7/js/dataTables.bootstrap5.min.js"></script>
+<script src="../js/crm_configuracion.js?v=$^T"></script>
+HTML
+
+render_bottom_nav('crm_config');
+
+print <<HTML;
+</body>
+</html>
+HTML
+1;

@@ -86,12 +86,15 @@ Todas las tablas planas del nuevo CRM viven exclusivamente bajo **`dat/crm/`** (
 
 ---
 
-## 8. Especificación Operativa — Fase 5 (Sub-Fase 5A: Comunicaciones y 11 Plantillas Base)
-- **Backend (`api/crm_comunicaciones_api.pl`) y Vista (`views/crm_comunicaciones.pl`, `js/crm_comunicaciones.js`)**:
+## 8. Especificación Operativa — Fase 5 (Sub-Fases 5A y 5B)
+- **Sub-Fase 5A — Comunicaciones y 11 Plantillas Base (`api/crm_comunicaciones_api.pl`, `views/crm_comunicaciones.pl`, `js/crm_comunicaciones.js`)**:
   - Auto-siembra idempotente de las **11 plantillas base** en `dat/crm/crm_plantillas.dat` (`BIENVENIDA`, `ACTIVACION`, `CONFIRMACION_PAGO`, `PROXIMO_VENCIMIENTO`, `RECORDATORIO_PAGO`, `PAGO_VENCIDO`, `AVISO_SUSPENSION`, `SERVICIO_SUSPENDIDO`, `REACTIVACION`, `RENOVACION_EXITOSA`, `CANCELACION`), todas editables en vivo.
   - Motor de variables dinámicas (`{{CLIENTE}}`, `{{CONTACTO}}`, `{{PLAN}}`, `{{PRODUCTO}}`, `{{IMPORTE}}`, `{{SALDO_PENDIENTE}}`, `{{FECHA_VENCIMIENTO}}`, `{{DIAS_GRACIA}}`, `{{FOLIO_PAGO}}`, `{{EJECUTIVO}}`) con **Vista Previa WYSIWYG** en el compositor.
   - Despacho real SMTP/Sendmail (`MIME::Lite`, `From => notificaciones@ospulso.com`, asunto RFC-2047 UTF-8) aislado 100% en `dat/crm/crm_comunicaciones_log.dat` (jamás contamina `dat/historial_correos.dat` clínico), con `Fallback Local` (`mailto:` + WhatsApp Web) en XAMPP sin SMTP y botón de **Reintento**.
   - Aviso visual en compositor para Tenants Productivos en **Modo Satélite** (`#723800` / `#965257`), garantizando que solo reciban envíos manuales trazables.
+- **Sub-Fase 5B — Configuración CRM y Motor Cron Idempotente Dry-Run (`api/crm_config_api.pl`, `api/cron_crm_saas_worker.pl`, `views/crm_configuracion.pl`, `js/crm_configuracion.js`)**:
+  - Panel de reglas (`UMBRAL_POR_VENCER`, `DIAS_GRACIA_DEFAULT`, `REGLAS_AVISO_DIAS = -15,-7,-3,0,+3,+7,+10`, `CRON_DRY_RUN = 1` por defecto, `SYNC_ACCESO_NEGOCIOS = 0` bloqueado en Shadow Mode, `MAX_ENVIOS_CORRIDA`, `REPLY_TO_COMERCIAL`) y mapa en solo-lectura de protección de tenants (`#723800` y `#965257` blindados inmutables).
+  - Worker Cron ejecutable vía Web (`Administrador Global`) o CLI (`perl api/cron_crm_saas_worker.pl --dry-run --fecha=YYYY-MM-DD`) con llave de idempotencia anti-duplicados `YYYY-MM-DD|ID_SUSCRIPCION|REGLA_<D>` en `dat/crm/crm_automation_runs.dat`, exclusión inmutable `OMITIDO_SATELITE` para `#723800`/`#965257`, respeto a `EXCEPCION_NO_BLOQUEAR` y selector de **Fecha Simulada** para pruebas Dry-Run sin alterar datos reales.
 
 ---
 
@@ -104,5 +107,6 @@ Todas las tablas planas del nuevo CRM viven exclusivamente bajo **`dat/crm/`** (
 | **Fase 3 (P0)** | Cobranza SaaS aislada (`views/crm_cobranza.pl`), parcialidades, saldos a favor, comprobante PDF WYSIWYG (`api/imprimir_comprobante_crm_api.pl`) y registro fiscal documental (hardcode sin PAC) | **Completada** |
 | **Fase 4 (P0)** | Dashboard Comercial en vivo (`views/crm_dashboard.pl`, `api/crm_dashboard_api.pl`, `js/crm_dashboard.js`) con KPIs, MRR/ARR y 6 alertas accionables | **Completada** |
 | **Fase 5A (P0)** | Comunicaciones CRM (`views/crm_comunicaciones.pl`, `api/crm_comunicaciones_api.pl`, `js/crm_comunicaciones.js`), 11 plantillas editables, vista previa WYSIWYG y bitácora aislada | **Completada** |
-| **Fase 5B–5D (P0)** | Configuración CRM + Cron Dry-Run idempotente (5B), Controlador de Acceso Modo Shadow (5C) y conexión quirúrgica opcional con `db_manager.pm` (5D) | En progreso por sub-fases |
+| **Fase 5B (P0)** | Configuración CRM (`views/crm_configuracion.pl`, `api/crm_config_api.pl`) + Motor Cron Dry-Run idempotente (`api/cron_crm_saas_worker.pl`) con blindaje satélite `#723800`/`#965257` | **Completada** |
+| **Fase 5C–5D (P0)** | Controlador de Acceso SaaS en Modo Shadow (5C) y conexión quirúrgica opcional con `db_manager.pm` bajo Go/No-Go expreso (5D) | Pendiente |
 | **Fase 6 (P1/P2)** | Atención a Clientes (`views/crm_tickets.pl`), 10 Reportes Gerenciales (`views/crm_reportes.pl`) y QA Multi-Rol | Pendiente |

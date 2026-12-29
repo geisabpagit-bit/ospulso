@@ -1,0 +1,284 @@
+/* ============================================================================
+   OSpulso CRM SaaS — Sub-Fase 5B: Configuración y Monitor Cron Dry-Run
+   (js/crm_configuracion.js) — Parámetros, Blindaje Satélite y Simulador
+   ============================================================================ */
+(function () {
+    'use strict';
+
+    var root = document.getElementById('crmConfigApp');
+    if (!root) return;
+
+    var API_URL    = root.dataset.apiUrl || '../api/crm_config_api.pl';
+    var WORKER_URL = root.dataset.workerUrl || '../api/cron_crm_saas_worker.pl';
+    var IS_GLOBAL  = root.dataset.isGlobal === '1';
+
+    var dtRuns       = null;
+    var estadoFiltro = 'ALL';
+
+    function esc(v) {
+        return String(v == null ? '' : v)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
+    function badgeHtml(b, fallback) {
+        var obj = b || { clase: 'crm-sem-gris', icono: 'bi-dash-circle-fill', texto: fallback || 'N/A' };
+        return '<span class="crm-sem-badge ' + esc(obj.clase) + '"><i class="bi ' + esc(obj.icono) + '"></i>' + esc(obj.texto) + '</span>';
+    }
+
+    function switchVista(v) {
+        document.querySelectorAll('#cfgVistaPills .btn-crm-filter-pill').forEach(function (b) {
+            b.classList.toggle('active', b.getAttribute('data-vista') === v);
+        });
+        document.getElementById('panelCfgParametros').classList.toggle('d-none', v !== 'parametros');
+        document.getElementById('panelCfgCron').classList.toggle('d-none', v !== 'cron');
+        document.getElementById('runsEstadoPills').classList.toggle('d-none', v !== 'cron');
+        if (v === 'cron') {
+            if (!dtRuns) initRunsTable();
+            else dtRuns.ajax.reload(null, false);
+        }
+    }
+
+    function cargarConfig() {
+        fetch(API_URL + '?action=get_config', { credentials: 'same-origin' })
+            .then(function (r) { return r.json(); })
+            .then(function (res) {
+                if (res.status !== 'success') return;
+                var c = res.config || {};
+                document.getElementById('cfg_umbral_pv').value = c.UMBRAL_POR_VENCER || '15';
+                document.getElementById('cfg_gracia').value    = c.DIAS_GRACIA_DEFAULT || '5';
+                document.getElementById('cfg_max_env').value   = c.MAX_ENVIOS_CORRIDA || '25';
+                document.getElementById('cfg_reglas').value    = c.REGLAS_AVISO_DIAS || '-15,-7,-3,0,+3,+7,+10';
+                document.getElementById('cfg_reply_to').value  = c.REPLY_TO_COMERCIAL || '';
+                document.getElementById('cfg_dry_run').value   = c.CRON_DRY_RUN === '0' ? '0' : '1';
+                document.getElementById('cfg_satelites').value = c.TENANTS_MODO_SATELITE || '723800,965257';
+
+                var hdrB = document.getElementById('hdrModoBadge');
+                if (hdrB) {
+                    hdrB.innerHTML = c.CRON_DRY_RUN === '0'
+                        ? '<i class="bi bi-broadcast me-1"></i>Cron Activo (No-Sat&eacute;lite)'
+                        : '<i class="bi bi-shield-check me-1"></i>Dry-Run Seguro';
+                }
+
+                if (!IS_GLOBAL) {
+                    document.querySelectorAll('#formCrmConfig input, #formCrmConfig select').forEach(function (el) {
+                        el.disabled = true;
+                    });
+                    var btnSim = document.getElementById('btnEjecutarSimulacion');
+                    if (btnSim) btnSim.disabled = true;
+                }
+
+                var st = res.run_stats || {};
+                document.getElementById('cntRunsAll').textContent = st.total || 0;
+                document.getElementById('kpiRunsSim').textContent = st.simulados || 0;
+                document.getElementById('kpiRunsSat').textContent = st.omitidos_satelite || 0;
+
+                var listEl = document.getElementById('cfgListaTenants');
+                if (listEl) {
+                    var orgs = res.organizaciones || [];
+                    if (!orgs.length) {
+                        listEl.innerHTML = '<div class="text-muted">Sin organizaciones en negocios.dat.</div>';
+                    } else {
+                        listEl.innerHTML = orgs.map(function (o) {
+                            var badge = o.es_protegido
+                                ? '<span class="crm-sem-badge crm-sem-azul"><i class="bi bi-shield-lock-fill"></i>' + (o.es_inmutable ? 'Inmutable' : 'Sat&eacute;lite') + '</span>'
+                                : '<span class="crm-sem-badge crm-sem-gris"><i class="bi bi-hdd-network"></i>CRM Nativo</span>';
+                            var sub = '#' + esc(o.id_org) + (o.clues ? (' &bull; ' + esc(o.clues)) : '') + (o.id_matriz && o.id_matriz !== '0' ? (' &bull; Suc. de #' + esc(o.id_matriz)) : '');
+                            return '<div class="border rounded-3 p-2 bg-light d-flex justify-content-between align-items-center gap-2">'
+                                + '<div class="min-w-0"><div class="text-navy fw-medium text-truncate">' + esc(o.nombre) + '</div><div class="text-muted font-monospace" style="font-size:0.72rem;">' + sub + '</div></div>'
+                                + badge + '</div>';
+                        }).join('');
+                    }
+                }
+            });
+    }
+
+    function initRunsTable() {
+        dtRuns = $('#tablaCrmRuns').DataTable({
+            processing: true,
+            serverSide: true,
+            autoWidth: false,
+            responsive: false,
+            dom: 'rt<"d-flex flex-wrap justify-content-between align-items-center gap-2 mt-3"ip>',
+            pageLength: 10,
+            language: { url: '//cdn.datatables.net/plug-ins/1.13.7/i18n/es-ES.json' },
+            ajax: {
+                url: API_URL,
+                type: 'GET',
+                data: function (d) {
+                    d.action = 'list_runs';
+                    d.estado = estadoFiltro;
+                },
+                dataSrc: function (json) {
+                    if (json.counters) {
+                        document.getElementById('cntRunsAll').textContent = json.counters.all || 0;
+                        document.getElementById('cntRunsSim').textContent = json.counters.simulados || 0;
+                        document.getElementById('cntRunsSat').textContent = json.counters.satelite || 0;
+                        document.getElementById('cntRunsEje').textContent = json.counters.ejecutados || 0;
+                        document.getElementById('kpiRunsSim').textContent = json.counters.simulados || 0;
+                        document.getElementById('kpiRunsSat').textContent = json.counters.satelite || 0;
+                    }
+                    return json.data || [];
+                }
+            },
+            columns: [
+                {
+                    data: 'ID_RUN',
+                    orderable: false,
+                    createdCell: function (td) { td.setAttribute('data-label', 'FOLIO / FECHA'); },
+                    render: function (d, t, row) {
+                        return '<div class="crm-cell-stack"><span class="crm-cell-main font-monospace">' + esc(d) + '</span><span class="crm-cell-sub font-monospace">' + esc(row.FECHA_HORA) + '</span></div>';
+                    }
+                },
+                {
+                    data: 'ID_SUSCRIPCION',
+                    orderable: false,
+                    createdCell: function (td) { td.setAttribute('data-label', 'SUSCRIPCIÓN / CLIENTE'); },
+                    render: function (d, t, row) {
+                        return '<div class="crm-cell-stack"><span class="crm-cell-main">' + esc(row.CLIENTE_NOMBRE) + '</span><span class="crm-cell-sub font-monospace">' + esc(d) + '</span></div>';
+                    }
+                },
+                {
+                    data: 'EVENTO',
+                    orderable: false,
+                    createdCell: function (td) { td.setAttribute('data-label', 'REGLA / PLANTILLA'); },
+                    render: function (d) { return '<span class="small font-monospace">' + esc(d) + '</span>'; }
+                },
+                {
+                    data: 'CLAVE_IDEMPOTENTE',
+                    orderable: false,
+                    createdCell: function (td) { td.setAttribute('data-label', 'LLAVE IDEMPOTENCIA'); },
+                    render: function (d) { return '<code class="small">' + esc(d) + '</code>'; }
+                },
+                {
+                    data: 'ESTADO',
+                    orderable: false,
+                    createdCell: function (td) { td.setAttribute('data-label', 'MODO / ESTADO'); },
+                    render: function (d, t, row) {
+                        return '<div class="crm-cell-stack"><div>' + badgeHtml(row.BADGE, d) + '</div><span class="crm-cell-sub font-monospace">' + esc(row.MODO) + '</span></div>';
+                    }
+                },
+                {
+                    data: 'DETALLE',
+                    orderable: false,
+                    createdCell: function (td) { td.setAttribute('data-label', 'DETALLE'); },
+                    render: function (d) { return '<span class="small text-secondary">' + esc(d) + '</span>'; }
+                }
+            ]
+        });
+    }
+
+    function ejecutarSimulacion() {
+        if (!IS_GLOBAL) return;
+        switchVista('cron');
+        var fecha = document.getElementById('sim_fecha')?.value || '';
+        var btn   = document.getElementById('btnEjecutarSimulacion');
+        var prev  = btn ? btn.innerHTML : '';
+        if (btn) {
+            btn.disabled = true;
+            btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Simulando...';
+        }
+
+        var fd = new FormData();
+        fd.append('dry_run', '1');
+        if (fecha) fd.append('fecha_simulada', fecha);
+
+        fetch(WORKER_URL, { method: 'POST', body: fd, credentials: 'same-origin' })
+            .then(function (r) { return r.json(); })
+            .then(function (d) {
+                if (btn) { btn.disabled = false; btn.innerHTML = prev; }
+                var ban = document.getElementById('simResultadoBanner');
+                if (d.status === 'success') {
+                    var res = d.resumen || {};
+                    if (ban) {
+                        ban.classList.remove('d-none');
+                        ban.innerHTML = '<div class="alert alert-light border rounded-3 mb-0 small">'
+                            + '<div class="text-navy fw-medium mb-1"><i class="bi bi-check-circle-fill text-teal me-1"></i>' + esc(d.message) + '</div>'
+                            + '<div class="text-muted">Evaluadas: <strong>' + esc(res.evaluadas) + '</strong> &bull; Coincidencias: <strong>' + esc(res.coincidencias) + '</strong> &bull; Simulados: <strong>' + esc(res.simulados) + '</strong> &bull; Omitidos Sat&eacute;lite (#723800): <strong>' + esc(res.omitidos_satelite) + '</strong> &bull; Duplicados evitados: <strong>' + esc(res.duplicados_evitados) + '</strong></div>'
+                            + '</div>';
+                    }
+                    if (dtRuns) dtRuns.ajax.reload(null, false);
+                    cargarConfig();
+                } else {
+                    Swal.fire('Aviso', d.message || 'No se pudo ejecutar la simulación.', 'warning');
+                }
+            })
+            .catch(function () {
+                if (btn) { btn.disabled = false; btn.innerHTML = prev; }
+                Swal.fire('Error', 'Falla de red al ejecutar el worker Cron.', 'error');
+            });
+    }
+
+    function bindEvents() {
+        document.getElementById('btnRecargarConfig')?.addEventListener('click', function () {
+            cargarConfig();
+            if (dtRuns) dtRuns.ajax.reload(null, false);
+        });
+        document.getElementById('btnSimularCronHdr')?.addEventListener('click', ejecutarSimulacion);
+        document.getElementById('btnEjecutarSimulacion')?.addEventListener('click', ejecutarSimulacion);
+
+        document.querySelectorAll('#cfgVistaPills .btn-crm-filter-pill').forEach(function (btn) {
+            btn.addEventListener('click', function () { switchVista(btn.getAttribute('data-vista')); });
+        });
+
+        document.querySelectorAll('#runsEstadoPills .btn-crm-filter-pill').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                document.querySelectorAll('#runsEstadoPills .btn-crm-filter-pill').forEach(function (b) { b.classList.remove('active'); });
+                btn.classList.add('active');
+                estadoFiltro = btn.getAttribute('data-estado') || 'ALL';
+                if (dtRuns) dtRuns.ajax.reload();
+            });
+        });
+
+        document.getElementById('btnLimpiarDryRuns')?.addEventListener('click', function () {
+            Swal.fire({
+                title: '¿Limpiar simulaciones Dry-Run?',
+                text: 'Solo se eliminarán registros con modo DRY_RUN para re-probar idempotencia en QA. Las corridas LIVE y auditoría quedan intactas.',
+                icon: 'question',
+                showCancelButton: true,
+                confirmButtonColor: '#0A2A66',
+                confirmButtonText: 'Sí, limpiar Dry-Run',
+                cancelButtonText: 'Cancelar'
+            }).then(function (r) {
+                if (!r.isConfirmed) return;
+                var fd = new FormData();
+                fd.append('action', 'clear_dry_runs');
+                fetch(API_URL, { method: 'POST', body: fd, credentials: 'same-origin' })
+                    .then(function (res) { return res.json(); })
+                    .then(function (d) {
+                        if (d.status === 'success') {
+                            Swal.fire({ icon: 'success', title: d.message, timer: 1400, showConfirmButton: false });
+                            if (dtRuns) dtRuns.ajax.reload();
+                            cargarConfig();
+                        } else {
+                            Swal.fire('Aviso', d.message, 'warning');
+                        }
+                    });
+            });
+        });
+
+        document.getElementById('formCrmConfig')?.addEventListener('submit', function (ev) {
+            ev.preventDefault();
+            if (!IS_GLOBAL) return;
+            var fd = new FormData(this);
+            fetch(API_URL, { method: 'POST', body: fd, credentials: 'same-origin' })
+                .then(function (r) { return r.json(); })
+                .then(function (d) {
+                    if (d.status === 'success') {
+                        Swal.fire({ icon: 'success', title: 'Guardado', text: d.message, timer: 1600, showConfirmButton: false });
+                        cargarConfig();
+                    } else {
+                        Swal.fire('Aviso', d.message || 'No se pudo guardar la configuración.', 'warning');
+                    }
+                });
+        });
+    }
+
+    document.addEventListener('DOMContentLoaded', function () {
+        bindEvents();
+        cargarConfig();
+    });
+})();
