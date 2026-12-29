@@ -293,7 +293,7 @@
             items.push({ label: 'Gracia / Excepción', icon: 'bi-hourglass-split text-warning', onClick: function () { openGraceModal(sub); } });
         }
         items.push({ divider: true });
-        items.push({ label: 'Adeudos / Registrar pago', icon: 'bi-cash-coin text-warning', href: 'crm_saas_hub.pl?mod=cobranza&suscripcion=' + encodeURIComponent(sub.ID_SUSCRIPCION) });
+        items.push({ label: 'Adeudos / Registrar pago', icon: 'bi-cash-coin text-warning', href: 'crm_cobranza.pl?suscripcion=' + encodeURIComponent(sub.ID_SUSCRIPCION) });
         items.push({ label: 'Enviar recordatorio', icon: 'bi-envelope-fill text-teal', href: 'crm_saas_hub.pl?mod=comunicaciones&suscripcion=' + encodeURIComponent(sub.ID_SUSCRIPCION) });
         items.push({ label: 'Ver expediente cliente', icon: 'bi-person-vcard text-primary', href: 'crm_expediente.pl?id=' + encodeURIComponent(sub.ID_CLIENTE) });
 

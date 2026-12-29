@@ -191,7 +191,7 @@
         items.push({ label: 'Ver suscripciones', icon: 'bi-arrow-repeat text-success', href: urlExp + '#tab-suscripciones' });
         items.push({ label: 'Nueva suscripción', icon: 'bi-plus-circle text-success', href: 'crm_suscripciones.pl?cliente=' + encodeURIComponent(cli.ID_CLIENTE) + '&nuevo=1' });
         items.push({ label: 'Estado de cuenta', icon: 'bi-wallet2 text-warning', href: urlExp + '#tab-cobranza' });
-        items.push({ label: 'Registrar pago', icon: 'bi-cash-coin text-warning', href: 'crm_saas_hub.pl?mod=cobranza&cliente=' + encodeURIComponent(cli.ID_CLIENTE) });
+        items.push({ label: 'Registrar pago', icon: 'bi-cash-coin text-warning', href: 'crm_cobranza.pl?cliente=' + encodeURIComponent(cli.ID_CLIENTE) });
         items.push({ divider: true });
         items.push({ label: 'Enviar correo', icon: 'bi-envelope-fill text-teal', href: 'crm_saas_hub.pl?mod=comunicaciones&cliente=' + encodeURIComponent(cli.ID_CLIENTE) });
         items.push({ label: 'Historial / Actividad', icon: 'bi-clock-history text-secondary', href: urlExp + '#tab-actividad' });

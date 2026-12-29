@@ -222,7 +222,7 @@ HTML
             <i class="bi bi-arrow-repeat"></i>
             <span>Planes</span>
         </a>
-        <a href="crm_saas_hub.pl?mod=cobranza" class="main-tab-item @{[$active eq 'crm_cobranza' ? 'active' : '']}" title="Cobranza">
+        <a href="crm_cobranza.pl" class="main-tab-item @{[$active eq 'crm_cobranza' ? 'active' : '']}" title="Cobranza">
             <i class="bi bi-cash-coin"></i>
             <span>Cobros</span>
         </a>

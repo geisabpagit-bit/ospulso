@@ -234,7 +234,7 @@ my @NAV_ORDER = (
     ['clientes',       'bi-building-check',       'Clientes',           'crm_clientes.pl'],
     ['planes',         'bi-layers-fill',          'Planes',             'crm_planes.pl'],
     ['suscripciones',  'bi-arrow-repeat',         'Suscripciones',      'crm_suscripciones.pl'],
-    ['cobranza',       'bi-cash-coin',            'Cobranza',           'crm_saas_hub.pl?mod=cobranza'],
+    ['cobranza',       'bi-cash-coin',            'Cobranza',           'crm_cobranza.pl'],
     ['comunicaciones', 'bi-envelope-check-fill',  'Comunicaciones',     'crm_saas_hub.pl?mod=comunicaciones'],
     ['tickets',        'bi-life-preserver',       'Atenci&oacute;n',    'crm_saas_hub.pl?mod=tickets'],
     ['reportes',       'bi-graph-up-arrow',       'Reportes y Config.', 'crm_saas_hub.pl?mod=reportes'],
@@ -342,7 +342,7 @@ if ($mod eq 'dashboard') {
                     </div>
                     <span class="crm-alert-count">$al_vencer</span>
                 </a>
-                <a href="crm_saas_hub.pl?mod=cobranza" class="crm-alert-card alert-rojo">
+                <a href="crm_cobranza.pl?estado=Vencido" class="crm-alert-card alert-rojo">
                     <div>
                         <div class="fw-bold small">Pagos atrasados</div>
                         <div class="text-muted small">Cargos con fecha l&iacute;mite vencida</div>

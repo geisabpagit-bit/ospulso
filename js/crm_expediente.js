@@ -228,9 +228,12 @@
                 renderCobranza(res.cargos, res.pagos);
 
                 renderSimpleList('expFacturacionWrap', res.comprobantes, 'Sin comprobantes o facturas registradas a&uacute;n en <code>dat/crm/crm_comprobantes.dat</code>.', function (f) {
-                    return '<div class="border rounded-3 p-2 mb-2 bg-light d-flex justify-content-between">'
+                    var btnPdf = f.ID_PAGO
+                        ? ' <a href="../api/imprimir_comprobante_crm_api.pl?id_pago=' + encodeURIComponent(f.ID_PAGO) + '" target="_blank" rel="noopener" class="btn btn-sm btn-outline-primary rounded-pill px-2 ms-2"><i class="bi bi-file-earmark-pdf-fill me-1"></i>PDF</a>'
+                        : '';
+                    return '<div class="border rounded-3 p-2 mb-2 bg-light d-flex justify-content-between align-items-center flex-wrap gap-2">'
                         + '<span><strong>' + esc(f.FOLIO) + '</strong> (' + esc(f.TIPO_DOC) + ') &bull; UUID: ' + esc(f.UUID_FISCAL || 'Documental') + '</span>'
-                        + '<strong>' + money(f.IMPORTE) + '</strong></div>';
+                        + '<span><strong>' + money(f.IMPORTE) + '</strong>' + btnPdf + '</span></div>';
                 });
 
                 renderSimpleList('expComunicacionesWrap', res.comunicaciones, 'Sin correos registrados a&uacute;n en <code>dat/crm/crm_comunicaciones_log.dat</code>.', function (m) {

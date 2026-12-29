@@ -57,13 +57,24 @@ Todas las tablas planas del nuevo CRM viven exclusivamente bajo **`dat/crm/`** (
 
 ---
 
-## 6. Roadmap de Fases
+## 6. Especificación Operativa — Fase 3 (Cobranza SaaS Aislada y Comprobantes WYSIWYG)
+- **Separación Conceptual y Ledger Aislado en `/dat/crm/`**:
+  - **Cargos (`dat/crm/crm_cargos.dat`)**, **Pagos (`dat/crm/crm_pagos.dat`)**, **Aplicaciones M:N (`dat/crm/crm_aplicaciones_pago.dat`)** y **Comprobantes/Facturas (`dat/crm/crm_comprobantes.dat`)** operan con aislamiento absoluto respecto a las finanzas clínicas (`estado_cuenta.dat`, `folios_recibos_privados.dat`, `folios_recibos_publicos.dat`).
+- **Backend (`api/crm_cobranza_api.pl`) y Vista (`views/crm_cobranza.pl`, `js/crm_cobranza.js`)**:
+  - 3 vistas DataTables Server-Side (`autoWidth: false`, columnas compactas `.crm-saas-table`): **Cuentas por Cobrar**, **Pagos Recibidos** y **Comprobantes y Facturas**.
+  - Registro de pagos con 3 modos (`cargo` específico total o parcial, `fifo` multi-cargo automático y `anticipo` puro), generación automática de **Saldos a Favor** cuando el abono excede el saldo del cargo, y aplicación posterior de saldos a favor (`apply_credit`).
+  - Conciliación en vivo al centavo en KPIs Tier-3 (`Por Cobrar`, `Vencida`, `Cobrado del Mes`, `Saldos a Favor`) + Menú Contextual Portal (`js/crm_context_menu.js`) + Drawer lateral de movimientos.
+  - **Comprobante PDF WYSIWYG (`api/imprimir_comprobante_crm_api.pl`)**: lienzo 1:1 en 1 Hoja Carta (`js/doc_wysiwyg_pdf.js` modo `single-page-letter`) con barra `.no-print`, acompañado de registro fiscal documental en modo hardcode previo a PAC CFDI 4.0 (`save_comprobante`).
+
+---
+
+## 7. Roadmap de Fases
 | Fase | Alcance | Estado |
 | :--- | :--- | :--- |
 | **Fase 0** | Bóveda aislada `/dat/crm/`, `utils/crm_saas_core.pm`, RBAC, menú lateral `#c-ventas`, dock móvil, CSS responsivo y wireframe navegable (`views/crm_saas_hub.pl`) | **Completada** |
 | **Fase 1 (P0)** | Catálogo de Productos y Planes (`views/crm_planes.pl`), Clientes/Prospectos Server-Side (`views/crm_clientes.pl`) y Expediente 360° (`views/crm_expediente.pl`) | **Completada** |
 | **Fase 2 (P0)** | Gestor de Suscripciones 1:N (`views/crm_suscripciones.pl`) con ciclo de vida, renovaciones, cambios de plan, gracia/excepciones y estados calculados | **Completada** |
-| **Fase 3 (P0)** | Cobranza SaaS aislada (`views/crm_cobranza.pl`), parcialidades, saldos a favor, comprobante PDF WYSIWYG y registro fiscal documental (hardcode sin PAC) | Pendiente |
+| **Fase 3 (P0)** | Cobranza SaaS aislada (`views/crm_cobranza.pl`), parcialidades, saldos a favor, comprobante PDF WYSIWYG (`api/imprimir_comprobante_crm_api.pl`) y registro fiscal documental (hardcode sin PAC) | **Completada** |
 | **Fase 4 (P0)** | Dashboard Comercial en vivo (`views/crm_dashboard.pl`) con KPIs, MRR/ARR y alertas accionables | Pendiente |
 | **Fase 5 (P0)** | Comunicaciones (`utils/mail_utils.pl`), 11 plantillas, automatización Cron Dry-Run y Controlador de Acceso SaaS (evaluando `db_manager.pm` solo con autorización explícita) | Pendiente |
 | **Fase 6 (P1/P2)** | Atención a Clientes (`views/crm_tickets.pl`), 10 Reportes Gerenciales (`views/crm_reportes.pl`) y QA Multi-Rol | Pendiente |

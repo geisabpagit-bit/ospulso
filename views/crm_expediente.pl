@@ -307,7 +307,7 @@ print <<HTML;
                 <div class="card-body p-3">
                     <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
                         <h6 class="fw-bold text-navy mb-0"><i class="bi bi-cash-coin text-teal me-2"></i>Estado de Cuenta SaaS (Cargos y Pagos)</h6>
-                        <a href="crm_saas_hub.pl?mod=cobranza&cliente=$id_esc" class="btn btn-sm btn-blue-deep rounded-pill px-3 fw-bold crm-mobile-touch-btn"><i class="bi bi-wallet2 me-1"></i>Ir a Cobranza</a>
+                        <a href="crm_cobranza.pl?cliente=$id_esc" class="btn btn-sm btn-blue-deep rounded-pill px-3 fw-bold crm-mobile-touch-btn"><i class="bi bi-wallet2 me-1"></i>Ir a Cobranza</a>
                     </div>
                     <div id="expCobranzaWrap" class="small text-muted">Cargando movimientos...</div>
                 </div>
