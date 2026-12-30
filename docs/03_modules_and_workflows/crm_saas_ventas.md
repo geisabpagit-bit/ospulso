@@ -106,6 +106,14 @@ Todas las tablas planas del nuevo CRM viven exclusivamente bajo **`dat/crm/`** (
     6. Ejecución en **Modo Shadow estricto (`SYNC_ACCESO_NEGOCIOS = 0`)**: actualiza exclusivamente `/dat/crm/` sin tocar `dat/negocios.dat` ni sesiones activas.
     7. Auditoría inmutable y enlace directo al compositor de comunicaciones con plantilla sugerida (`SERVICIO_SUSPENDIDO` / `REACTIVACION`).
 
+- **Sub-Fase 5D — Conexión Quirúrgica Controlada con `utils/db_manager.pm` (Autorizada y Blindada)**:
+  - Respaldo preventivo en `dat/backups/negocios_pre_fase5d_*.dat`.
+  - Corrección quirúrgica exclusivamente en `utils/db_manager.pm::verificar_estado_negocio()`:
+    1. Cabecera canónica de **22 columnas exactas** (erradicando el bug latente de truncamiento a 14 columnas sobre `clues`).
+    2. **Bypass inmutable de producción (`0`, `#723800`, `#965257`)**: lectura pura sin auto-desactivación ni reescritura.
+    3. **Fail-open defensivo**: respeta `EXCEPCION_NO_BLOQUEAR = 1` y días de gracia vigentes en `dat/crm/crm_suscripciones.dat` para tenants no protegidos; solo reescribe `dat/negocios.dat` si `Activo` realmente cambió de `1` a `0`.
+  - Interruptor reversible **`SYNC_ACCESO_NEGOCIOS`** (`0 = Shadow Mode` por defecto / `1 = Sync controlado solo para tenants no-satélite`) administrado en `views/crm_configuracion.pl` exclusivamente por `Administrador Global` y ejecutado por `utils/crm_access_controller.pm::_sincronizar_activo_negocios_dat()` con doble candado anti-mutación sobre `#723800`/`#965257`.
+
 ---
 
 ## 9. Roadmap de Fases
@@ -119,5 +127,5 @@ Todas las tablas planas del nuevo CRM viven exclusivamente bajo **`dat/crm/`** (
 | **Fase 5A (P0)** | Comunicaciones CRM (`views/crm_comunicaciones.pl`, `api/crm_comunicaciones_api.pl`, `js/crm_comunicaciones.js`), 11 plantillas editables, vista previa WYSIWYG y bitácora aislada | **Completada** |
 | **Fase 5B (P0)** | Configuración CRM (`views/crm_configuracion.pl`, `api/crm_config_api.pl`) + Motor Cron Dry-Run idempotente (`api/cron_crm_saas_worker.pl`) con blindaje satélite `#723800`/`#965257` | **Completada** |
 | **Fase 5C (P0)** | Controlador de Acceso SaaS de 7 pasos en Modo Shadow (`utils/crm_access_controller.pm`, `api/crm_acceso_api.pl`, pestaña en `views/crm_configuracion.pl`) con preflight, bypass satélite `#723800`/`#965257` y `SYNC_ACCESO_NEGOCIOS=0` | **Completada** |
-| **Fase 5D (P0)** | Fix quirúrgico de cabecera 14→22 columnas en `utils/db_manager.pm::verificar_estado_negocio()` + sync opcional solo para tenants no-satélite (solo bajo Go/No-Go expreso) | Pendiente (En pausa de autorización) |
+| **Fase 5D (P0)** | Fix quirúrgico de cabecera 14→22 columnas en `utils/db_manager.pm::verificar_estado_negocio()` con bypass inmutable `#723800`/`#965257`, fail-open gracia/excepción e interruptor reversible `SYNC_ACCESO_NEGOCIOS` | **Completada** |
 | **Fase 6 (P1/P2)** | Atención a Clientes (`views/crm_tickets.pl`), 10 Reportes Gerenciales (`views/crm_reportes.pl`) y QA Multi-Rol | Pendiente |

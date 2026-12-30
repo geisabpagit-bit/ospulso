@@ -3,6 +3,11 @@ package utils::crm_access_controller;
 use strict;
 use warnings;
 use utf8;
+use Fcntl qw(:flock);
+use File::Spec;
+use File::Basename qw(dirname);
+use File::Copy qw(move);
+use Cwd qw(abs_path);
 use POSIX qw(strftime);
 use Exporter 'import';
 
@@ -35,6 +40,59 @@ our @EXPORT_OK = qw(
 #   3. Durante Gate 5C opera en Modo Shadow estricto (SYNC_ACCESO_NEGOCIOS=0):
 #      nunca escribe en dat/negocios.dat ni invalida sesiones activas.
 # ==============================================================================
+
+# ------------------------------------------------------------------------------
+# Hook Controlado de Sincronización hacia dat/negocios.dat (Gate 5D)
+#   - Doble candado inmutable: JAMÁS toca #0, #723800, #965257 ni satélites.
+#   - Preserva siempre la cabecera exacta de 22 columnas y escritura atómica.
+# ------------------------------------------------------------------------------
+sub _sincronizar_activo_negocios_dat {
+    my ($id_org, $nuevo_activo) = @_;
+    return { synced => 0, reason => 'ID_ORG vacío' } unless defined $id_org && $id_org ne '';
+    return { synced => 0, reason => 'SATELITE_PROTEGIDO' } if es_tenant_protegido_satelite($id_org);
+
+    my $root     = abs_path(File::Spec->catdir(dirname(__FILE__), '..'));
+    my $neg_file = File::Spec->catfile($root, 'dat', 'negocios.dat');
+    return { synced => 0, reason => 'negocios.dat no encontrado' } unless -e $neg_file;
+
+    my $header_22 = 'ID|NOMBRE_NEGOCIO|ID_MATRIZ|Activo|inicio_suscripcion|fin_suscripcion|domicilio|telefono|contacto_email|logo_url|rfc|razon_social|id_tienda|id_vendedor|codigo_postal|entidad|municipio|colonia|clues|extension|latitud|longitud';
+    my @lineas = ();
+    my $modificadas = 0;
+
+    open(my $in, '<:encoding(UTF-8)', $neg_file) or return { synced => 0, reason => "Error lectura: $!" };
+    flock($in, LOCK_SH);
+    my $hdr_in = <$in>;
+    while (my $ln = <$in>) {
+        $ln =~ s/\r?\n$//;
+        next if $ln =~ /^\s*$/;
+        my @c = split(/\|/, $ln, -1);
+        my $nid  = $c[0] // ''; $nid  =~ s/^\s+|\s+$//g;
+        my $nmat = $c[2] // '0'; $nmat =~ s/^\s+|\s+$//g;
+        # Doble guarda por fila: nunca mutar 0, 723800 ni 965257 bajo ninguna circunstancia
+        if (!es_tenant_protegido_satelite($nid) && ($nid eq $id_org || $nmat eq $id_org)) {
+            $c[3] = $nuevo_activo ? '1' : '0';
+            $modificadas++;
+        }
+        push @lineas, join('|', @c);
+    }
+    close($in);
+
+    return { synced => 0, reason => "Tenant #$id_org no encontrado en negocios.dat" } unless $modificadas > 0;
+
+    my $tmp = "${neg_file}.sync5d.$$." . int(rand(100000));
+    open(my $out, '>:encoding(UTF-8)', $tmp) or return { synced => 0, reason => "Error escritura tmp: $!" };
+    flock($out, LOCK_EX);
+    print $out "$header_22\n";
+    print $out "$_\n" for @lineas;
+    close($out);
+
+    unless (rename($tmp, $neg_file) || move($tmp, $neg_file)) {
+        unlink($tmp) if -e $tmp;
+        return { synced => 0, reason => 'Falla al renombrar archivo atómico' };
+    }
+
+    return { synced => 1, filas => $modificadas, nuevo_activo => ($nuevo_activo ? 1 : 0) };
+}
 
 sub _cargar_contexto_sub {
     my ($id_sub) = @_;
@@ -83,7 +141,7 @@ sub _cargar_contexto_sub {
         saldo_favor  => sprintf('%.2f', $saldo_favor) + 0,
         ultimo_pago  => $ultimo_pago,
         es_satelite  => es_tenant_protegido_satelite($id_org) ? 1 : 0,
-        sync_activo  => 0, # Shadow Mode estricto en Gate 5C (solo habilitable en Gate 5D)
+        sync_activo  => (($cfg->{SYNC_ACCESO_NEGOCIOS} // '0') eq '1') ? 1 : 0,
     };
 }
 
@@ -145,8 +203,12 @@ sub evaluar_precondiciones_acceso {
         {
             paso   => 6,
             nombre => 'Modo de Ejecución Técnica',
-            estado => 'info',
-            nota   => 'Modo Shadow activo (SYNC_ACCESO_NEGOCIOS=0): actualiza exclusivamente /dat/crm/ sin escribir en dat/negocios.dat.',
+            estado => $ctx->{sync_activo} ? 'alerta' : 'info',
+            nota   => $ctx->{sync_activo}
+                ? ($ctx->{es_satelite}
+                    ? 'Sync Activo habilitado, pero bloqueado por Candado Satélite (#723800/#965257).'
+                    : 'SYNC_ACCESO_NEGOCIOS=1 (Gate 5D): actualizará Activo (1/0) en dat/negocios.dat SOLO para este tenant no protegido.')
+                : 'Modo Shadow activo (SYNC_ACCESO_NEGOCIOS=0): actualiza exclusivamente /dat/crm/ sin escribir en dat/negocios.dat.',
         },
         {
             paso   => 7,
@@ -168,7 +230,7 @@ sub evaluar_precondiciones_acceso {
         excepcion_activa   => $excep,
         en_gracia          => $en_gr,
         requiere_forzar    => ($operacion eq 'SUSPEND' && !$ctx->{es_satelite} && ($excep || $en_gr || $ctx->{saldo_sub} <= 0.005)) ? 1 : 0,
-        modo_shadow        => 1,
+        modo_shadow        => $ctx->{sync_activo} ? 0 : 1,
         pasos              => \@pasos,
     };
 }
@@ -250,14 +312,29 @@ sub ejecutar_solicitud_acceso_saas {
         };
     }
 
-    # Paso 5 & 6: Ejecución en Modo Shadow estricto (SYNC_ACCESO_NEGOCIOS=0; cero borrado de datos; cero escritura en negocios.dat)
+    # Paso 5 & 6: Ejecución en Modo Shadow (0) o Sync Controlado Gate 5D (1, solo tenants NO satélite)
     my $nuevo_acc = ($operacion eq 'SUSPEND')
         ? ($confirmar_ya ? 'bloqueado' : 'pendiente_bloqueo')
         : ($confirmar_ya ? 'habilitado' : 'pendiente_reactivacion');
 
     my $nuevo_adm = ($operacion eq 'SUSPEND') ? 'Suspendida' : 'Activa';
     my $est_log   = $confirmar_ya ? 'confirmada' : 'solicitada';
+    my $modo_exec = 'SHADOW_ONLY';
     my $res_tec   = sprintf('SHADOW_ONLY (SYNC_ACCESO_NEGOCIOS=0): acceso=%s, admin=%s. dat/negocios.dat 100%% intacto, cero borrado de datos.', $nuevo_acc, $nuevo_adm);
+
+    if ($confirmar_ya && $ctx->{sync_activo} && $id_org ne '' && !$ctx->{es_satelite}) {
+        my $act_val  = ($operacion eq 'SUSPEND') ? 0 : 1;
+        my $sync_res = _sincronizar_activo_negocios_dat($id_org, $act_val);
+        if ($sync_res->{synced}) {
+            $modo_exec = 'SYNC_NEGOCIOS_5D';
+            $res_tec   = sprintf('SYNC_NEGOCIOS_5D: Tenant #%s Activo=%d (%d fila(s) en negocios.dat, 22 cols). Cero borrado de datos.', $id_org, $act_val, $sync_res->{filas});
+        } else {
+            $est_log   = 'error';
+            $nuevo_acc = 'error';
+            $modo_exec = 'SYNC_ERROR';
+            $res_tec   = 'ERROR SYNC_NEGOCIOS_5D: ' . ($sync_res->{reason} // 'falla desconocida');
+        }
+    }
 
     my $srows = leer_crm_tabla('crm_suscripciones.dat');
     for my $r (@$srows) {
@@ -280,7 +357,7 @@ sub ejecutar_solicitud_acceso_saas {
     # Paso 7: Auditoría inmutable y plantilla recomendada
     registrar_auditoria_crm(
         usuario => $usuario, rol => $role, entidad => 'ACCESO_SAAS',
-        id_entidad => $id_sub, accion => "SHADOW_$operacion", motivo => $motivo_full,
+        id_entidad => $id_sub, accion => "${modo_exec}_${operacion}", motivo => $motivo_full,
         detalle => {
             id_acceso        => $id_acc,
             id_cliente       => $cid,
@@ -288,23 +365,25 @@ sub ejecutar_solicitud_acceso_saas {
             estado_admin     => $nuevo_adm,
             estado_acceso    => $nuevo_acc,
             estado_ejecucion => $est_log,
-            modo             => 'SHADOW_ONLY',
+            modo             => $modo_exec,
         }
     );
 
     my $plt_sug = ($operacion eq 'SUSPEND') ? 'SERVICIO_SUSPENDIDO' : 'REACTIVACION';
     return {
-        ok                  => 1,
+        ok                  => ($est_log eq 'error' ? 0 : 1),
         id_acceso           => $id_acc,
         id_suscripcion      => $id_sub,
         id_cliente          => $cid,
         estado_admin        => $nuevo_adm,
         estado_acceso       => $nuevo_acc,
         estado_ejecucion    => $est_log,
-        modo                => 'SHADOW_ONLY',
+        modo                => $modo_exec,
         plantilla_sugerida  => $plt_sug,
         url_notificar       => "crm_comunicaciones.pl?cliente=$cid&suscripcion=$id_sub&plantilla=$plt_sug&nuevo=1",
-        message             => "Flujo de 7 pasos completado en Modo Shadow ($id_acc -> $est_log). Acceso CRM actualizado a '" . obtener_badge_estado_crm($nuevo_acc)->{texto} . "' sin modificar dat/negocios.dat.",
+        message             => ($modo_exec eq 'SYNC_NEGOCIOS_5D')
+            ? "Flujo de 7 pasos completado y sincronizado en dat/negocios.dat ($id_acc -> Tenant #$id_org: " . obtener_badge_estado_crm($nuevo_acc)->{texto} . ")."
+            : "Flujo de 7 pasos completado en Modo Shadow ($id_acc -> $est_log). Acceso CRM actualizado a '" . obtener_badge_estado_crm($nuevo_acc)->{texto} . "' sin modificar dat/negocios.dat.",
     };
 }
 
@@ -350,7 +429,30 @@ sub confirmar_solicitud_acceso {
     return { ok => 0, message => "Solicitud $id_acc no encontrada." } unless $found;
     reescribir_crm_tabla('crm_access_log.dat', $rows);
 
+    my $cfg       = obtener_config_crm();
+    my $sync_on   = (($cfg->{SYNC_ACCESO_NEGOCIOS} // '0') eq '1') ? 1 : 0;
     my $nuevo_acc = ($op =~ /SUSPEND|BLOCK/) ? 'bloqueado' : 'habilitado';
+    my $modo_conf = 'SHADOW_ONLY';
+
+    for my $r (@$rows) {
+        if (($r->[0] // '') eq $id_acc) {
+            if ($sync_on && $id_org ne '' && !es_tenant_protegido_satelite($id_org)) {
+                my $act_v = ($nuevo_acc eq 'bloqueado') ? 0 : 1;
+                my $sr    = _sincronizar_activo_negocios_dat($id_org, $act_v);
+                if ($sr->{synced}) {
+                    $modo_conf = 'SYNC_NEGOCIOS_5D';
+                    $r->[7]    = "SYNC_NEGOCIOS_5D confirmado por $usuario: Tenant #$id_org Activo=$act_v ($motivo)";
+                } else {
+                    $r->[6]    = 'error';
+                    $r->[7]    = 'ERROR SYNC_NEGOCIOS_5D: ' . ($sr->{reason} // 'falla');
+                    $nuevo_acc = 'error';
+                }
+            }
+            last;
+        }
+    }
+    reescribir_crm_tabla('crm_access_log.dat', $rows) if $modo_conf ne 'SHADOW_ONLY' || $nuevo_acc eq 'error';
+
     if ($id_sub ne '') {
         my $srows = leer_crm_tabla('crm_suscripciones.dat');
         for my $sr (@$srows) {

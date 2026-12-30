@@ -90,7 +90,7 @@ if ($action eq 'get_config') {
         DIAS_GRACIA_DEFAULT   => $cfg->{DIAS_GRACIA_DEFAULT}   // '5',
         REGLAS_AVISO_DIAS     => $cfg->{REGLAS_AVISO_DIAS}     // '-15,-7,-3,0,+3,+7,+10',
         CRON_DRY_RUN          => defined($cfg->{CRON_DRY_RUN}) ? $cfg->{CRON_DRY_RUN} : '1',
-        SYNC_ACCESO_NEGOCIOS  => '0', # Bloqueado en Shadow Mode durante Gate 5B/5C (solo editable en Gate 5D)
+        SYNC_ACCESO_NEGOCIOS  => defined($cfg->{SYNC_ACCESO_NEGOCIOS}) ? ($cfg->{SYNC_ACCESO_NEGOCIOS} eq '1' ? '1' : '0') : '0',
         TENANTS_MODO_SATELITE => $cfg->{TENANTS_MODO_SATELITE} // '723800,965257',
         REPLY_TO_COMERCIAL    => $cfg->{REPLY_TO_COMERCIAL}    // '',
         MAX_ENVIOS_CORRIDA    => $cfg->{MAX_ENVIOS_CORRIDA}    // '25',
@@ -156,6 +156,7 @@ if ($action eq 'save_config') {
     my $gracia_def = int(_p('DIAS_GRACIA_DEFAULT', '5'));
     my $reglas_raw = _p('REGLAS_AVISO_DIAS', '-15,-7,-3,0,+3,+7,+10');
     my $dry_run    = _p('CRON_DRY_RUN', '1') eq '0' ? '0' : '1';
+    my $sync_neg   = _p('SYNC_ACCESO_NEGOCIOS', '0') eq '1' ? '1' : '0';
     my $sat_raw    = _p('TENANTS_MODO_SATELITE', '723800,965257');
     my $reply_to   = lc(_p('REPLY_TO_COMERCIAL', ''));
     my $max_env    = int(_p('MAX_ENVIOS_CORRIDA', '25'));
@@ -197,7 +198,7 @@ if ($action eq 'save_config') {
     guardar_config_crm('DIAS_GRACIA_DEFAULT',   "$gracia_def",  'Tolerancia autorizada predeterminada tras vencimiento (días)', $usuario);
     guardar_config_crm('REGLAS_AVISO_DIAS',     $reglas_norm,   'Disparadores de aviso relativos a vencimiento', $usuario);
     guardar_config_crm('CRON_DRY_RUN',          $dry_run,       '1=Simulación segura Dry-Run, 0=Ejecución activa sobre no-satélite', $usuario);
-    guardar_config_crm('SYNC_ACCESO_NEGOCIOS',  '0',            '0=Shadow Mode en 5B/5C (solo modificable en Gate 5D)', $usuario);
+    guardar_config_crm('SYNC_ACCESO_NEGOCIOS',  $sync_neg,      '0=Shadow Mode, 1=Sync controlado Gate 5D (solo tenants no-satélite)', $usuario);
     guardar_config_crm('TENANTS_MODO_SATELITE', $sat_norm,      'Tenants protegidos en Modo Satélite (723800 y 965257 inmutables)', $usuario);
     guardar_config_crm('REPLY_TO_COMERCIAL',    $reply_to,      'Correo Reply-To comercial para envíos CRM', $usuario);
     guardar_config_crm('MAX_ENVIOS_CORRIDA',    "$max_env",     'Tope máximo de envíos por ejecución de cron', $usuario);

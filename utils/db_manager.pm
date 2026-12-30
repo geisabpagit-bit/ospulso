@@ -227,43 +227,87 @@ sub autenticar_usuario {
 
 # -------------------------------------------------------------------
 # VERIFICACIÓN DE ESTADO DE NEGOCIO (Automatización de Suscripción)
+# Gate 5D (Quirúrgico):
+#   1. Cabecera canónica completa de 22 columnas (preserva CLUES/CP/Geo).
+#   2. Bypass inmutable para producción satélite (#0, #723800, #965257):
+#      lectura pura, jamás auto-desactiva ni reescribe dat/negocios.dat.
+#   3. Fail-open respetando EXCEPCION_NO_BLOQUEAR y días de gracia del CRM.
+#   4. Solo reescribe dat/negocios.dat si realmente cambió Activo (1 -> 0).
 # -------------------------------------------------------------------
 sub verificar_estado_negocio {
     my ($id_negocio) = @_;
     my $NEGOCIOS_FILE = File::Spec->catfile($FindBin::Bin, '..', 'dat', 'negocios.dat');
     my $registros = leer_tabla($NEGOCIOS_FILE, '\|');
-    
+
     use Time::Local;
     my ($sec,$min,$hour,$mday,$mon,$year) = localtime();
     my $hoy_str = sprintf("%04d-%02d-%02d", $year + 1900, $mon + 1, $mday);
-    
+
     my $resultado = { activo => 0, tipo => 'Matriz', inicio => '', fin => '', expired => 0 };
-    my $found = 0;
+    my $found       = 0;
+    my $hubo_cambio = 0;
     my @nuevas_lineas;
-    my $header = "ID|NOMBRE_NEGOCIO|ID_MATRIZ|Activo|inicio_suscripcion|fin_suscripcion|domicilio|telefono|contacto_email|logo_url|rfc|razon_social|id_tienda|id_vendedor";
+    my $header = "ID|NOMBRE_NEGOCIO|ID_MATRIZ|Activo|inicio_suscripcion|fin_suscripcion|domicilio|telefono|contacto_email|logo_url|rfc|razon_social|id_tienda|id_vendedor|codigo_postal|entidad|municipio|colonia|clues|extension|latitud|longitud";
+
+    # Candado inmutable de producción satélite (#0, #723800, #965257)
+    my $id_norm = defined($id_negocio) ? "$id_negocio" : '';
+    $id_norm =~ s/^\s+|\s+$//g;
+    my $es_satelite_protegido = ($id_norm eq '0' || $id_norm eq '723800' || $id_norm eq '965257') ? 1 : 0;
+    if (!$es_satelite_protegido && $id_norm ne '') {
+        eval {
+            require utils::crm_saas_core;
+            $es_satelite_protegido = 1 if utils::crm_saas_core::es_tenant_protegido_satelite($id_norm);
+        };
+    }
 
     foreach my $campos (@$registros) {
-        if ($campos->[0] eq $id_negocio) {
+        if (($campos->[0] // '') eq $id_norm) {
             $found = 1;
-            $resultado->{tipo}   = ($campos->[2] == 0) ? 'Matriz' : 'Sucursal';
+            $resultado->{tipo}   = (($campos->[2] // '0') eq '0') ? 'Matriz' : 'Sucursal';
             $resultado->{inicio} = $campos->[4] // '';
             $resultado->{fin}    = $campos->[5] // '';
             $resultado->{activo} = $campos->[3];
 
-            # Regla de Negocio: Autodesactivación por fecha
-            if ($resultado->{fin} && $hoy_str gt $resultado->{fin}) {
-                $resultado->{expired} = 1;
-                if ($campos->[3] == 1) {
-                    $campos->[3] = 0; # Desactivar en el archivo
-                    $resultado->{activo} = 0;
+            # Bypass total para tenants en Modo Satélite Blindado: lectura pura sin mutar negocios.dat
+            if (!$es_satelite_protegido && $resultado->{fin} && $hoy_str gt $resultado->{fin}) {
+                # Verificar fail-open si el CRM protege al tenant con gracia vigente o Excepción No-Bloqueo
+                my $protegido_por_crm = 0;
+                eval {
+                    require utils::crm_saas_core;
+                    my $subs = utils::crm_saas_core::leer_crm_tabla_hashes('crm_suscripciones.dat');
+                    my $cfg  = utils::crm_saas_core::obtener_config_crm();
+                    for my $s (@$subs) {
+                        next unless ($s->{ID_ORG_SAAS} // '') eq $id_norm;
+                        next if ($s->{ESTADO_ADMIN} // '') =~ /^(Cancelada|Finalizada|Suspendida)$/;
+                        if (($s->{EXCEPCION_NO_BLOQUEAR} // '0') eq '1') {
+                            $protegido_por_crm = 1;
+                            last;
+                        }
+                        my $calc = utils::crm_saas_core::calcular_estado_suscripcion($s, $hoy_str, $cfg);
+                        if (($calc->{estado_efectivo} // '') =~ /^(Activa|Por vencer|En gracia)$/) {
+                            $protegido_por_crm = 1;
+                            last;
+                        }
+                    }
+                };
+
+                if (!$protegido_por_crm) {
+                    $resultado->{expired} = 1;
+                    if (($campos->[3] // 0) == 1) {
+                        $campos->[3] = 0; # Desactivar en el archivo
+                        $resultado->{activo} = 0;
+                        $hubo_cambio = 1;
+                    }
+                } else {
+                    $resultado->{protegido_crm} = 1;
                 }
             }
         }
         push @nuevas_lineas, join('|', @$campos);
     }
 
-    if ($found && $resultado->{expired}) {
-        # Actualizar archivo si hubo cambio
+    if ($found && $hubo_cambio) {
+        # Reescribir solo cuando realmente cambió Activo (1 -> 0), preservando cabecera de 22 columnas
         actualizar_archivo($NEGOCIOS_FILE, $header, \@nuevas_lineas);
     }
 

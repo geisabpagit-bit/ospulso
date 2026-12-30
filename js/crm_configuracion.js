@@ -64,7 +64,19 @@
                 document.getElementById('cfg_reglas').value    = c.REGLAS_AVISO_DIAS || '-15,-7,-3,0,+3,+7,+10';
                 document.getElementById('cfg_reply_to').value  = c.REPLY_TO_COMERCIAL || '';
                 document.getElementById('cfg_dry_run').value   = c.CRON_DRY_RUN === '0' ? '0' : '1';
+                var elSync = document.getElementById('cfg_sync_neg');
+                if (elSync) elSync.value = c.SYNC_ACCESO_NEGOCIOS === '1' ? '1' : '0';
                 document.getElementById('cfg_satelites').value = c.TENANTS_MODO_SATELITE || '723800,965257';
+
+                var syncOn = (c.SYNC_ACCESO_NEGOCIOS === '1');
+                var kSync = document.getElementById('kpiSyncNegEstado');
+                if (kSync) kSync.textContent = syncOn ? 'ON (Solo No-Satélite)' : 'OFF (Shadow)';
+                var bAcc = document.getElementById('accBannerModo');
+                if (bAcc) {
+                    bAcc.innerHTML = syncOn
+                        ? '<strong>Sync Gate 5D Activo (<code>SYNC_ACCESO_NEGOCIOS = 1</code>):</strong> sincroniza <code>Activo (1/0)</code> en <code>dat/negocios.dat</code> (22 cols) <strong>exclusivamente para tenants no protegidos</strong>. Los tenants blindados (<code>#723800</code>, <code>#965257</code>) permanecen siempre excluidos e intocables.'
+                        : '<strong>Modo Shadow Activo (<code>SYNC_ACCESO_NEGOCIOS = 0</code>):</strong> todas las operaciones se validan y registran en <code>dat/crm/crm_access_log.dat</code> sin alterar <code>dat/negocios.dat</code>. Los tenants blindados (<code>#723800</code>, <code>#965257</code>) se omiten autom&aacute;ticamente siempre.';
+                }
 
                 var hdrB = document.getElementById('hdrModoBadge');
                 if (hdrB) {

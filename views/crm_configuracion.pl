@@ -155,9 +155,9 @@ print <<HTML;
                         <span class="tier3-kpi-chip"><i class="bi bi-shield-lock-fill text-primary"></i>Blindados Inmutables: <strong>#723800, #965257</strong></span>
                         <span class="tier3-kpi-chip"><i class="bi bi-play-circle-fill text-teal"></i>Simulaciones: <span class="kpi-accent" id="kpiRunsSim">0</span></span>
                         <span class="tier3-kpi-chip"><i class="bi bi-shield-exclamation text-warning"></i>Omitidos Sat&eacute;lite: <strong id="kpiRunsSat">0</strong></span>
-                        <span class="tier3-kpi-chip"><i class="bi bi-hdd-network text-secondary"></i>Sync negocios.dat: <strong>OFF (Shadow)</strong></span>
+                        <span class="tier3-kpi-chip"><i class="bi bi-hdd-network text-secondary"></i>Sync negocios.dat: <strong id="kpiSyncNegEstado">OFF (Shadow)</strong></span>
                     </div>
-                    <span class="small text-muted d-none d-lg-inline"><i class="bi bi-lock-fill text-teal me-1"></i>Cero impacto en login/sesiones durante Gate 5B</span>
+                    <span class="small text-muted d-none d-lg-inline"><i class="bi bi-lock-fill text-teal me-1"></i>Bypass inmutable activo para #723800 y #965257</span>
                 </div>
             </div>
         </div>
@@ -207,8 +207,12 @@ print <<HTML;
                                     </select>
                                 </div>
                                 <div class="col-md-4">
-                                    <label class="form-label-compact" for="cfg_sync_neg">Sync Acceso &rarr; negocios.dat</label>
-                                    <input type="text" class="form-control form-control-compact bg-light" id="cfg_sync_neg" value="0 — Shadow Mode (Gate 5D)" readonly>
+                                    <label class="form-label-compact" for="cfg_sync_neg">Sync Acceso &rarr; negocios.dat (Gate 5D)</label>
+                                    <select class="form-select form-control-compact" id="cfg_sync_neg" name="SYNC_ACCESO_NEGOCIOS">
+                                        <option value="0">0 — OFF (Shadow Mode Seguro)</option>
+                                        <option value="1">1 — ON (Solo tenants no-sat&eacute;lite)</option>
+                                    </select>
+                                    <small class="text-muted">Reversible a <code>0</code> en 1 clic; <code>#723800/#965257</code> siempre excluidos.</small>
                                 </div>
                                 <div class="col-md-4">
                                     <label class="form-label-compact" for="cfg_satelites">Tenants Modo Sat&eacute;lite</label>
@@ -286,8 +290,8 @@ print <<HTML;
             <div class="card-body p-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
                 <div>
                     <h6 class="fw-bold text-navy mb-1"><i class="bi bi-shield-lock-fill text-teal me-2"></i>Controlador de Acceso SaaS &mdash; Flujo Auditable de 7 Pasos</h6>
-                    <div class="small text-muted">
-                        <strong>Modo Shadow Activo (<code>SYNC_ACCESO_NEGOCIOS = 0</code>):</strong> todas las operaciones se validan y registran en <code>dat/crm/crm_access_log.dat</code> sin alterar <code>dat/negocios.dat</code> ni cerrar sesiones. Los tenants blindados (<code>#723800</code>, <code>#965257</code>) se omiten autom&aacute;ticamente.
+                    <div class="small text-muted" id="accBannerModo">
+                        <strong>Modo Shadow Activo (<code>SYNC_ACCESO_NEGOCIOS = 0</code>):</strong> todas las operaciones se validan y registran en <code>dat/crm/crm_access_log.dat</code> sin alterar <code>dat/negocios.dat</code>. Los tenants blindados (<code>#723800</code>, <code>#965257</code>) se omiten autom&aacute;ticamente siempre.
                     </div>
                 </div>
                 <button type="button" class="btn btn-sm btn-blue-deep rounded-pill px-4 fw-semibold crm-mobile-touch-btn" id="btnAbrirControlAcceso">
