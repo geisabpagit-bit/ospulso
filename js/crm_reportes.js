@@ -8,9 +8,15 @@
     const IS_GLOBAL = app.dataset.isGlobal === '1';
 
     let currentReport = app.dataset.reporteInit || 'r01_cartera';
+    let currentPreset = 'all';
     let catalogCache  = [];
     let hoyIso        = new Date().toISOString().slice(0, 10);
     let dtInstance    = null;
+
+    const FOLIO_KEYS = new Set(['id_cliente', 'id_pago', 'id_cargo', 'id_sub', 'sub_id', 'id_acceso', 'id_log', 'id_ticket', 'tenant']);
+    const DATE_KEYS  = new Set(['fecha', 'fecha_lim', 'fecha_fin', 'fecha_act', 'apertura', 'cierre']);
+    const BADGE_KEYS = new Set(['estado', 'estado_calc', 'estado_adm', 'estado_acc', 'bucket', 'prioridad', 'operacion']);
+    const CLIENT_KEYS = new Set(['nombre', 'cliente', 'plan', 'concepto', 'motivo', 'detalle']);
 
     function esc(s) {
         return String(s == null ? '' : s)
@@ -27,53 +33,67 @@
         return `${y}-${m}-${day}`;
     }
 
-    function renderQuickPills() {
-        const wrap = document.getElementById('repQuickPills');
-        if (!wrap) return;
-        wrap.innerHTML = catalogCache.map(function (r) {
-            const active = r.clave === currentReport;
-            const cls = active
-                ? 'btn btn-sm btn-primary rounded-pill px-2 py-1 d-inline-flex align-items-center gap-1'
-                : 'btn btn-sm btn-outline-secondary rounded-pill px-2 py-1 d-inline-flex align-items-center gap-1';
-            return `<button type="button" class="${cls} js-rep-pick" data-clave="${esc(r.clave)}" title="${esc(r.subtitulo)}">` +
-                   `<i class="bi ${esc(r.icono)}"></i><span>${r.numero}. ${esc(r.titulo)}</span></button>`;
+    function renderBadge(val) {
+        const txt = String(val == null ? '' : val).trim();
+        if (!txt) return '';
+        const low = txt.toLowerCase();
+        let tone = 'neu';
+        if (/^(activo|activa|habilitado|confirmada|al corriente|enviado|resuelto|cerrado|baja|reactivar)$/.test(low) || low.includes('exitoso')) {
+            tone = 'ok';
+        } else if (/^(prospecto|en proceso|esperando cliente|fallback local|omitida_satelite|media|en gracia)$/.test(low) || low.includes('local') || low.includes('sat')) {
+            tone = 'info';
+        } else if (/^(por vencer|pendiente|1-15|16-30|alta|solicitada|suspendida)/.test(low)) {
+            tone = 'warn';
+        } else if (/^(cancelada|bloqueado|error|cr|vencid|31-60|\+60|suspender)/.test(low)) {
+            tone = 'err';
+        }
+        return `<span class="crm-rep-badge crm-rep-badge-${tone}">${esc(txt)}</span>`;
+    }
+
+    function renderCatalogGrid() {
+        const grid = document.getElementById('repCatalogGrid');
+        if (!grid) return;
+        grid.innerHTML = catalogCache.map(function (r) {
+            const active = r.clave === currentReport ? ' active' : '';
+            const numStr = String(r.numero).padStart(2, '0');
+            return `
+                <button type="button"
+                        class="crm-rep-tile${active} js-rep-pick"
+                        data-clave="${esc(r.clave)}"
+                        aria-pressed="${active ? 'true' : 'false'}"
+                        title="${esc(r.subtitulo)}">
+                    <span class="crm-rep-tile-num">${numStr}</span>
+                    <span class="crm-rep-tile-text">${esc(r.titulo)}</span>
+                </button>`;
         }).join('');
     }
 
-    function toneClass(tone) {
-        if (tone === 'teal')    return 'text-teal';
-        if (tone === 'danger')  return 'text-danger';
-        if (tone === 'warning') return 'text-warning';
-        if (tone === 'info')    return 'text-info';
-        return 'text-primary';
+    function updatePresetPills(activePreset) {
+        currentPreset = activePreset;
+        document.querySelectorAll('#repPresetGroup .crm-rep-preset-btn').forEach(function (btn) {
+            const isAct = btn.dataset.preset === activePreset;
+            btn.classList.toggle('active', isAct);
+            btn.setAttribute('aria-pressed', isAct ? 'true' : 'false');
+        });
     }
 
     function renderKpis(kpis, fuente) {
-        const strip = document.getElementById('repKpiStrip');
         const cards = document.getElementById('repKpiCards');
         const metaF = document.getElementById('repMetaFuente');
 
-        if (strip) {
-            strip.innerHTML = (kpis || []).map(function (k) {
-                return `<span class="tier3-kpi-chip"><i class="bi ${esc(k.icon || 'bi-bar-chart')} ${toneClass(k.tone)}"></i>${esc(k.label)}: <strong>${esc(k.value)}</strong></span>`;
-            }).join('');
-        }
         if (metaF && fuente) {
-            metaF.innerHTML = `<i class="bi bi-shield-check text-teal me-1"></i>Fuente: <code>${esc(fuente)}</code>`;
+            metaF.innerHTML = `<i class="bi bi-shield-check text-teal"></i><span>Fuente: <code>${esc(fuente)}</code></span>`;
         }
         if (cards) {
             cards.innerHTML = (kpis || []).map(function (k) {
+                const tone = k.tone || 'primary';
                 return `
-                    <div class="col-6 col-lg-3">
-                        <div class="card shadow-sm border-0 rounded-4 h-100 crm-saas-card">
-                            <div class="card-body py-3 px-3 d-flex align-items-center justify-content-between gap-2">
-                                <div class="min-w-0">
-                                    <div class="small text-muted text-truncate">${esc(k.label)}</div>
-                                    <div class="fs-5 text-navy mt-1 text-truncate">${esc(k.value)}</div>
-                                </div>
-                                <span class="fs-4 ${toneClass(k.tone)} opacity-75"><i class="bi ${esc(k.icon || 'bi-bar-chart')}"></i></span>
-                            </div>
+                    <div class="crm-rep-kpi-card tone-${esc(tone)}">
+                        <div class="min-w-0">
+                            <div class="crm-rep-kpi-label text-truncate">${esc(k.label)}</div>
+                            <div class="crm-rep-kpi-val text-truncate">${esc(k.value)}</div>
                         </div>
+                        <span class="crm-rep-kpi-icon"><i class="bi ${esc(k.icon || 'bi-bar-chart')}"></i></span>
                     </div>`;
             }).join('');
         }
@@ -81,12 +101,14 @@
 
     function renderDataTable(repMeta, columns, rows) {
         const wrap = document.getElementById('repTableContainer');
+        const exportSlot = document.getElementById('reportesExportSlot');
         if (!wrap) return;
 
         if (dtInstance) {
             try { dtInstance.destroy(true); } catch (e) { /* noop */ }
             dtInstance = null;
         }
+        if (exportSlot) exportSlot.innerHTML = '';
 
         const cols = (columns && columns.length) ? columns : [{ key: 'info', label: 'Información', align: 'left' }];
         const thHtml = cols.map(function (c) {
@@ -95,17 +117,34 @@
         }).join('');
 
         wrap.innerHTML = `
-            <table id="tablaCrmReporte" class="table table-diamond crm-saas-table w-100 m-0 border-0">
+            <table id="tablaCrmReporte" class="table table-diamond crm-rep-table w-100 m-0 border-0">
                 <thead><tr>${thHtml}</tr></thead>
                 <tbody></tbody>
             </table>`;
 
         const dtCols = cols.map(function (c) {
+            const classes = [];
+            if (c.align === 'right')  classes.push('text-end', 'crm-rep-num');
+            if (c.align === 'center') classes.push('text-center');
+            if (FOLIO_KEYS.has(c.key))  classes.push('crm-rep-folio');
+            if (DATE_KEYS.has(c.key))   classes.push('crm-rep-nowrap');
+            if (CLIENT_KEYS.has(c.key)) classes.push('crm-rep-client');
+            if (c.key === 'metodo' || c.key === 'periodicidad' || c.key === 'politica' || c.key === 'canal' || c.key === 'sla') {
+                classes.push('crm-rep-nowrap');
+            }
+
             return {
                 data: c.key,
-                className: c.align === 'right' ? 'text-end' : (c.align === 'center' ? 'text-center' : ''),
+                className: classes.join(' '),
                 defaultContent: '',
-                render: function (val) { return esc(val); }
+                createdCell: function (td) {
+                    td.setAttribute('data-label', c.label);
+                },
+                render: function (val, type) {
+                    if (type !== 'display') return val == null ? '' : String(val);
+                    if (BADGE_KEYS.has(c.key)) return renderBadge(val);
+                    return esc(val);
+                }
             };
         });
 
@@ -117,14 +156,19 @@
             autoWidth: false,
             pageLength: 25,
             order: [],
-            dom: 'Brt<"d-flex justify-content-between align-items-center flex-wrap gap-2 mt-3 px-1"ip>',
+            dom: 'Brt<"d-flex justify-content-between align-items-center flex-wrap gap-2 mt-3 px-1 small text-muted"ip>',
             buttons: [
-                { extend: 'copyHtml5',  title: exportTitle, className: 'd-none' },
-                { extend: 'excelHtml5', title: exportTitle, filename: `OSpulso_${repMeta.clave}_${hoyIso}`, className: 'd-none' },
-                { extend: 'csvHtml5',   title: exportTitle, filename: `OSpulso_${repMeta.clave}_${hoyIso}`, className: 'd-none' },
-                { extend: 'pdfHtml5',   title: exportTitle, filename: `OSpulso_${repMeta.clave}_${hoyIso}`, orientation: 'landscape', pageSize: 'LETTER', className: 'd-none' },
-                { extend: 'print',      title: exportTitle, className: 'd-none' }
+                { extend: 'copyHtml5',  title: exportTitle },
+                { extend: 'excelHtml5', title: exportTitle, filename: `OSpulso_${repMeta.clave}_${hoyIso}` },
+                { extend: 'csvHtml5',   title: exportTitle, filename: `OSpulso_${repMeta.clave}_${hoyIso}` },
+                { extend: 'pdfHtml5',   title: exportTitle, filename: `OSpulso_${repMeta.clave}_${hoyIso}`, orientation: 'landscape', pageSize: 'LETTER' },
+                { extend: 'print',      title: exportTitle }
             ],
+            initComplete: function () {
+                if (exportSlot && this.api().buttons) {
+                    this.api().buttons().container().appendTo(exportSlot);
+                }
+            },
             language: {
                 emptyTable: 'No existen registros en el rango y filtros seleccionados.',
                 info: 'Mostrando _START_ a _END_ de _TOTAL_ registros',
@@ -150,14 +194,6 @@
             hoyIso = json.hoy || hoyIso;
             catalogCache = json.reportes || [];
 
-            const sel = document.getElementById('repSelector');
-            if (sel && catalogCache.length) {
-                sel.innerHTML = catalogCache.map(function (r) {
-                    return `<option value="${esc(r.clave)}">${r.numero}. ${esc(r.titulo)}</option>`;
-                }).join('');
-                sel.value = currentReport;
-            }
-
             if (IS_GLOBAL) {
                 const ejSel = document.getElementById('repFiltroEjecutivo');
                 if (ejSel && Array.isArray(json.ejecutivos)) {
@@ -176,21 +212,19 @@
                     }).join('');
             }
 
-            renderQuickPills();
+            renderCatalogGrid();
         } catch (err) {
             console.error('Error cargando catálogo de reportes:', err);
         }
     }
 
     async function runReport() {
-        const sel  = document.getElementById('repSelector');
         const d1   = document.getElementById('repDesde');
         const d2   = document.getElementById('repHasta');
         const ej   = document.getElementById('repFiltroEjecutivo');
         const prod = document.getElementById('repFiltroProducto');
 
-        if (sel) currentReport = sel.value || currentReport;
-        renderQuickPills();
+        renderCatalogGrid();
 
         const qs = new URLSearchParams({
             action: 'run',
@@ -215,7 +249,8 @@
             const rngEl = document.getElementById('repRangoBadge');
             const genEl = document.getElementById('repGeneradoEn');
 
-            if (titEl) titEl.innerHTML = `<i class="bi ${esc(rep.icono || 'bi-graph-up')} text-teal me-2"></i>${rep.numero || ''}. ${esc(rep.titulo || '')}`;
+            const numStr = String(rep.numero || '').padStart(2, '0');
+            if (titEl) titEl.innerHTML = `<i class="bi ${esc(rep.icono || 'bi-graph-up')} text-teal"></i><span>${numStr}. ${esc(rep.titulo || '')}</span>`;
             if (subEl) subEl.textContent = rep.subtitulo || '';
             if (rngEl) rngEl.textContent = rep.rango || 'Histórico completo';
             if (genEl) genEl.textContent = rep.generado_en ? `Generado: ${rep.generado_en}` : '';
@@ -251,20 +286,38 @@
             d1.value = fmtIsoDate(base);
             d2.value = fmtIsoDate(to);
         }
+        updatePresetPills(preset);
         runReport();
     }
 
-    function bindEvents() {
-        const sel = document.getElementById('repSelector');
-        if (sel) sel.addEventListener('change', function () { currentReport = sel.value; runReport(); });
+    function resetAllFilters() {
+        const ej   = document.getElementById('repFiltroEjecutivo');
+        const prod = document.getElementById('repFiltroProducto');
+        const srch = document.getElementById('repSearchInput');
+        if (ej) ej.value = '';
+        if (prod) prod.value = '';
+        if (srch) srch.value = '';
+        applyPreset('all');
+    }
 
+    function bindEvents() {
         const btnRun = document.getElementById('btnEjecutarReporte');
         if (btnRun) btnRun.addEventListener('click', runReport);
 
-        const btnClr = document.getElementById('btnRepLimpiarFechas');
-        if (btnClr) btnClr.addEventListener('click', function () { applyPreset('all'); });
+        const btnReset = document.getElementById('btnRepLimpiarFiltros');
+        if (btnReset) btnReset.addEventListener('click', resetAllFilters);
 
-        ['repDesde', 'repHasta', 'repFiltroEjecutivo', 'repFiltroProducto'].forEach(function (id) {
+        ['repDesde', 'repHasta'].forEach(function (id) {
+            const el = document.getElementById(id);
+            if (el) {
+                el.addEventListener('change', function () {
+                    updatePresetPills('');
+                    runReport();
+                });
+            }
+        });
+
+        ['repFiltroEjecutivo', 'repFiltroProducto'].forEach(function (id) {
             const el = document.getElementById(id);
             if (el) el.addEventListener('change', runReport);
         });
@@ -280,12 +333,10 @@
             const pick = ev.target.closest('.js-rep-pick');
             if (pick) {
                 currentReport = pick.dataset.clave || 'r01_cartera';
-                const selEl = document.getElementById('repSelector');
-                if (selEl) selEl.value = currentReport;
                 runReport();
                 return;
             }
-            const presetBtn = ev.target.closest('.js-rep-preset');
+            const presetBtn = ev.target.closest('.crm-rep-preset-btn');
             if (presetBtn) {
                 applyPreset(presetBtn.dataset.preset || 'all');
                 return;
