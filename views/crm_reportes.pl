@@ -202,12 +202,15 @@ print <<HTML;
     <!-- FRANJA ÚNICA DE 4 INDICADORES KPI DINÁMICOS -->
     <section class="crm-rep-kpi-grid mb-3" id="repKpiCards"></section>
 
-    <!-- TARJETA PRINCIPAL DE TABLA GERENCIAL DIAMOND -->
-    <section class="crm-rep-table-card shadow-sm mb-4">
+    <!-- TARJETA PRINCIPAL DE TABLA GERENCIAL (HOMOLOGADA CON FINANZAS.PL TAB=INGRESOS) -->
+    <section class="crm-rep-table-card mb-4">
         <div class="crm-rep-table-head">
-            <div>
-                <h6 class="crm-rep-table-title" id="repTituloTabla">Cargando reporte...</h6>
-                <div class="crm-rep-table-sub" id="repSubtituloTabla">&nbsp;</div>
+            <div class="crm-rep-head-left">
+                <span class="crm-rep-head-icon" id="repHeadIcon"><i class="bi bi-graph-up-arrow"></i></span>
+                <div class="min-w-0">
+                    <h6 class="crm-rep-table-title text-truncate" id="repTituloTabla">Cargando reporte...</h6>
+                    <div class="crm-rep-table-sub text-truncate" id="repSubtituloTabla">&nbsp;</div>
+                </div>
             </div>
             <div class="crm-rep-meta-badges">
                 <span class="crm-rep-rango-pill" id="repRangoBadge">Hist&oacute;rico completo</span>
@@ -216,7 +219,7 @@ print <<HTML;
         </div>
         <div class="p-2 p-md-3">
             <div class="crm-rep-table-wrap" id="repTableContainer">
-                <table id="tablaCrmReporte" class="table table-diamond crm-rep-table w-100 m-0 border-0">
+                <table id="tablaCrmReporte" class="table table-hover table-sm align-middle crm-rep-table w-100 m-0 border-0">
                     <thead><tr><th>Cargando...</th></tr></thead>
                     <tbody></tbody>
                 </table>
@@ -236,7 +239,7 @@ print <<HTML;
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.1.53/vfs_fonts.js"></script>
 <script src="https://cdn.datatables.net/buttons/2.4.2/js/buttons.html5.min.js"></script>
 <script src="https://cdn.datatables.net/buttons/2.4.2/js/buttons.print.min.js"></script>
-<script src="../js/crm_reportes.js?v=6B.2"></script>
+<script src="../js/crm_reportes.js?v=6B.3"></script>
 HTML
 
 render_bottom_nav(
