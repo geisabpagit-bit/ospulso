@@ -26,9 +26,12 @@ unless ($sd->{session_ok}) {
     exit;
 }
 
-my $usuario   = $sd->{usuario} // 'Usuario';
-my $role      = $sd->{role} // '';
-my $is_global = ($role eq 'Administrador Global') ? 1 : 0;
+my $usuario    = $sd->{usuario} // 'Usuario';
+my $role       = $sd->{role} // '';
+my $id_usuario = $sd->{id_registro} // $sd->{id_medico} // '';
+my $id_empresa = $sd->{id_empresa} // 0;
+my $is_global  = ($role eq 'Administrador Global') ? 1 : 0;
+my $can_acc_u  = utils::permisos_utils::tiene_permiso_modulo($id_empresa, $role, 'crm_acceso', 'U', $id_usuario) ? 1 : 0;
 
 my ($ok_rbac, $msg_rbac) = validar_acceso_crm($sd, 'crm_config', 'R');
 unless ($ok_rbac) {
@@ -95,6 +98,8 @@ print <<HTML;
      class="content-wrapper container-mobile-flush crm-saas-root p-1 p-md-3"
      data-api-url="../api/crm_config_api.pl"
      data-worker-url="../api/cron_crm_saas_worker.pl"
+     data-acceso-url="../api/crm_acceso_api.pl"
+     data-can-acceso-u="$can_acc_u"
      data-is-global="$is_global"
      data-hoy="$hoy_esc">
 
@@ -123,6 +128,7 @@ print <<HTML;
                     <div class="tier2-view-group" role="group" id="cfgVistaPills">
                         <button type="button" class="btn-view-toggle btn-crm-filter-pill active" data-vista="parametros"><i class="bi bi-gear me-1"></i>Par&aacute;metros y Blindaje Sat&eacute;lite</button>
                         <button type="button" class="btn-view-toggle btn-crm-filter-pill" data-vista="cron"><i class="bi bi-robot me-1"></i>Simulador y Bit&aacute;cora Cron <span class="pill-count" id="cntRunsAll">0</span></button>
+                        <button type="button" class="btn-view-toggle btn-crm-filter-pill" data-vista="acceso"><i class="bi bi-shield-lock me-1"></i>Control de Acceso SaaS <span class="pill-count" id="cntAccAll">0</span></button>
                     </div>
 
                     <div class="tier2-view-group d-none" role="group" id="runsEstadoPills">
@@ -130,6 +136,13 @@ print <<HTML;
                         <button type="button" class="btn-view-toggle btn-crm-filter-pill" data-estado="SIMULADO">Simulados <span class="pill-count" id="cntRunsSim">0</span></button>
                         <button type="button" class="btn-view-toggle btn-crm-filter-pill" data-estado="OMITIDO_SATELITE">Sat&eacute;lite <span class="pill-count" id="cntRunsSat">0</span></button>
                         <button type="button" class="btn-view-toggle btn-crm-filter-pill" data-estado="EJECUTADO">Ejecutados <span class="pill-count" id="cntRunsEje">0</span></button>
+                    </div>
+
+                    <div class="tier2-view-group d-none" role="group" id="accEstadoPills">
+                        <button type="button" class="btn-view-toggle btn-crm-filter-pill active" data-estado="ALL">Todos</button>
+                        <button type="button" class="btn-view-toggle btn-crm-filter-pill" data-estado="solicitada">Solicitadas <span class="pill-count" id="cntAccSol">0</span></button>
+                        <button type="button" class="btn-view-toggle btn-crm-filter-pill" data-estado="confirmada">Confirmadas <span class="pill-count" id="cntAccConf">0</span></button>
+                        <button type="button" class="btn-view-toggle btn-crm-filter-pill" data-estado="omitida_satelite">Sat&eacute;lite <span class="pill-count" id="cntAccSat">0</span></button>
                     </div>
                 </div>
             </div>
@@ -265,6 +278,114 @@ print <<HTML;
                 </div>
             </div>
         </section>
+    </div>
+
+    <!-- PANEL 3: CONTROL DE ACCESO SAAS (FLUJO 7 PASOS — MODO SHADOW) -->
+    <div id="panelCfgAcceso" class="d-none">
+        <section class="card card-mobile-flush shadow-sm crm-saas-card mb-3">
+            <div class="card-body p-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <div>
+                    <h6 class="fw-bold text-navy mb-1"><i class="bi bi-shield-lock-fill text-teal me-2"></i>Controlador de Acceso SaaS &mdash; Flujo Auditable de 7 Pasos</h6>
+                    <div class="small text-muted">
+                        <strong>Modo Shadow Activo (<code>SYNC_ACCESO_NEGOCIOS = 0</code>):</strong> todas las operaciones se validan y registran en <code>dat/crm/crm_access_log.dat</code> sin alterar <code>dat/negocios.dat</code> ni cerrar sesiones. Los tenants blindados (<code>#723800</code>, <code>#965257</code>) se omiten autom&aacute;ticamente.
+                    </div>
+                </div>
+                <button type="button" class="btn btn-sm btn-blue-deep rounded-pill px-4 fw-semibold crm-mobile-touch-btn" id="btnAbrirControlAcceso">
+                    <i class="bi bi-sliders2-vertical me-1"></i>Evaluar / Solicitar Cambio de Acceso
+                </button>
+            </div>
+        </section>
+
+        <section class="card card-mobile-flush shadow-sm mb-4 crm-saas-card">
+            <div class="card-body p-2 p-md-3">
+                <div class="crm-saas-table-wrap">
+                    <table id="tablaCrmAccesoLog" class="table table-diamond crm-saas-table w-100 m-0 border-0">
+                        <thead>
+                            <tr>
+                                <th>FOLIO / FECHA</th>
+                                <th>SUSCRIPCI&Oacute;N / CLIENTE</th>
+                                <th>OPERACI&Oacute;N / MOTIVO</th>
+                                <th>ESTADO</th>
+                                <th>RESULTADO T&Eacute;CNICO</th>
+                                <th class="text-end">ACCI&Oacute;N</th>
+                            </tr>
+                        </thead>
+                        <tbody></tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+    </div>
+</div>
+
+<!-- MODAL CONTROL DE ACCESO SAAS (FLUJO 7 PASOS EN MODO SHADOW) -->
+<div class="modal fade modal-diamond crm-modal-diamond" id="modalControlAccesoSaas" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+        <form id="formControlAccesoSaas" class="modal-content">
+            <input type="hidden" name="action" value="execute">
+            <div class="modal-header">
+                <div class="d-flex align-items-center gap-2">
+                    <span class="crm-modal-icon"><i class="bi bi-shield-lock-fill"></i></span>
+                    <div>
+                        <h5 class="modal-title mb-0">Control de Acceso SaaS (7 Pasos &bull; Shadow Mode)</h5>
+                        <small class="text-white-50">Pre-evaluaci&oacute;n de candado sat&eacute;lite, pagos, gracia/excepci&oacute;n y cero borrado de datos</small>
+                    </div>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <div class="modal-body">
+                <div class="row g-2 mb-3">
+                    <div class="col-md-5">
+                        <label class="form-label-compact" for="acc_sub">Suscripci&oacute;n *</label>
+                        <select class="form-select form-control-compact" id="acc_sub" name="id_suscripcion" required></select>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label-compact" for="acc_op">Operaci&oacute;n *</label>
+                        <select class="form-select form-control-compact" id="acc_op" name="operacion" required>
+                            <option value="SUSPEND">Suspender Acceso (Shadow)</option>
+                            <option value="REACTIVATE">Reactivar Acceso (Shadow)</option>
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label-compact" for="acc_cat">Categor&iacute;a de Motivo *</label>
+                        <select class="form-select form-control-compact" id="acc_cat" name="categoria_motivo" required>
+                            <option value="falta_pago">Falta de pago</option>
+                            <option value="administrativo">Administrativo</option>
+                            <option value="voluntario">Voluntario (solicitud del cliente)</option>
+                            <option value="tecnico">T&eacute;cnico</option>
+                        </select>
+                    </div>
+                    <div class="col-md-8">
+                        <label class="form-label-compact" for="acc_motivo">Motivo auditable *</label>
+                        <input type="text" class="form-control form-control-compact" id="acc_motivo" name="motivo" required minlength="4" placeholder="Ej: Prueba de flujo 7 pasos en Modo Shadow sin afectar acceso real">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label-compact" for="acc_conf_modo">Confirmaci&oacute;n en Shadow</label>
+                        <select class="form-select form-control-compact" id="acc_conf_modo" name="confirmar_inmediato">
+                            <option value="1">Confirmar de inmediato (confirmada)</option>
+                            <option value="0">Dejar pendiente (solicitada)</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- RESULTADO PREFLIGHT DE LOS 7 PASOS -->
+                <div class="border rounded-3 p-3 bg-light mb-2">
+                    <div class="small fw-semibold text-navy mb-2"><i class="bi bi-list-check text-teal me-1"></i>Pre-evaluaci&oacute;n de los 7 Pasos</div>
+                    <div id="accPreflightSteps" class="d-flex flex-column gap-1 small text-muted">
+                        Seleccione una suscripci&oacute;n para evaluar precondiciones...
+                    </div>
+                </div>
+
+                <div class="form-check bg-warning-subtle border border-warning-subtle rounded-3 p-2 ps-4 d-none" id="accWrapForzar">
+                    <input class="form-check-input" type="checkbox" id="acc_forzar" name="forzar_override" value="1">
+                    <label class="form-check-label small" for="acc_forzar">Confirmo expresamente forzar la suspensi&oacute;n aun con saldo \$0.00, gracia o Excepci&oacute;n No-Bloqueo activa</label>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-sm btn-light border rounded-pill px-4 crm-mobile-touch-btn" data-bs-dismiss="modal">Cancelar</button>
+                <button type="submit" class="btn btn-sm btn-blue-deep rounded-pill px-4 fw-semibold crm-mobile-touch-btn" id="btnEjecutarAcceso"><i class="bi bi-shield-check me-1"></i>Ejecutar Flujo 7 Pasos (Shadow)</button>
+            </div>
+        </form>
     </div>
 </div>
 HTML

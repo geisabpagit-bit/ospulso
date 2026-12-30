@@ -8,12 +8,17 @@
     var root = document.getElementById('crmConfigApp');
     if (!root) return;
 
-    var API_URL    = root.dataset.apiUrl || '../api/crm_config_api.pl';
-    var WORKER_URL = root.dataset.workerUrl || '../api/cron_crm_saas_worker.pl';
-    var IS_GLOBAL  = root.dataset.isGlobal === '1';
+    var API_URL     = root.dataset.apiUrl || '../api/crm_config_api.pl';
+    var WORKER_URL  = root.dataset.workerUrl || '../api/cron_crm_saas_worker.pl';
+    var ACCESO_URL  = root.dataset.accesoUrl || '../api/crm_acceso_api.pl';
+    var CAN_ACC_U   = root.dataset.canAccesoU === '1';
+    var IS_GLOBAL   = root.dataset.isGlobal === '1';
 
     var dtRuns       = null;
+    var dtAcceso     = null;
     var estadoFiltro = 'ALL';
+    var accEstado    = 'ALL';
+    var accSubsMeta  = [];
 
     function esc(v) {
         return String(v == null ? '' : v)
@@ -35,10 +40,15 @@
         });
         document.getElementById('panelCfgParametros').classList.toggle('d-none', v !== 'parametros');
         document.getElementById('panelCfgCron').classList.toggle('d-none', v !== 'cron');
+        document.getElementById('panelCfgAcceso').classList.toggle('d-none', v !== 'acceso');
         document.getElementById('runsEstadoPills').classList.toggle('d-none', v !== 'cron');
+        document.getElementById('accEstadoPills').classList.toggle('d-none', v !== 'acceso');
         if (v === 'cron') {
             if (!dtRuns) initRunsTable();
             else dtRuns.ajax.reload(null, false);
+        } else if (v === 'acceso') {
+            if (!dtAcceso) initAccesoTable();
+            else dtAcceso.ajax.reload(null, false);
         }
     }
 
@@ -212,10 +222,209 @@
             });
     }
 
+    function initAccesoTable() {
+        dtAcceso = $('#tablaCrmAccesoLog').DataTable({
+            processing: true,
+            serverSide: true,
+            autoWidth: false,
+            responsive: false,
+            dom: 'rt<"d-flex flex-wrap justify-content-between align-items-center gap-2 mt-3"ip>',
+            pageLength: 10,
+            language: { url: '//cdn.datatables.net/plug-ins/1.13.7/i18n/es-ES.json' },
+            ajax: {
+                url: ACCESO_URL,
+                type: 'GET',
+                data: function (d) {
+                    d.action = 'list_log';
+                    d.estado = accEstado;
+                },
+                dataSrc: function (json) {
+                    if (json.counters) {
+                        document.getElementById('cntAccAll').textContent  = json.counters.all || 0;
+                        document.getElementById('cntAccSol').textContent  = json.counters.solicitadas || 0;
+                        document.getElementById('cntAccConf').textContent = json.counters.confirmadas || 0;
+                        document.getElementById('cntAccSat').textContent  = json.counters.satelite || 0;
+                    }
+                    return json.data || [];
+                }
+            },
+            columns: [
+                {
+                    data: 'ID_ACCESO',
+                    orderable: false,
+                    createdCell: function (td) { td.setAttribute('data-label', 'FOLIO / FECHA'); },
+                    render: function (d, t, row) {
+                        return '<div class="crm-cell-stack"><span class="crm-cell-main font-monospace">' + esc(d) + '</span><span class="crm-cell-sub font-monospace">' + esc(row.FECHA_SOLICITUD) + '</span></div>';
+                    }
+                },
+                {
+                    data: 'CLIENTE_NOMBRE',
+                    orderable: false,
+                    createdCell: function (td) { td.setAttribute('data-label', 'SUSCRIPCIÓN / CLIENTE'); },
+                    render: function (d, t, row) {
+                        return '<div class="crm-cell-stack"><span class="crm-cell-main">' + esc(d) + '</span><span class="crm-cell-sub font-monospace">' + esc(row.ID_SUSCRIPCION) + (row.ID_ORG_SAAS ? ' &bull; #' + esc(row.ID_ORG_SAAS) : '') + '</span></div>';
+                    }
+                },
+                {
+                    data: 'OPERACION',
+                    orderable: false,
+                    createdCell: function (td) { td.setAttribute('data-label', 'OPERACIÓN / MOTIVO'); },
+                    render: function (d, t, row) {
+                        return '<div class="crm-cell-stack"><span class="crm-cell-main font-monospace">' + esc(d) + '</span><span class="crm-cell-sub">' + esc(row.MOTIVO) + '</span></div>';
+                    }
+                },
+                {
+                    data: 'ESTADO_EJECUCION',
+                    orderable: false,
+                    createdCell: function (td) { td.setAttribute('data-label', 'ESTADO'); },
+                    render: function (d, t, row) { return badgeHtml(row.BADGE, d); }
+                },
+                {
+                    data: 'RESULTADO_TECNICO',
+                    orderable: false,
+                    createdCell: function (td) { td.setAttribute('data-label', 'RESULTADO TÉCNICO'); },
+                    render: function (d) { return '<span class="small text-secondary">' + esc(d) + '</span>'; }
+                },
+                {
+                    data: null,
+                    orderable: false,
+                    className: 'text-end',
+                    createdCell: function (td) { td.setAttribute('data-label', 'ACCIÓN'); },
+                    render: function (d, t, row) {
+                        if (CAN_ACC_U && String(row.ESTADO_EJECUCION || '').toLowerCase() === 'solicitada') {
+                            return '<button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3 js-confirm-acc-log" data-id="' + esc(row.ID_ACCESO) + '">Confirmar</button>';
+                        }
+                        return '<a href="crm_suscripciones.pl?ver=' + encodeURIComponent(row.ID_SUSCRIPCION) + '" class="btn btn-sm btn-light border rounded-pill px-3">Ver sub.</a>';
+                    }
+                }
+            ]
+        });
+    }
+
+    function cargarPreflightAcceso() {
+        var idSub = document.getElementById('acc_sub')?.value || '';
+        var op    = document.getElementById('acc_op')?.value || 'SUSPEND';
+        var box   = document.getElementById('accPreflightSteps');
+        var wrapF = document.getElementById('accWrapForzar');
+        if (!idSub || !box) return;
+
+        box.innerHTML = '<div class="text-muted"><span class="spinner-border spinner-border-sm me-2"></span>Evaluando los 7 pasos...</div>';
+        fetch(ACCESO_URL + '?action=preflight&id_suscripcion=' + encodeURIComponent(idSub) + '&operacion=' + encodeURIComponent(op), { credentials: 'same-origin' })
+            .then(function (r) { return r.json(); })
+            .then(function (res) {
+                if (res.status !== 'success' || !res.preflight) {
+                    box.innerHTML = '<div class="text-danger">' + esc(res.message || 'No se pudo evaluar.') + '</div>';
+                    return;
+                }
+                var pre = res.preflight;
+                var icMap = {
+                    ok: 'bi-check-circle-fill text-success',
+                    alerta: 'bi-exclamation-triangle-fill text-warning',
+                    bloqueado: 'bi-shield-lock-fill text-danger',
+                    info: 'bi-info-circle-fill text-primary'
+                };
+                box.innerHTML = (pre.pasos || []).map(function (p) {
+                    return '<div class="d-flex align-items-start gap-2 py-1 border-bottom">'
+                        + '<i class="bi ' + (icMap[p.estado] || 'bi-dot') + ' mt-1"></i>'
+                        + '<div><span class="text-navy fw-medium">Paso ' + esc(p.paso) + ' &mdash; ' + esc(p.nombre) + ':</span> <span class="text-secondary">' + esc(p.nota) + '</span></div>'
+                        + '</div>';
+                }).join('');
+                if (wrapF) {
+                    wrapF.classList.toggle('d-none', !pre.requiere_forzar);
+                    document.getElementById('acc_forzar').checked = false;
+                }
+            });
+    }
+
+    function abrirModalControlAcceso() {
+        if (!CAN_ACC_U) {
+            Swal.fire('Sin permiso', 'Tu perfil no tiene permiso para gestionar solicitudes de acceso SaaS.', 'info');
+            return;
+        }
+        fetch(ACCESO_URL + '?action=metadata', { credentials: 'same-origin' })
+            .then(function (r) { return r.json(); })
+            .then(function (res) {
+                accSubsMeta = res.suscripciones || [];
+                var sel = document.getElementById('acc_sub');
+                if (!accSubsMeta.length) {
+                    Swal.fire('Sin suscripciones', 'No hay suscripciones disponibles en tu cartera.', 'info');
+                    return;
+                }
+                document.getElementById('formControlAccesoSaas').reset();
+                sel.innerHTML = accSubsMeta.map(function (s) {
+                    var sat = s.ES_SATELITE ? ' [SATÉLITE BLINDADO #' + s.ID_ORG_SAAS + ']' : (s.ID_ORG_SAAS ? ' [Tenant #' + s.ID_ORG_SAAS + ']' : '');
+                    return '<option value="' + esc(s.ID_SUSCRIPCION) + '">' + esc(s.ID_SUSCRIPCION) + ' &bull; ' + esc(s.CLIENTE_NOMBRE) + ' (' + esc(s.ESTADO_ADMIN) + ' / ' + esc(s.ESTADO_ACCESO) + ')' + esc(sat) + '</option>';
+                }).join('');
+                cargarPreflightAcceso();
+                bootstrap.Modal.getOrCreateInstance(document.getElementById('modalControlAccesoSaas')).show();
+            });
+    }
+
     function bindEvents() {
         document.getElementById('btnRecargarConfig')?.addEventListener('click', function () {
             cargarConfig();
             if (dtRuns) dtRuns.ajax.reload(null, false);
+            if (dtAcceso) dtAcceso.ajax.reload(null, false);
+        });
+        document.getElementById('btnAbrirControlAcceso')?.addEventListener('click', abrirModalControlAcceso);
+        document.getElementById('acc_sub')?.addEventListener('change', cargarPreflightAcceso);
+        document.getElementById('acc_op')?.addEventListener('change', cargarPreflightAcceso);
+
+        document.querySelectorAll('#accEstadoPills .btn-crm-filter-pill').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                document.querySelectorAll('#accEstadoPills .btn-crm-filter-pill').forEach(function (b) { b.classList.remove('active'); });
+                btn.classList.add('active');
+                accEstado = btn.getAttribute('data-estado') || 'ALL';
+                if (dtAcceso) dtAcceso.ajax.reload();
+            });
+        });
+
+        document.getElementById('tablaCrmAccesoLog')?.addEventListener('click', function (ev) {
+            var btn = ev.target.closest('.js-confirm-acc-log');
+            if (!btn) return;
+            var idAcc = btn.getAttribute('data-id');
+            var fd = new FormData();
+            fd.append('action', 'confirm');
+            fd.append('id_acceso', idAcc);
+            fetch(ACCESO_URL, { method: 'POST', body: fd, credentials: 'same-origin' })
+                .then(function (r) { return r.json(); })
+                .then(function (d) {
+                    if (d.status === 'success') {
+                        Swal.fire({ icon: 'success', title: d.message, timer: 1500, showConfirmButton: false });
+                        if (dtAcceso) dtAcceso.ajax.reload(null, false);
+                    } else {
+                        Swal.fire('Aviso', d.message, 'warning');
+                    }
+                });
+        });
+
+        document.getElementById('formControlAccesoSaas')?.addEventListener('submit', function (ev) {
+            ev.preventDefault();
+            var fd = new FormData(this);
+            fetch(ACCESO_URL, { method: 'POST', body: fd, credentials: 'same-origin' })
+                .then(function (r) { return r.json(); })
+                .then(function (d) {
+                    if (d.status === 'success') {
+                        bootstrap.Modal.getOrCreateInstance(document.getElementById('modalControlAccesoSaas')).hide();
+                        if (dtAcceso) dtAcceso.ajax.reload(null, false);
+                        Swal.fire({
+                            icon: 'success',
+                            title: 'Flujo 7 Pasos Completado (Shadow)',
+                            text: d.message,
+                            showCancelButton: !!d.url_notificar,
+                            confirmButtonColor: '#0A2A66',
+                            confirmButtonText: d.url_notificar ? 'Notificar al Cliente' : 'Aceptar',
+                            cancelButtonText: 'Cerrar'
+                        }).then(function (r) {
+                            if (r.isConfirmed && d.url_notificar) {
+                                window.location.href = d.url_notificar;
+                            }
+                        });
+                    } else {
+                        if (dtAcceso) dtAcceso.ajax.reload(null, false);
+                        Swal.fire(d.code === 'SATELITE_PROTEGIDO' ? 'Candado Satélite Activo' : 'Validación de Paso', d.message, d.code === 'SATELITE_PROTEGIDO' ? 'info' : 'warning');
+                    }
+                });
         });
         document.getElementById('btnSimularCronHdr')?.addEventListener('click', ejecutarSimulacion);
         document.getElementById('btnEjecutarSimulacion')?.addEventListener('click', ejecutarSimulacion);

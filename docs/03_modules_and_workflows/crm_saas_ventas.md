@@ -96,6 +96,16 @@ Todas las tablas planas del nuevo CRM viven exclusivamente bajo **`dat/crm/`** (
   - Panel de reglas (`UMBRAL_POR_VENCER`, `DIAS_GRACIA_DEFAULT`, `REGLAS_AVISO_DIAS = -15,-7,-3,0,+3,+7,+10`, `CRON_DRY_RUN = 1` por defecto, `SYNC_ACCESO_NEGOCIOS = 0` bloqueado en Shadow Mode, `MAX_ENVIOS_CORRIDA`, `REPLY_TO_COMERCIAL`) y mapa en solo-lectura de protección de tenants (`#723800` y `#965257` blindados inmutables).
   - Worker Cron ejecutable vía Web (`Administrador Global`) o CLI (`perl api/cron_crm_saas_worker.pl --dry-run --fecha=YYYY-MM-DD`) con llave de idempotencia anti-duplicados `YYYY-MM-DD|ID_SUSCRIPCION|REGLA_<D>` en `dat/crm/crm_automation_runs.dat`, exclusión inmutable `OMITIDO_SATELITE` para `#723800`/`#965257`, respeto a `EXCEPCION_NO_BLOQUEAR` y selector de **Fecha Simulada** para pruebas Dry-Run sin alterar datos reales.
 
+- **Sub-Fase 5C — Controlador de Acceso SaaS en Modo Shadow (`utils/crm_access_controller.pm`, `api/crm_acceso_api.pl`, pestaña Control de Acceso en `views/crm_configuracion.pl`)**:
+  - Implementa la **máquina de estados de 7 pasos** (`evaluar_precondiciones_acceso`, `ejecutar_solicitud_acceso_saas`, `confirmar_solicitud_acceso`) con trazabilidad en `dat/crm/crm_access_log.dat` (`solicitada` → `en_proceso` → `confirmada` | `error` | `omitida_satelite`):
+    1. Validación de sesión, RBAC (`crm_acceso`) y motivo obligatorio (`falta_pago`, `administrativo`, `voluntario`, `tecnico`).
+    2. **Candado Inmutable Satélite (`#0`, `#723800`, `#965257`)**: detiene automáticamente cualquier mutación técnica (`omitida_satelite`).
+    3. Verificación de saldo y pagos recientes (impide suspender por `falta_pago` si el saldo es `$0.00`, salvo anulación expresa).
+    4. Verificación de `EXCEPCION_NO_BLOQUEAR = 1` y periodo de gracia vigente.
+    5. Garantía estructural de **cero borrado de datos**.
+    6. Ejecución en **Modo Shadow estricto (`SYNC_ACCESO_NEGOCIOS = 0`)**: actualiza exclusivamente `/dat/crm/` sin tocar `dat/negocios.dat` ni sesiones activas.
+    7. Auditoría inmutable y enlace directo al compositor de comunicaciones con plantilla sugerida (`SERVICIO_SUSPENDIDO` / `REACTIVACION`).
+
 ---
 
 ## 9. Roadmap de Fases
@@ -108,5 +118,6 @@ Todas las tablas planas del nuevo CRM viven exclusivamente bajo **`dat/crm/`** (
 | **Fase 4 (P0)** | Dashboard Comercial en vivo (`views/crm_dashboard.pl`, `api/crm_dashboard_api.pl`, `js/crm_dashboard.js`) con KPIs, MRR/ARR y 6 alertas accionables | **Completada** |
 | **Fase 5A (P0)** | Comunicaciones CRM (`views/crm_comunicaciones.pl`, `api/crm_comunicaciones_api.pl`, `js/crm_comunicaciones.js`), 11 plantillas editables, vista previa WYSIWYG y bitácora aislada | **Completada** |
 | **Fase 5B (P0)** | Configuración CRM (`views/crm_configuracion.pl`, `api/crm_config_api.pl`) + Motor Cron Dry-Run idempotente (`api/cron_crm_saas_worker.pl`) con blindaje satélite `#723800`/`#965257` | **Completada** |
-| **Fase 5C–5D (P0)** | Controlador de Acceso SaaS en Modo Shadow (5C) y conexión quirúrgica opcional con `db_manager.pm` bajo Go/No-Go expreso (5D) | Pendiente |
+| **Fase 5C (P0)** | Controlador de Acceso SaaS de 7 pasos en Modo Shadow (`utils/crm_access_controller.pm`, `api/crm_acceso_api.pl`, pestaña en `views/crm_configuracion.pl`) con preflight, bypass satélite `#723800`/`#965257` y `SYNC_ACCESO_NEGOCIOS=0` | **Completada** |
+| **Fase 5D (P0)** | Fix quirúrgico de cabecera 14→22 columnas en `utils/db_manager.pm::verificar_estado_negocio()` + sync opcional solo para tenants no-satélite (solo bajo Go/No-Go expreso) | Pendiente (En pausa de autorización) |
 | **Fase 6 (P1/P2)** | Atención a Clientes (`views/crm_tickets.pl`), 10 Reportes Gerenciales (`views/crm_reportes.pl`) y QA Multi-Rol | Pendiente |
