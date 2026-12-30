@@ -331,7 +331,7 @@ print <<HTML;
                 <div class="d-flex align-items-center gap-2">
                     <span class="crm-modal-icon"><i class="bi bi-shield-lock-fill"></i></span>
                     <div>
-                        <h5 class="modal-title mb-0">Control de Acceso SaaS (7 Pasos &bull; Shadow Mode)</h5>
+                        <h5 class="modal-title mb-0" id="accModalTitle">Control de Acceso SaaS (7 Pasos)</h5>
                         <small class="text-white-50">Pre-evaluaci&oacute;n de candado sat&eacute;lite, pagos, gracia/excepci&oacute;n y cero borrado de datos</small>
                     </div>
                 </div>
@@ -372,6 +372,11 @@ print <<HTML;
                     </div>
                 </div>
 
+                <div class="form-check bg-warning-subtle border border-warning rounded-3 p-2 ps-4 mb-2 d-none" id="accWrapForzar">
+                    <input class="form-check-input" type="checkbox" id="acc_forzar" name="forzar_override" value="1">
+                    <label class="form-check-label small" for="acc_forzar"><strong>Confirmaci&oacute;n expresa:</strong> forzar la suspensi&oacute;n aun con saldo \$0.00, gracia o Excepci&oacute;n No-Bloqueo activa</label>
+                </div>
+
                 <!-- RESULTADO PREFLIGHT DE LOS 7 PASOS -->
                 <div class="border rounded-3 p-3 bg-light mb-2">
                     <div class="small fw-semibold text-navy mb-2"><i class="bi bi-list-check text-teal me-1"></i>Pre-evaluaci&oacute;n de los 7 Pasos</div>
@@ -379,15 +384,10 @@ print <<HTML;
                         Seleccione una suscripci&oacute;n para evaluar precondiciones...
                     </div>
                 </div>
-
-                <div class="form-check bg-warning-subtle border border-warning-subtle rounded-3 p-2 ps-4 d-none" id="accWrapForzar">
-                    <input class="form-check-input" type="checkbox" id="acc_forzar" name="forzar_override" value="1">
-                    <label class="form-check-label small" for="acc_forzar">Confirmo expresamente forzar la suspensi&oacute;n aun con saldo \$0.00, gracia o Excepci&oacute;n No-Bloqueo activa</label>
-                </div>
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-sm btn-light border rounded-pill px-4 crm-mobile-touch-btn" data-bs-dismiss="modal">Cancelar</button>
-                <button type="submit" class="btn btn-sm btn-blue-deep rounded-pill px-4 fw-semibold crm-mobile-touch-btn" id="btnEjecutarAcceso"><i class="bi bi-shield-check me-1"></i>Ejecutar Flujo 7 Pasos (Shadow)</button>
+                <button type="submit" class="btn btn-sm btn-blue-deep rounded-pill px-4 fw-semibold crm-mobile-touch-btn" id="btnEjecutarAcceso"><i class="bi bi-shield-check me-1"></i><span id="txtBtnEjecutarAcceso">Ejecutar Flujo 7 Pasos</span></button>
             </div>
         </form>
     </div>

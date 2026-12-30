@@ -345,6 +345,18 @@
                     wrapF.classList.toggle('d-none', !pre.requiere_forzar);
                     document.getElementById('acc_forzar').checked = false;
                 }
+                var tMod = document.getElementById('accModalTitle');
+                var tBtn = document.getElementById('txtBtnEjecutarAcceso');
+                if (tMod) {
+                    tMod.textContent = pre.modo_shadow
+                        ? 'Control de Acceso SaaS (7 Pasos • Shadow Mode)'
+                        : 'Control de Acceso SaaS (7 Pasos • Sync Gate 5D Activo)';
+                }
+                if (tBtn) {
+                    tBtn.textContent = pre.modo_shadow
+                        ? 'Ejecutar Flujo 7 Pasos (Shadow)'
+                        : 'Ejecutar y Sincronizar (Gate 5D)';
+                }
             });
     }
 
