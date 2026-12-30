@@ -66,13 +66,13 @@ my $estado_init  = _esc($q->param('estado')      // 'ALL');
 my $vista_init   = _esc($q->param('vista')       // 'cargos');
 
 my $btn_reg_pago = $can_create
-    ? qq{<button type="button" class="btn-tier1-reservar crm-mobile-touch-btn" id="btnAbrirRegistrarPago"><i class="bi bi-cash-coin"></i><span>Registrar Pago</span></button>}
+    ? qq{<button type="button" class="btn-tier1-reservar" id="btnAbrirRegistrarPago"><i class="bi bi-cash-coin"></i><span>Registrar Pago</span></button>}
     : '';
 my $btn_nvo_crg = $can_create
-    ? qq{<button type="button" class="btn-tier1-config crm-mobile-touch-btn" id="btnAbrirNuevoCargo"><i class="bi bi-plus-circle"></i><span>Nuevo Cargo</span></button>}
+    ? qq{<button type="button" class="btn-tier1-config" id="btnAbrirNuevoCargo"><i class="bi bi-plus-circle"></i><span>Nuevo Cargo</span></button>}
     : '';
 my $btn_reg_fac = $can_create
-    ? qq{<button type="button" class="btn-tier1-config crm-mobile-touch-btn" id="btnAbrirRegistroFiscal"><i class="bi bi-receipt"></i><span class="d-none d-md-inline">Factura / NC</span></button>}
+    ? qq{<button type="button" class="btn-tier1-config" id="btnAbrirRegistroFiscal"><i class="bi bi-receipt"></i><span class="d-none d-md-inline">Factura / NC</span></button>}
     : '';
 
 print $q->header(
@@ -97,7 +97,7 @@ utils::sub_sidebar::render_sidebar(
 
 print <<HTML;
 <div id="crmCobranzaApp"
-     class="content-wrapper container-mobile-flush crm-saas-root p-1 p-md-3"
+     class="content-wrapper container-mobile-flush crm-saas-root crm-rep-root p-1 p-md-3"
      data-api-url="../api/crm_cobranza_api.pl"
      data-can-create="$can_create"
      data-can-update="$can_update"
@@ -109,23 +109,23 @@ print <<HTML;
      data-usuario="$user_esc"
      data-role="$role_esc">
 
-    <!-- CABECERA HERO 3-TIER -->
-    <header class="agenda-header agenda-header-two-tier crm-header-three-tier mb-3">
+    <!-- CABECERA 2-TIER (PATRÓN DIAMOND FINANZAS-COMPACT v1.0) -->
+    <header class="agenda-header agenda-header-two-tier crm-rep-header mb-3 no-print">
         <div class="agenda-toolbar-tier1">
             <div class="container-fluid px-1 px-md-2 d-flex align-items-center justify-content-between gap-2 flex-wrap">
                 <div class="tier1-context-title">
                     <span class="tier1-context-icon"><i class="bi bi-cash-coin"></i></span>
                     <span>Cobranza y Facturaci&oacute;n SaaS</span>
                     <span class="opacity-50 d-none d-sm-inline">&bull;</span>
-                    <span class="tier1-enabled-badge d-none d-sm-inline">Ledger Aislado /dat/crm/</span>
+                    <span class="tier1-enabled-badge d-none d-md-inline-flex"><i class="bi bi-database-lock me-1"></i>Ledger Aislado /dat/crm/</span>
                 </div>
                 <div class="d-flex align-items-center gap-2 ms-auto flex-wrap">
-                    $btn_reg_pago
                     $btn_nvo_crg
                     $btn_reg_fac
-                    <button type="button" class="btn-tier1-config crm-mobile-touch-btn" id="btnRecargarCobranza" title="Actualizar cobranza">
+                    <button type="button" class="btn-tier1-config" id="btnRecargarCobranza" title="Actualizar cobranza">
                         <i class="bi bi-arrow-clockwise"></i><span class="d-none d-sm-inline">Actualizar</span>
                     </button>
+                    $btn_reg_pago
                 </div>
             </div>
         </div>
@@ -133,26 +133,26 @@ print <<HTML;
         <div class="agenda-toolbar-tier2">
             <div class="container-fluid px-1 px-md-2">
                 <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 w-100">
-                    <!-- CONMUTADOR DE SUBVISTAS -->
+                    <!-- IZQUIERDA: CONMUTADOR DE SUBVISTAS + MENÚ COMPACTO EXPORTAR -->
                     <div class="d-flex align-items-center flex-wrap gap-2">
-                        <div class="tier2-view-group" role="group" id="cobVistaPills">
-                            <button type="button" class="btn-view-toggle btn-crm-filter-pill active" data-vista="cargos"><i class="bi bi-journal-check me-1"></i>Cuentas por Cobrar</button>
-                            <button type="button" class="btn-view-toggle btn-crm-filter-pill" data-vista="pagos"><i class="bi bi-wallet2 me-1"></i>Pagos Recibidos</button>
-                            <button type="button" class="btn-view-toggle btn-crm-filter-pill" data-vista="comprobantes"><i class="bi bi-receipt me-1"></i>Comprobantes y Facturas</button>
+                        <div class="tier2-view-group" role="group" id="cobVistaPills" aria-label="Vistas de cobranza">
+                            <button type="button" class="btn-view-toggle btn-crm-filter-pill active" data-vista="cargos"><i class="bi bi-journal-check"></i><span>Cuentas por Cobrar</span></button>
+                            <button type="button" class="btn-view-toggle btn-crm-filter-pill" data-vista="pagos"><i class="bi bi-wallet2"></i><span>Pagos Recibidos</span></button>
+                            <button type="button" class="btn-view-toggle btn-crm-filter-pill" data-vista="comprobantes"><i class="bi bi-receipt"></i><span>Comprobantes y Facturas</span></button>
                         </div>
 
                         <div class="dropdown">
-                            <button class="tier2-executive-select-btn dropdown-toggle" type="button" id="dropdownCobExport" data-bs-toggle="dropdown" data-bs-display="static" aria-expanded="false">
-                                <span class="d-flex align-items-center gap-1"><i class="bi bi-file-earmark-bar-graph text-teal"></i><span>Exportar</span></span>
+                            <button class="tier2-executive-select-btn dropdown-toggle" type="button" id="dropdownCobExport" data-bs-toggle="dropdown" data-bs-display="static" aria-expanded="false" title="Exportar vista activa">
+                                <span class="d-flex align-items-center gap-1.5"><i class="bi bi-file-earmark-bar-graph text-teal"></i><span>Exportar</span></span>
                             </button>
-                            <div class="dropdown-menu shadow-lg border-0 rounded-4" aria-labelledby="dropdownCobExport">
-                                <div class="px-2 py-1 text-navy text-uppercase border-bottom mb-1 small fw-bold">Exportar Vista Activa</div>
-                                <button type="button" class="dropdown-item rounded-2 py-1 small d-flex align-items-center gap-2 js-cob-export" data-idx="0"><i class="bi bi-clipboard text-primary"></i>Copiar</button>
-                                <button type="button" class="dropdown-item rounded-2 py-1 small d-flex align-items-center gap-2 js-cob-export" data-idx="1"><i class="bi bi-file-earmark-excel text-success"></i>Excel</button>
-                                <button type="button" class="dropdown-item rounded-2 py-1 small d-flex align-items-center gap-2 js-cob-export" data-idx="2"><i class="bi bi-filetype-csv text-info"></i>CSV</button>
-                                <button type="button" class="dropdown-item rounded-2 py-1 small d-flex align-items-center gap-2 js-cob-export" data-idx="3"><i class="bi bi-file-earmark-pdf text-danger"></i>PDF</button>
+                            <div class="dropdown-menu shadow-lg border-0 rounded-4 p-1" aria-labelledby="dropdownCobExport" style="min-width: 210px;">
+                                <div class="px-2 py-1 text-navy text-uppercase border-bottom mb-1" style="font-size: 0.68rem; letter-spacing: 0.05em;">Exportar Vista Activa</div>
+                                <button type="button" class="dropdown-item rounded-2 py-1.5 small d-flex align-items-center gap-2 js-cob-export" data-idx="0"><i class="bi bi-clipboard text-primary"></i>Copiar al portapapeles</button>
+                                <button type="button" class="dropdown-item rounded-2 py-1.5 small d-flex align-items-center gap-2 js-cob-export" data-idx="1"><i class="bi bi-file-earmark-excel text-success"></i>Exportar a Excel (.xlsx)</button>
+                                <button type="button" class="dropdown-item rounded-2 py-1.5 small d-flex align-items-center gap-2 js-cob-export" data-idx="2"><i class="bi bi-filetype-csv text-info"></i>Exportar a CSV (.csv)</button>
+                                <button type="button" class="dropdown-item rounded-2 py-1.5 small d-flex align-items-center gap-2 js-cob-export" data-idx="3"><i class="bi bi-file-earmark-pdf text-danger"></i>Exportar a PDF</button>
                                 <div class="dropdown-divider my-1"></div>
-                                <button type="button" class="dropdown-item rounded-2 py-1 small d-flex align-items-center gap-2 js-cob-export" data-idx="4"><i class="bi bi-printer-fill text-teal"></i>Imprimir</button>
+                                <button type="button" class="dropdown-item rounded-2 py-1.5 small d-flex align-items-center gap-2 js-cob-export" data-idx="4"><i class="bi bi-printer-fill text-teal"></i>Imprimir</button>
                             </div>
                         </div>
                         <div id="cobExportSlotCargos" class="d-none"></div>
@@ -160,6 +160,7 @@ print <<HTML;
                         <div id="cobExportSlotComps" class="d-none"></div>
                     </div>
 
+                    <!-- DERECHA: BUSCADOR ESTANDARIZADO -->
                     <div class="d-flex align-items-center flex-wrap gap-2 ms-auto">
                         <div class="tier2-search-pill">
                             <i class="bi bi-search text-teal"></i>
@@ -169,100 +170,177 @@ print <<HTML;
                 </div>
             </div>
         </div>
-
-        <div class="agenda-toolbar-tier3">
-            <div class="container-fluid px-1 px-md-2">
-                <div class="tier3-kpi-strip">
-                    <div class="tier3-kpi-group">
-                        <span class="tier3-kpi-chip"><i class="bi bi-hourglass-split text-warning"></i>Por Cobrar: <strong id="kpiCobPendiente">\$0.00</strong></span>
-                        <span class="tier3-kpi-chip"><i class="bi bi-exclamation-octagon-fill text-danger"></i>Vencida: <strong id="kpiCobVencida">\$0.00</strong></span>
-                        <span class="tier3-kpi-chip"><i class="bi bi-cash-stack text-teal"></i>Cobrado del Mes: <span class="kpi-accent" id="kpiCobMes">\$0.00</span></span>
-                        <span class="tier3-kpi-chip"><i class="bi bi-piggy-bank-fill text-primary"></i>Saldos a Favor: <strong id="kpiCobFavor">\$0.00</strong></span>
-                    </div>
-                    <span class="small text-muted d-none d-lg-inline"><i class="bi bi-shield-lock-fill text-teal me-1"></i>Cargo &ne; Pago &ne; Aplicaci&oacute;n &ne; Factura</span>
-                </div>
-            </div>
-        </div>
     </header>
+
+    <!-- FRANJA ÚNICA DE 4 INDICADORES KPI (PATRÓN DIAMOND FINANZAS-COMPACT v1.0) -->
+    <section class="crm-rep-kpi-grid mb-3">
+        <div class="crm-rep-kpi-card tone-warning">
+            <div class="min-w-0">
+                <div class="crm-rep-kpi-label text-truncate">Por Cobrar</div>
+                <div class="crm-rep-kpi-val text-truncate" id="kpiCobPendiente">\$0.00</div>
+            </div>
+            <span class="crm-rep-kpi-icon"><i class="bi bi-hourglass-split"></i></span>
+        </div>
+        <div class="crm-rep-kpi-card tone-danger">
+            <div class="min-w-0">
+                <div class="crm-rep-kpi-label text-truncate">Cartera Vencida</div>
+                <div class="crm-rep-kpi-val text-truncate" id="kpiCobVencida">\$0.00</div>
+            </div>
+            <span class="crm-rep-kpi-icon"><i class="bi bi-exclamation-octagon"></i></span>
+        </div>
+        <div class="crm-rep-kpi-card tone-teal">
+            <div class="min-w-0">
+                <div class="crm-rep-kpi-label text-truncate">Cobrado del Mes</div>
+                <div class="crm-rep-kpi-val text-truncate" id="kpiCobMes">\$0.00</div>
+            </div>
+            <span class="crm-rep-kpi-icon"><i class="bi bi-cash-stack"></i></span>
+        </div>
+        <div class="crm-rep-kpi-card tone-info">
+            <div class="min-w-0">
+                <div class="crm-rep-kpi-label text-truncate">Saldos a Favor</div>
+                <div class="crm-rep-kpi-val text-truncate" id="kpiCobFavor">\$0.00</div>
+            </div>
+            <span class="crm-rep-kpi-icon"><i class="bi bi-piggy-bank"></i></span>
+        </div>
+    </section>
 
     <!-- BANNER FILTRO ACTIVO (SI VIENE POR CLIENTE O SUSCRIPCIÓN) -->
     <div id="cobContextBanner" class="alert alert-info border-0 rounded-4 d-none d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3 py-2 px-3 small">
-        <span><i class="bi bi-funnel-fill me-2"></i>Filtro contextual activo: <strong id="lblCobContextFilter" class="font-monospace"></strong></span>
-        <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3 fw-bold" id="btnLimpiarFiltroCob">Ver toda la cartera</button>
+        <span><i class="bi bi-funnel-fill me-2"></i>Filtro contextual activo: <span id="lblCobContextFilter" class="font-monospace"></span></span>
+        <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3" id="btnLimpiarFiltroCob">Ver toda la cartera</button>
     </div>
 
     <!-- PANEL 1: CUENTAS POR COBRAR (CARGOS) -->
-    <section id="panelCobCargos" class="card card-mobile-flush shadow-sm mb-4 crm-saas-card">
-        <div class="card-body p-2 p-md-3">
-            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
-                <div class="tier2-view-group" role="group" id="cargosEstadoPills">
-                    <button type="button" class="btn-view-toggle btn-crm-filter-pill active" data-estado="ALL">Todos <span class="pill-count" id="cntCrgAll">0</span></button>
-                    <button type="button" class="btn-view-toggle btn-crm-filter-pill" data-estado="Pendiente">Pendientes <span class="pill-count" id="cntCrgPend">0</span></button>
-                    <button type="button" class="btn-view-toggle btn-crm-filter-pill" data-estado="Parcial">Parciales <span class="pill-count" id="cntCrgParc">0</span></button>
-                    <button type="button" class="btn-view-toggle btn-crm-filter-pill" data-estado="Vencido">Vencidos <span class="pill-count" id="cntCrgVenc">0</span></button>
-                    <button type="button" class="btn-view-toggle btn-crm-filter-pill" data-estado="Pagado">Pagados <span class="pill-count" id="cntCrgPag">0</span></button>
+    <section id="panelCobCargos" class="crm-rep-table-card mb-4">
+        <div class="crm-rep-table-head">
+            <div class="crm-rep-head-left">
+                <span class="crm-rep-head-icon"><i class="bi bi-journal-check"></i></span>
+                <div class="min-w-0">
+                    <h6 class="crm-rep-table-title text-truncate">Cuentas por Cobrar (Cargos SaaS)</h6>
+                    <div class="crm-rep-table-sub text-truncate">Conciliaci&oacute;n al centavo: Importe &minus; Pagado = Saldo &bull; Cargo &ne; Pago &ne; Aplicaci&oacute;n &ne; Factura</div>
                 </div>
-                <span class="small text-muted">Conciliaci&oacute;n al centavo: Importe &minus; Pagado = Saldo</span>
             </div>
-            <div class="crm-saas-table-wrap">
-                <table id="tablaCrmCargos" class="table table-diamond crm-saas-table w-100 m-0 border-0">
+            <div class="crm-rep-meta-badges">
+                <span class="crm-rep-rango-pill">dat/crm/crm_cargos.dat</span>
+            </div>
+        </div>
+        <div class="crm-rep-subbar no-print">
+            <div class="tier2-view-group" role="group" id="cargosEstadoPills">
+                <button type="button" class="btn-view-toggle btn-crm-filter-pill active" data-estado="ALL"><span>Todos</span><span class="pill-count" id="cntCrgAll">0</span></button>
+                <button type="button" class="btn-view-toggle btn-crm-filter-pill" data-estado="Pendiente"><span>Pendientes</span><span class="pill-count" id="cntCrgPend">0</span></button>
+                <button type="button" class="btn-view-toggle btn-crm-filter-pill" data-estado="Parcial"><span>Parciales</span><span class="pill-count" id="cntCrgParc">0</span></button>
+                <button type="button" class="btn-view-toggle btn-crm-filter-pill" data-estado="Vencido"><span>Vencidos</span><span class="pill-count" id="cntCrgVenc">0</span></button>
+                <button type="button" class="btn-view-toggle btn-crm-filter-pill" data-estado="Pagado"><span>Pagados</span><span class="pill-count" id="cntCrgPag">0</span></button>
+            </div>
+            <span class="crm-rep-secondary">Seleccione el &iacute;cono de panel o men&uacute; para cobrar, conciliar o eliminar un cargo sin abonos.</span>
+        </div>
+        <div class="p-2 p-md-3">
+            <div class="crm-rep-table-wrap">
+                <table id="tablaCrmCargos" class="table table-hover table-sm align-middle crm-rep-table w-100 m-0 border-0">
                     <thead>
                         <tr>
-                            <th>FOLIO / CONCEPTO</th>
-                            <th>CLIENTE / SUSCRIPCI&Oacute;N</th>
-                            <th>EMISI&Oacute;N / L&Iacute;MITE</th>
-                            <th>IMPORTE / PAGADO</th>
-                            <th>SALDO</th>
-                            <th>ESTADO</th>
-                            <th class="text-end">ACCIONES</th>
+                            <th style="width:24%;">Cargo / Concepto</th>
+                            <th style="width:22%;">Cliente / Suscripci&oacute;n</th>
+                            <th style="width:13%;">Vence / Emisi&oacute;n</th>
+                            <th style="width:14%;" class="text-end">Importe / Pagado</th>
+                            <th style="width:17%;" class="text-end">Saldo / Estado</th>
+                            <th style="width:10%;" class="text-end">Acciones</th>
                         </tr>
                     </thead>
                     <tbody></tbody>
+                    <tfoot>
+                        <tr>
+                            <th colspan="3" class="text-end">Totales en vista:</th>
+                            <th class="text-end" id="tfootCrgImporte">\$0.00</th>
+                            <th class="text-end crm-rep-tfoot-accent" id="tfootCrgSaldo">\$0.00</th>
+                            <th></th>
+                        </tr>
+                    </tfoot>
                 </table>
             </div>
         </div>
     </section>
 
     <!-- PANEL 2: PAGOS RECIBIDOS Y SALDOS A FAVOR -->
-    <section id="panelCobPagos" class="card card-mobile-flush shadow-sm mb-4 crm-saas-card d-none">
-        <div class="card-body p-2 p-md-3">
-            <div class="crm-saas-table-wrap">
-                <table id="tablaCrmPagos" class="table table-diamond crm-saas-table w-100 m-0 border-0">
+    <section id="panelCobPagos" class="crm-rep-table-card mb-4 d-none">
+        <div class="crm-rep-table-head">
+            <div class="crm-rep-head-left">
+                <span class="crm-rep-head-icon"><i class="bi bi-wallet2"></i></span>
+                <div class="min-w-0">
+                    <h6 class="crm-rep-table-title text-truncate">Pagos Recibidos y Saldos a Favor</h6>
+                    <div class="crm-rep-table-sub text-truncate">Ingresos SaaS conciliados con aplicaci&oacute;n a cargos, anticipos y comprobante Carta WYSIWYG</div>
+                </div>
+            </div>
+            <div class="crm-rep-meta-badges">
+                <span class="crm-rep-rango-pill">dat/crm/crm_pagos.dat</span>
+            </div>
+        </div>
+        <div class="p-2 p-md-3">
+            <div class="crm-rep-table-wrap">
+                <table id="tablaCrmPagos" class="table table-hover table-sm align-middle crm-rep-table w-100 m-0 border-0">
                     <thead>
                         <tr>
-                            <th>PAGO / FECHA</th>
-                            <th>CLIENTE</th>
-                            <th>M&Eacute;TODO / REFERENCIA</th>
-                            <th>RECIBIDO / APLICADO</th>
-                            <th>SALDO A FAVOR</th>
-                            <th class="text-end">ACCIONES</th>
+                            <th style="width:14%;">Pago / Fecha</th>
+                            <th style="width:26%;">Cliente</th>
+                            <th style="width:20%;">M&eacute;todo / Referencia</th>
+                            <th style="width:16%;" class="text-end">Recibido / Aplicado</th>
+                            <th style="width:14%;" class="text-end">Saldo a Favor</th>
+                            <th style="width:10%;" class="text-end">Acciones</th>
                         </tr>
                     </thead>
                     <tbody></tbody>
+                    <tfoot>
+                        <tr>
+                            <th colspan="3" class="text-end">Totales en vista:</th>
+                            <th class="text-end crm-rep-tfoot-accent" id="tfootPagRecibido">\$0.00</th>
+                            <th class="text-end" id="tfootPagFavor">\$0.00</th>
+                            <th></th>
+                        </tr>
+                    </tfoot>
                 </table>
             </div>
         </div>
     </section>
 
     <!-- PANEL 3: COMPROBANTES, FACTURAS Y NOTAS DE CRÉDITO (DOCUMENTAL HARDCODE) -->
-    <section id="panelCobComprobantes" class="card card-mobile-flush shadow-sm mb-4 crm-saas-card d-none">
-        <div class="card-body p-2 p-md-3">
-            <div class="alert alert-light border rounded-3 py-2 px-3 small mb-3">
-                <i class="bi bi-info-circle-fill text-teal me-2"></i><strong>Modo Documental (Previo a PAC CFDI 4.0):</strong> Los comprobantes internos se generan en PDF Carta WYSIWYG 1:1 y las facturas/notas de cr&eacute;dito externas se registran con su folio y UUID para conciliaci&oacute;n.
+    <section id="panelCobComprobantes" class="crm-rep-table-card mb-4 d-none">
+        <div class="crm-rep-table-head">
+            <div class="crm-rep-head-left">
+                <span class="crm-rep-head-icon"><i class="bi bi-receipt"></i></span>
+                <div class="min-w-0">
+                    <h6 class="crm-rep-table-title text-truncate">Comprobantes, Facturas y Notas de Cr&eacute;dito</h6>
+                    <div class="crm-rep-table-sub text-truncate">Comprobantes internos PDF Carta WYSIWYG 1:1 y registro fiscal documental (UUID/Serie previo a PAC CFDI 4.0)</div>
+                </div>
             </div>
-            <div class="crm-saas-table-wrap">
-                <table id="tablaCrmComprobantes" class="table table-diamond crm-saas-table w-100 m-0 border-0">
+            <div class="crm-rep-meta-badges">
+                <span class="crm-rep-rango-pill">dat/crm/crm_comprobantes.dat</span>
+            </div>
+        </div>
+        <div class="crm-rep-note-bar">
+            <i class="bi bi-info-circle text-teal"></i>
+            <span>Modo Documental (previo a integraci&oacute;n PAC CFDI 4.0): registra folios y UUID externos para conciliaci&oacute;n contable sin alterar finanzas cl&iacute;nicas.</span>
+        </div>
+        <div class="p-2 p-md-3">
+            <div class="crm-rep-table-wrap">
+                <table id="tablaCrmComprobantes" class="table table-hover table-sm align-middle crm-rep-table w-100 m-0 border-0">
                     <thead>
                         <tr>
-                            <th>FOLIO / TIPO</th>
-                            <th>CLIENTE</th>
-                            <th>UUID / REFERENCIA</th>
-                            <th>IMPORTE</th>
-                            <th>ESTATUS</th>
-                            <th class="text-end">ACCIONES</th>
+                            <th style="width:18%;">Folio / Tipo</th>
+                            <th style="width:24%;">Cliente</th>
+                            <th style="width:22%;">UUID / Referencia</th>
+                            <th style="width:12%;" class="text-end">Importe</th>
+                            <th style="width:12%;" class="text-center">Estatus</th>
+                            <th style="width:12%;" class="text-end">Acciones</th>
                         </tr>
                     </thead>
                     <tbody></tbody>
+                    <tfoot>
+                        <tr>
+                            <th colspan="3" class="text-end">Total documentos en vista:</th>
+                            <th class="text-end crm-rep-tfoot-accent" id="tfootCmpImporte">\$0.00</th>
+                            <th colspan="2"></th>
+                        </tr>
+                    </tfoot>
                 </table>
             </div>
         </div>

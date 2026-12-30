@@ -659,3 +659,24 @@ Para que la plataforma se renderice en dispositivos móviles con la apariencia d
     - Todos los correos despachan mediante el motor compartido `utils/mail_utils.pl` (`MIME::Lite`, remitente autorizado `notificaciones@ospulso.com` + `Reply-To` de la clínica + `Subject` RFC-2047 + `-f notificaciones@ospulso.com`), igual al método de `views/comunicacion_masiva.pl` (`api/despachar_lote_correos_api.pl`), erradicando el error `/usr/lib/sendmail exit 256` en cPanel.
   - **Homologación UI/UX de Modales de Consentimiento (`step_comunicacion.pl` y `#tab11` en `render_expediente_clinico.pl`):**
     - Se eliminó `.form-floating` y los placeholders redundantes; ambos modales comparten etiquetas semibold limpias encima de cada campo, controles de dictado por voz (`toggleDictadoVoz`) y limpieza (`limpiarCampoTexto`) en los 5 campos narrativos, inputs redondeados suaves (`9px`), botón primario Navy `#0A2A66` y captura independiente de firmas digitales (paciente y médico) sin colisión de listeners.
+
+---
+
+## 12. Patrón Diamond Finanzas-Compact v1.0 (Estándar Oficial de Tablas Ejecutivas y Reportes)
+
+> **Etiqueta Canónica para Referencia Futura:** **`Patrón Diamond Finanzas-Compact v1.0`**
+> **Implementaciones de Referencia:** `views/crm_reportes.pl` + `views/crm_cobranza.pl` (homologado con `views/finanzas.pl` `tab=ingresos` + cabecera 2-Tier de `views/pacientes.pl`).
+> **Hoja Mandante:** `css/ospulso_master_v2.css` (familia de clases `.crm-rep-*`).
+
+### Reglas Estructurales del Patrón
+1. **Cabecera 2-Tier Estandarizada (`.agenda-header-two-tier.crm-rep-header`):**
+   - **Tier 1 (Navy `#0A2A66` + acento Teal `#19B7A5`)**: botones de altura uniforme (`38px` desktop / `44px` móvil) con peso `500` (sin negritas) y contraste WCAG AA (`>= 4.5:1`) en `default`/`hover`/`active`.
+   - **Tier 2 (Bandeja blanca limpia)**: conmutador segmentado `.tier2-view-group` (`30px` alto), menú compacto `Exportar` (`.tier2-executive-select-btn` + `#...ExportSlot.d-none` en `initComplete` para ocultar los botones nativos de DataTables sin duplicación) y buscador completo `.tier2-search-pill` (`36px`, cápsula `#F8FAFC`, foco Teal).
+2. **Franja Única de 4 KPIs (`.crm-rep-kpi-grid`):**
+   - 4 tarjetas horizontales (2×2 en móvil/tablet) con borde lateral semántico (`tone-primary`, `tone-teal`, `tone-info`, `tone-warning`, `tone-danger`), cifras `Outfit` `500` en `1.15rem` con `font-variant-numeric: tabular-nums` y cero duplicidad con la cabecera.
+3. **Tarjeta y Tabla Compacta Estilo `finanzas.pl` (`tab=ingresos`):**
+   - Contenedor `.crm-rep-table-card` con borde `1.5px solid var(--md-teal-clinical, #19B7A5)` y cabecera blanca `.crm-rep-table-head` (círculo pastel `.crm-rep-head-icon` `34×34px` + título `Outfit` `500` `0.94rem` + subtítulo `0.72rem` + píldora `.crm-rep-rango-pill`).
+   - **Máximo 6 columnas jerárquicas** por tabla con anchos porcentuales que suman `100%` (erradicando el desbordamiento horizontal).
+   - **Celdas apiladas (`.crm-rep-stack`)**: línea primaria `.crm-rep-primary` (`0.74rem`, peso `500`) + metadato secundario `.crm-rep-secondary` (`0.67rem`, peso `400`, `#64748B`), con `orthogonal: 'export'` para que Excel/CSV/PDF/Copy/Print exporten texto plano limpio.
+   - **Tipografía sin negritas**: `tbody td` en `0.74rem` (`400`), `thead th` en `0.66rem` (`500`, `padding-right: 1.35rem` anti-solapamiento de flechas de ordenamiento), montos con `.crm-rep-amount` (`tabular-nums`, `nowrap`) y pie de tabla `<tfoot>` con totales conciliados.
+   - **Badges y Acciones Compactas**: `.crm-rep-badge-*` (`0.67rem`, peso `500`) y botones de fila `.crm-rep-row-btn` (`28×28px`, WCAG AA).

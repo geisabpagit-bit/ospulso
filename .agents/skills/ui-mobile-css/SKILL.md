@@ -40,5 +40,6 @@ Aplica estas reglas en cualquier cambio visual, responsivo o de impresión.
 ## Ejemplos y Referencias (Carga Bajo Demanda)
 
 - Patrón nombrado **Two-Tier CRUD + Exportación DataTables** (homologado con Pacientes/Agendas/Empleados): [two_tier_crud_pattern.md](./examples/two_tier_crud_pattern.md)
+- **Patrón Diamond Finanzas-Compact v1.0** (estándar oficial de tablas ejecutivas, reportes y cobranza: cabecera 2-Tier `.crm-rep-header`, franja única 4 KPIs `.crm-rep-kpi-grid`, tarjeta borde Teal `.crm-rep-table-card` homologada con `finanzas.pl` `tab=ingresos`, 6 columnas jerárquicas apiladas `.crm-rep-stack`, tipografía `0.74rem` sin negritas, `tfoot` de totales, `#...ExportSlot.d-none` y buscador `.tier2-search-pill`): ver Sección 12 de `docs/04_standards_and_ops/guia_estilo_ui_ux.md` y referencia viva en `views/crm_reportes.pl` y `views/crm_cobranza.pl`.
 - Patrones de layout móvil, botones 48px y toolbar `.no-print`: [mobile_and_print_patterns.md](./examples/mobile_and_print_patterns.md)
 - Tokens de diseño y punteros a la guía oficial UI/UX: [design_tokens_and_docs.md](./references/design_tokens_and_docs.md)

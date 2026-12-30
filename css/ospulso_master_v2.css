@@ -5800,44 +5800,67 @@ body.agenda-page-layout .agenda-view-container.d-none {
 }
 
 /* Bandeja Tier-2 homologada con pacientes.pl (altura uniforme 36px en controles) */
-.crm-rep-header .agenda-toolbar-tier2 .tier2-view-group {
+.crm-rep-header .agenda-toolbar-tier2 .tier2-view-group,
+.crm-rep-table-card .tier2-view-group {
     background: #F1F5F9;
     border: 1px solid #D9E2EC;
     border-radius: 999px;
     padding: 3px;
     display: inline-flex;
     align-items: center;
+    flex-wrap: wrap;
     gap: 2px;
 }
 
-.crm-rep-header .tier2-view-group .btn-view-toggle.crm-rep-preset-btn {
+.crm-rep-header .tier2-view-group .btn-view-toggle.crm-rep-preset-btn,
+.crm-rep-header .tier2-view-group .btn-view-toggle.btn-crm-filter-pill,
+.crm-rep-table-card .tier2-view-group .btn-view-toggle.btn-crm-filter-pill {
     height: 30px;
-    min-width: 82px;
+    min-width: 78px;
     padding: 0 0.78rem;
     border-radius: 999px;
     border: 1px solid transparent;
     background: transparent;
     color: #334155 !important;
     font-family: 'Plus Jakarta Sans', sans-serif !important;
-    font-size: 0.76rem;
+    font-size: 0.74rem;
     font-weight: 500 !important;
     display: inline-flex;
     align-items: center;
     justify-content: center;
+    gap: 0.3rem;
     white-space: nowrap;
     transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
 }
 
-.crm-rep-header .tier2-view-group .btn-view-toggle.crm-rep-preset-btn:hover {
+.crm-rep-header .tier2-view-group .btn-view-toggle.crm-rep-preset-btn:hover,
+.crm-rep-header .tier2-view-group .btn-view-toggle.btn-crm-filter-pill:hover,
+.crm-rep-table-card .tier2-view-group .btn-view-toggle.btn-crm-filter-pill:hover {
     background: #E2E8F0;
     color: #0A2A66 !important;
 }
 
-.crm-rep-header .tier2-view-group .btn-view-toggle.crm-rep-preset-btn.active {
+.crm-rep-header .tier2-view-group .btn-view-toggle.crm-rep-preset-btn.active,
+.crm-rep-header .tier2-view-group .btn-view-toggle.btn-crm-filter-pill.active,
+.crm-rep-table-card .tier2-view-group .btn-view-toggle.btn-crm-filter-pill.active {
     background: #0A2A66 !important;
     border-color: #0A2A66 !important;
     color: #FFFFFF !important;
     box-shadow: 0 2px 6px rgba(10, 42, 102, 0.22);
+}
+
+.crm-rep-table-card .pill-count {
+    font-size: 0.67rem;
+    font-weight: 500;
+    padding: 0.05rem 0.38rem;
+    border-radius: 999px;
+    background: rgba(10, 42, 102, 0.08);
+    color: inherit;
+}
+
+.crm-rep-table-card .btn-crm-filter-pill.active .pill-count {
+    background: rgba(255, 255, 255, 0.2);
+    color: #FFFFFF;
 }
 
 .crm-rep-header .tier2-executive-select-btn {
@@ -6375,6 +6398,75 @@ table.crm-rep-table tbody td.crm-rep-folio {
 .crm-rep-badge-warn { background: #FFFBEB; color: #92400E; border-color: #FDE68A; }
 .crm-rep-badge-err  { background: #FEF2F2; color: #991B1B; border-color: #FECACA; }
 .crm-rep-badge-neu  { background: #F1F5F9; color: #334155; border-color: #CBD5E1; }
+
+/* Acciones compactas en filas (Patrón Diamond Finanzas-Compact v1.0) */
+.crm-rep-row-actions {
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.3rem;
+    white-space: nowrap;
+}
+
+.crm-rep-row-btn {
+    height: 28px;
+    min-width: 28px;
+    padding: 0 0.45rem;
+    border-radius: 8px;
+    border: 1px solid #CBD5E1;
+    background: #FFFFFF;
+    color: #0A2A66 !important;
+    font-family: 'Plus Jakarta Sans', sans-serif !important;
+    font-size: 0.72rem;
+    font-weight: 500 !important;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.3rem;
+    text-decoration: none !important;
+    cursor: pointer;
+    transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.crm-rep-row-btn:hover {
+    background: #EDF4FF;
+    border-color: #0A2A66;
+    color: #0A2A66 !important;
+}
+
+.crm-rep-row-btn.is-teal {
+    border-color: rgba(25, 183, 165, 0.45);
+    color: #0F766E !important;
+    background: #F0FDFA;
+}
+
+.crm-rep-row-btn.is-teal:hover {
+    background: #0F766E;
+    border-color: #0F766E;
+    color: #FFFFFF !important;
+}
+
+.crm-rep-subbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.65rem 1.1rem;
+    border-bottom: 1px solid #F1F5F9;
+    background: #FCFDFE;
+}
+
+.crm-rep-note-bar {
+    padding: 0.5rem 1.1rem;
+    border-bottom: 1px solid #F1F5F9;
+    background: #F8FBFF;
+    font-size: 0.72rem;
+    color: #486581;
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+}
 
 /* Pie de DataTable compacto (info + paginación) */
 .crm-rep-table-wrap .dataTables_info,

@@ -39,7 +39,19 @@
 
     function badgeHtml(b, fallback) {
         var obj = b || { clase: 'crm-sem-gris', icono: 'bi-dash-circle-fill', texto: fallback || 'N/A' };
-        return '<span class="crm-sem-badge ' + esc(obj.clase) + '"><i class="bi ' + esc(obj.icono) + '"></i>' + esc(obj.texto) + '</span>';
+        var cls = String(obj.clase || '');
+        var tone = 'neu';
+        if (cls.indexOf('verde') !== -1)         tone = 'ok';
+        else if (cls.indexOf('azul') !== -1)     tone = 'info';
+        else if (cls.indexOf('amarillo') !== -1 || cls.indexOf('naranja') !== -1) tone = 'warn';
+        else if (cls.indexOf('rojo') !== -1)     tone = 'err';
+        return '<span class="crm-rep-badge crm-rep-badge-' + tone + '">' + esc(obj.texto) + '</span>';
+    }
+
+    function stackCell(primary, secondary, align) {
+        var cls = align === 'right' ? ' align-end' : (align === 'center' ? ' align-center' : '');
+        var sub = secondary ? ('<span class="crm-rep-secondary">' + secondary + '</span>') : '';
+        return '<div class="crm-rep-stack' + cls + '"><span class="crm-rep-primary">' + primary + '</span>' + sub + '</div>';
     }
 
     function syncContextBanner() {
@@ -105,13 +117,14 @@
     }
 
     function buildExportButtons(slotId, titulo, cols) {
+        var opts = { columns: cols, orthogonal: 'export' };
         return {
             buttons: [
-                { extend: 'copy',  exportOptions: { columns: cols } },
-                { extend: 'excel', title: titulo, exportOptions: { columns: cols } },
-                { extend: 'csv',   title: titulo.replace(/\s+/g, '_'), exportOptions: { columns: cols } },
-                { extend: 'pdf',   title: titulo, orientation: 'landscape', exportOptions: { columns: cols } },
-                { extend: 'print', title: titulo, exportOptions: { columns: cols } }
+                { extend: 'copy',  exportOptions: opts },
+                { extend: 'excel', title: titulo, exportOptions: opts },
+                { extend: 'csv',   title: titulo.replace(/\s+/g, '_'), exportOptions: opts },
+                { extend: 'pdf',   title: titulo, orientation: 'landscape', exportOptions: opts },
+                { extend: 'print', title: titulo, exportOptions: opts }
             ],
             initComplete: function () {
                 var slot = document.getElementById(slotId);
@@ -121,7 +134,7 @@
     }
 
     function initCargosTable() {
-        var exp = buildExportButtons('cobExportSlotCargos', 'OSpulso CRM - Cuentas por Cobrar', [0, 1, 2, 3, 4, 5]);
+        var exp = buildExportButtons('cobExportSlotCargos', 'OSpulso CRM - Cuentas por Cobrar', [0, 1, 2, 3, 4]);
         dtCargos = $('#tablaCrmCargos').DataTable({
             processing: true,
             serverSide: true,
@@ -130,7 +143,7 @@
             pageLength: 10,
             order: [[0, 'desc']],
             language: { url: '//cdn.datatables.net/plug-ins/1.13.7/i18n/es-ES.json' },
-            dom: 'Brt<"crm-dt-footer p-2 p-md-3 d-flex flex-column flex-md-row justify-content-between align-items-center gap-2"i p>',
+            dom: 'Brt<"d-flex justify-content-between align-items-center flex-wrap gap-2 mt-2 px-1"ip>',
             buttons: exp.buttons,
             initComplete: exp.initComplete,
             ajax: {
@@ -157,74 +170,78 @@
                         document.getElementById('kpiCobFavor').textContent     = money(json.kpis.saldo_favor);
                     }
                     cargosCache = json.data || [];
+                    var sumImp = 0, sumSld = 0;
+                    cargosCache.forEach(function (r) {
+                        sumImp += parseFloat(r.IMPORTE || 0);
+                        sumSld += parseFloat(r.SALDO || 0);
+                    });
+                    var tfImp = document.getElementById('tfootCrgImporte');
+                    var tfSld = document.getElementById('tfootCrgSaldo');
+                    if (tfImp) tfImp.textContent = money(sumImp);
+                    if (tfSld) tfSld.textContent = money(sumSld);
                     return cargosCache;
                 }
             },
             columns: [
                 {
                     data: 'ID_CARGO',
-                    createdCell: function (td) { td.setAttribute('data-label', 'FOLIO / CONCEPTO'); },
+                    createdCell: function (td) { td.setAttribute('data-label', 'Cargo / Concepto'); },
                     render: function (id, type, row) {
-                        return '<div class="crm-cell-stack">'
-                            + '<span class="crm-cell-main">' + esc(row.CONCEPTO) + '</span>'
-                            + '<span class="crm-cell-sub font-monospace">' + esc(id) + ' &bull; ' + esc(row.TIPO_CARGO) + '</span>'
-                            + '</div>';
+                        if (type !== 'display') return (row.CONCEPTO || '') + ' (' + (id || '') + ' - ' + (row.TIPO_CARGO || '') + ')';
+                        return stackCell(esc(row.CONCEPTO), esc(id) + ' &bull; ' + esc(row.TIPO_CARGO));
                     }
                 },
                 {
                     data: 'CLIENTE_NOMBRE',
-                    createdCell: function (td) { td.setAttribute('data-label', 'CLIENTE / SUSCRIPCIÓN'); },
+                    createdCell: function (td) { td.setAttribute('data-label', 'Cliente / Suscripción'); },
                     render: function (nom, type, row) {
+                        if (type !== 'display') return (nom || '') + ' (' + (row.ID_CLIENTE || '') + (row.ID_SUSCRIPCION ? ' / ' + row.ID_SUSCRIPCION : '') + ')';
                         var sub = row.ID_SUSCRIPCION ? (' &bull; ' + esc(row.ID_SUSCRIPCION)) : '';
-                        return '<div class="crm-cell-stack">'
-                            + '<a href="crm_expediente.pl?id=' + encodeURIComponent(row.ID_CLIENTE) + '#tab-cobranza" class="crm-cell-main text-decoration-none">' + esc(nom) + '</a>'
-                            + '<span class="crm-cell-sub font-monospace">' + esc(row.ID_CLIENTE) + sub + '</span>'
-                            + '</div>';
+                        var lnk = '<a href="crm_expediente.pl?id=' + encodeURIComponent(row.ID_CLIENTE) + '#tab-cobranza" class="crm-rep-primary text-decoration-none">' + esc(nom) + '</a>';
+                        return stackCell(lnk, esc(row.ID_CLIENTE) + sub);
                     }
                 },
                 {
                     data: 'FECHA_LIMITE',
-                    createdCell: function (td) { td.setAttribute('data-label', 'EMISIÓN / LÍMITE'); },
+                    className: 'crm-rep-nowrap',
+                    createdCell: function (td) { td.setAttribute('data-label', 'Vence / Emisión'); },
                     render: function (d, type, row) {
-                        return '<div class="crm-cell-stack">'
-                            + '<span class="crm-cell-main font-monospace">' + esc(d) + '</span>'
-                            + '<span class="crm-cell-sub">Emisi&oacute;n: ' + esc(row.FECHA_EMISION) + '</span>'
-                            + '</div>';
+                        if (type !== 'display') return (d || '') + ' (Emi: ' + (row.FECHA_EMISION || '') + ')';
+                        return stackCell(esc(d), 'Emi: ' + esc(row.FECHA_EMISION));
                     }
                 },
                 {
                     data: 'IMPORTE',
-                    createdCell: function (td) { td.setAttribute('data-label', 'IMPORTE / PAGADO'); },
+                    className: 'text-end crm-rep-nowrap',
+                    createdCell: function (td) { td.setAttribute('data-label', 'Importe / Pagado'); },
                     render: function (d, type, row) {
-                        return '<div class="crm-cell-stack">'
-                            + '<span class="crm-cell-main">' + money(d) + '</span>'
-                            + '<span class="crm-cell-sub text-success fw-semibold">Pagado: ' + money(row.PAGADO) + '</span>'
-                            + '</div>';
+                        if (type !== 'display') return money(d) + ' / Pag: ' + money(row.PAGADO);
+                        return stackCell('<span class="crm-rep-amount">' + money(d) + '</span>', 'Pagado: ' + money(row.PAGADO), 'right');
                     }
                 },
                 {
                     data: 'SALDO',
-                    createdCell: function (td) { td.setAttribute('data-label', 'SALDO'); },
-                    render: function (d) {
+                    className: 'text-end crm-rep-nowrap',
+                    createdCell: function (td) { td.setAttribute('data-label', 'Saldo / Estado'); },
+                    render: function (d, type, row) {
                         var n = parseFloat(d || 0);
-                        return '<span class="fw-bold ' + (n > 0 ? 'text-danger' : 'text-success') + '">' + money(n) + '</span>';
+                        var stTxt = (row.BADGE && row.BADGE.texto) ? row.BADGE.texto : (row.ESTADO_EFECTIVO || '');
+                        if (type !== 'display') return money(n) + ' (' + stTxt + ')';
+                        var amtCls = n > 0 ? 'crm-rep-amount crm-rep-amount-danger' : 'crm-rep-amount crm-rep-amount-teal';
+                        return stackCell('<span class="' + amtCls + '">' + money(n) + '</span>', badgeHtml(row.BADGE, row.ESTADO_EFECTIVO), 'right');
                     }
-                },
-                {
-                    data: 'ESTADO_EFECTIVO',
-                    createdCell: function (td) { td.setAttribute('data-label', 'ESTADO'); },
-                    render: function (d, type, row) { return badgeHtml(row.BADGE, d); }
                 },
                 {
                     data: null,
                     orderable: false,
-                    className: 'text-end',
-                    createdCell: function (td) { td.setAttribute('data-label', 'ACCIONES'); },
+                    className: 'text-end crm-rep-nowrap',
+                    createdCell: function (td) { td.setAttribute('data-label', 'Acciones'); },
                     render: function (d, type, row) {
+                        if (type !== 'display') return '';
                         var cid = esc(row.ID_CARGO);
-                        return '<div class="crm-actions-wrap">'
-                            + '<button type="button" class="crm-act-btn crm-act-teal js-crg-drawer" data-id="' + cid + '" title="Ver movimientos y pagos en Drawer"><i class="bi bi-layout-sidebar-inset-reverse"></i></button>'
-                            + '<button type="button" class="crm-act-btn crm-act-edit js-crg-menu" data-id="' + cid + '" aria-expanded="false" title="Acciones del cargo"><i class="bi bi-three-dots-vertical"></i></button>'
+                        return '<div class="crm-rep-row-actions">'
+                            + '<button type="button" class="crm-rep-row-btn is-teal js-crg-drawer" data-id="' + cid + '" title="Ver movimientos y pagos en Drawer"><i class="bi bi-layout-sidebar-inset-reverse"></i></button>'
+                            + '<button type="button" class="crm-rep-row-btn js-crg-menu" data-id="' + cid + '" aria-expanded="false" title="Acciones del cargo"><i class="bi bi-three-dots-vertical"></i></button>'
                             + '</div>';
                     }
                 }
@@ -242,7 +259,7 @@
             pageLength: 10,
             order: [[0, 'desc']],
             language: { url: '//cdn.datatables.net/plug-ins/1.13.7/i18n/es-ES.json' },
-            dom: 'Brt<"crm-dt-footer p-2 p-md-3 d-flex flex-column flex-md-row justify-content-between align-items-center gap-2"i p>',
+            dom: 'Brt<"d-flex justify-content-between align-items-center flex-wrap gap-2 mt-2 px-1"ip>',
             buttons: exp.buttons,
             initComplete: exp.initComplete,
             ajax: {
@@ -254,72 +271,79 @@
                 },
                 dataSrc: function (json) {
                     pagosCache = json.data || [];
+                    var sumRec = 0, sumFav = 0;
+                    pagosCache.forEach(function (r) {
+                        sumRec += parseFloat(r.IMPORTE_TOTAL || 0);
+                        sumFav += parseFloat(r.SALDO_FAVOR || 0);
+                    });
+                    var tfRec = document.getElementById('tfootPagRecibido');
+                    var tfFav = document.getElementById('tfootPagFavor');
+                    if (tfRec) tfRec.textContent = money(sumRec);
+                    if (tfFav) tfFav.textContent = money(sumFav);
                     return pagosCache;
                 }
             },
             columns: [
                 {
                     data: 'ID_PAGO',
-                    createdCell: function (td) { td.setAttribute('data-label', 'PAGO / FECHA'); },
+                    className: 'crm-rep-nowrap',
+                    createdCell: function (td) { td.setAttribute('data-label', 'Pago / Fecha'); },
                     render: function (id, type, row) {
-                        return '<div class="crm-cell-stack">'
-                            + '<span class="crm-cell-main font-monospace">' + esc(id) + '</span>'
-                            + '<span class="crm-cell-sub">' + esc(row.FECHA_PAGO) + '</span>'
-                            + '</div>';
+                        if (type !== 'display') return (id || '') + ' - ' + (row.FECHA_PAGO || '');
+                        return stackCell(esc(id), esc(row.FECHA_PAGO));
                     }
                 },
                 {
                     data: 'CLIENTE_NOMBRE',
-                    createdCell: function (td) { td.setAttribute('data-label', 'CLIENTE'); },
+                    createdCell: function (td) { td.setAttribute('data-label', 'Cliente'); },
                     render: function (nom, type, row) {
-                        return '<div class="crm-cell-stack">'
-                            + '<a href="crm_expediente.pl?id=' + encodeURIComponent(row.ID_CLIENTE) + '#tab-cobranza" class="crm-cell-main text-decoration-none">' + esc(nom) + '</a>'
-                            + '<span class="crm-cell-sub font-monospace">' + esc(row.ID_CLIENTE) + '</span>'
-                            + '</div>';
+                        if (type !== 'display') return (nom || '') + ' (' + (row.ID_CLIENTE || '') + ')';
+                        var lnk = '<a href="crm_expediente.pl?id=' + encodeURIComponent(row.ID_CLIENTE) + '#tab-cobranza" class="crm-rep-primary text-decoration-none">' + esc(nom) + '</a>';
+                        return stackCell(lnk, esc(row.ID_CLIENTE));
                     }
                 },
                 {
                     data: 'METODO_PAGO',
-                    createdCell: function (td) { td.setAttribute('data-label', 'MÉTODO / REFERENCIA'); },
+                    createdCell: function (td) { td.setAttribute('data-label', 'Método / Referencia'); },
                     render: function (d, type, row) {
-                        return '<div class="crm-cell-stack">'
-                            + '<span class="crm-cell-main">' + esc(d) + '</span>'
-                            + '<span class="crm-cell-sub font-monospace">' + esc(row.REFERENCIA || 'Sin referencia') + '</span>'
-                            + '</div>';
+                        if (type !== 'display') return (d || '') + ' - Ref: ' + (row.REFERENCIA || 'Sin referencia');
+                        return stackCell(esc(d), 'Ref: ' + esc(row.REFERENCIA || 'Sin referencia'));
                     }
                 },
                 {
                     data: 'IMPORTE_TOTAL',
-                    createdCell: function (td) { td.setAttribute('data-label', 'RECIBIDO / APLICADO'); },
+                    className: 'text-end crm-rep-nowrap',
+                    createdCell: function (td) { td.setAttribute('data-label', 'Recibido / Aplicado'); },
                     render: function (d, type, row) {
-                        return '<div class="crm-cell-stack">'
-                            + '<span class="crm-cell-main text-success">' + money(d) + '</span>'
-                            + '<span class="crm-cell-sub">Aplicado: ' + money(row.IMPORTE_APLICADO) + '</span>'
-                            + '</div>';
+                        if (type !== 'display') return money(d) + ' (Apl: ' + money(row.IMPORTE_APLICADO) + ')';
+                        return stackCell('<span class="crm-rep-amount crm-rep-amount-teal">' + money(d) + '</span>', 'Aplicado: ' + money(row.IMPORTE_APLICADO), 'right');
                     }
                 },
                 {
                     data: 'SALDO_FAVOR',
-                    createdCell: function (td) { td.setAttribute('data-label', 'SALDO A FAVOR'); },
-                    render: function (d) {
+                    className: 'text-end crm-rep-nowrap',
+                    createdCell: function (td) { td.setAttribute('data-label', 'Saldo a Favor'); },
+                    render: function (d, type) {
                         var n = parseFloat(d || 0);
+                        if (type !== 'display') return money(n);
                         return n > 0
-                            ? '<span class="crm-sem-badge crm-sem-azul"><i class="bi bi-piggy-bank-fill"></i>' + money(n) + '</span>'
-                            : '<span class="small text-muted">$0.00</span>';
+                            ? '<span class="crm-rep-badge crm-rep-badge-info">' + money(n) + '</span>'
+                            : '<span class="crm-rep-secondary">$0.00</span>';
                     }
                 },
                 {
                     data: null,
                     orderable: false,
-                    className: 'text-end',
-                    createdCell: function (td) { td.setAttribute('data-label', 'ACCIONES'); },
+                    className: 'text-end crm-rep-nowrap',
+                    createdCell: function (td) { td.setAttribute('data-label', 'Acciones'); },
                     render: function (d, type, row) {
+                        if (type !== 'display') return '';
                         var fav = parseFloat(row.SALDO_FAVOR || 0);
                         var btnFav = (CAN_UPDATE && fav > 0)
-                            ? '<button type="button" class="crm-act-btn crm-act-success js-pg-apply-favor" data-id="' + esc(row.ID_PAGO) + '" title="Aplicar saldo a favor a un cargo"><i class="bi bi-piggy-bank-fill"></i></button>'
+                            ? '<button type="button" class="crm-rep-row-btn js-pg-apply-favor" data-id="' + esc(row.ID_PAGO) + '" title="Aplicar saldo a favor a un cargo"><i class="bi bi-piggy-bank"></i></button>'
                             : '';
-                        return '<div class="crm-actions-wrap">'
-                            + '<a href="../api/imprimir_comprobante_crm_api.pl?id_pago=' + encodeURIComponent(row.ID_PAGO) + '" target="_blank" rel="noopener" class="crm-act-btn crm-act-teal text-decoration-none" title="Ver / Descargar Comprobante PDF"><i class="bi bi-file-earmark-pdf-fill"></i></a>'
+                        return '<div class="crm-rep-row-actions">'
+                            + '<a href="../api/imprimir_comprobante_crm_api.pl?id_pago=' + encodeURIComponent(row.ID_PAGO) + '" target="_blank" rel="noopener" class="crm-rep-row-btn is-teal" title="Ver / Descargar Comprobante PDF"><i class="bi bi-file-earmark-pdf"></i></a>'
                             + btnFav
                             + '</div>';
                     }
@@ -338,7 +362,7 @@
             pageLength: 10,
             order: [[0, 'desc']],
             language: { url: '//cdn.datatables.net/plug-ins/1.13.7/i18n/es-ES.json' },
-            dom: 'Brt<"crm-dt-footer p-2 p-md-3 d-flex flex-column flex-md-row justify-content-between align-items-center gap-2"i p>',
+            dom: 'Brt<"d-flex justify-content-between align-items-center flex-wrap gap-2 mt-2 px-1"ip>',
             buttons: exp.buttons,
             initComplete: exp.initComplete,
             ajax: {
@@ -347,60 +371,72 @@
                 data: function (d) {
                     d.action     = 'list_comprobantes';
                     d.id_cliente = clienteFiltro;
+                },
+                dataSrc: function (json) {
+                    var arr = json.data || [];
+                    var sumImp = 0;
+                    arr.forEach(function (r) { sumImp += parseFloat(r.IMPORTE || 0); });
+                    var tfImp = document.getElementById('tfootCmpImporte');
+                    if (tfImp) tfImp.textContent = money(sumImp);
+                    return arr;
                 }
             },
             columns: [
                 {
                     data: 'FOLIO',
-                    createdCell: function (td) { td.setAttribute('data-label', 'FOLIO / TIPO'); },
+                    createdCell: function (td) { td.setAttribute('data-label', 'Folio / Tipo'); },
                     render: function (d, type, row) {
-                        return '<div class="crm-cell-stack">'
-                            + '<span class="crm-cell-main font-monospace">' + esc(d) + '</span>'
-                            + '<span class="crm-cell-sub">' + esc(row.TIPO_DOC) + ' &bull; ' + esc(row.FECHA_EMISION) + '</span>'
-                            + '</div>';
+                        if (type !== 'display') return (d || '') + ' (' + (row.TIPO_DOC || '') + ' - ' + (row.FECHA_EMISION || '') + ')';
+                        return stackCell(esc(d), esc(row.TIPO_DOC) + ' &bull; ' + esc(row.FECHA_EMISION));
                     }
                 },
                 {
                     data: 'CLIENTE_NOMBRE',
-                    createdCell: function (td) { td.setAttribute('data-label', 'CLIENTE'); },
+                    createdCell: function (td) { td.setAttribute('data-label', 'Cliente'); },
                     render: function (nom, type, row) {
-                        return '<div class="crm-cell-stack">'
-                            + '<a href="crm_expediente.pl?id=' + encodeURIComponent(row.ID_CLIENTE) + '#tab-facturacion" class="crm-cell-main text-decoration-none">' + esc(nom) + '</a>'
-                            + '<span class="crm-cell-sub font-monospace">' + esc(row.ID_CLIENTE) + '</span>'
-                            + '</div>';
+                        if (type !== 'display') return (nom || '') + ' (' + (row.ID_CLIENTE || '') + ')';
+                        var lnk = '<a href="crm_expediente.pl?id=' + encodeURIComponent(row.ID_CLIENTE) + '#tab-facturacion" class="crm-rep-primary text-decoration-none">' + esc(nom) + '</a>';
+                        return stackCell(lnk, esc(row.ID_CLIENTE));
                     }
                 },
                 {
                     data: 'UUID_FISCAL',
-                    createdCell: function (td) { td.setAttribute('data-label', 'UUID / REFERENCIA'); },
+                    createdCell: function (td) { td.setAttribute('data-label', 'UUID / Referencia'); },
                     render: function (d, type, row) {
                         var ref = row.ID_PAGO ? ('Pago ' + row.ID_PAGO) : (row.ID_CARGO ? ('Cargo ' + row.ID_CARGO) : '');
-                        return '<div class="crm-cell-stack">'
-                            + '<span class="crm-cell-main font-monospace small">' + esc(d || 'Documental') + '</span>'
-                            + '<span class="crm-cell-sub">' + esc(ref || row.NOTAS || '') + '</span>'
-                            + '</div>';
+                        if (type !== 'display') return (d || 'Documental') + (ref ? ' - ' + ref : '');
+                        return stackCell(esc(d || 'Documental'), esc(ref || row.NOTAS || ''));
                     }
                 },
                 {
                     data: 'IMPORTE',
-                    createdCell: function (td) { td.setAttribute('data-label', 'IMPORTE'); },
-                    render: function (d) { return '<strong class="text-navy">' + money(d) + '</strong>'; }
+                    className: 'text-end crm-rep-nowrap',
+                    createdCell: function (td) { td.setAttribute('data-label', 'Importe'); },
+                    render: function (d, type) {
+                        if (type !== 'display') return money(d);
+                        return '<span class="crm-rep-amount">' + money(d) + '</span>';
+                    }
                 },
                 {
                     data: 'ESTATUS_FISCAL',
-                    createdCell: function (td) { td.setAttribute('data-label', 'ESTATUS'); },
-                    render: function (d, type, row) { return badgeHtml(row.BADGE, d); }
+                    className: 'text-center crm-rep-nowrap',
+                    createdCell: function (td) { td.setAttribute('data-label', 'Estatus'); },
+                    render: function (d, type, row) {
+                        if (type !== 'display') return (row.BADGE && row.BADGE.texto) ? row.BADGE.texto : (d || '');
+                        return badgeHtml(row.BADGE, d);
+                    }
                 },
                 {
                     data: null,
                     orderable: false,
-                    className: 'text-end',
-                    createdCell: function (td) { td.setAttribute('data-label', 'ACCIONES'); },
+                    className: 'text-end crm-rep-nowrap',
+                    createdCell: function (td) { td.setAttribute('data-label', 'Acciones'); },
                     render: function (d, type, row) {
+                        if (type !== 'display') return '';
                         if (row.ID_PAGO) {
-                            return '<a href="../api/imprimir_comprobante_crm_api.pl?id_pago=' + encodeURIComponent(row.ID_PAGO) + '" target="_blank" rel="noopener" class="btn btn-sm btn-outline-primary rounded-pill px-3 fw-bold"><i class="bi bi-file-earmark-pdf-fill me-1"></i>Comprobante</a>';
+                            return '<div class="crm-rep-row-actions"><a href="../api/imprimir_comprobante_crm_api.pl?id_pago=' + encodeURIComponent(row.ID_PAGO) + '" target="_blank" rel="noopener" class="crm-rep-row-btn is-teal"><i class="bi bi-file-earmark-pdf"></i><span>PDF</span></a></div>';
                         }
-                        return '<span class="small text-muted">Documental</span>';
+                        return '<span class="crm-rep-secondary">Documental</span>';
                     }
                 }
             ]
