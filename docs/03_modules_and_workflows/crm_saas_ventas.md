@@ -114,14 +114,20 @@ Todas las tablas planas del nuevo CRM viven exclusivamente bajo **`dat/crm/`** (
     3. **Fail-open defensivo**: respeta `EXCEPCION_NO_BLOQUEAR = 1` y días de gracia vigentes en `dat/crm/crm_suscripciones.dat` para tenants no protegidos; solo reescribe `dat/negocios.dat` si `Activo` realmente cambió de `1` a `0`.
   - Interruptor reversible **`SYNC_ACCESO_NEGOCIOS`** (`0 = Shadow Mode` por defecto / `1 = Sync controlado solo para tenants no-satélite`) administrado en `views/crm_configuracion.pl` exclusivamente por `Administrador Global` y ejecutado por `utils/crm_access_controller.pm::_sincronizar_activo_negocios_dat()` con doble candado anti-mutación sobre `#723800`/`#965257`.
 
-## 9. Especificación Operativa — Fase 6 (Sub-Fase 6A: Mesa de Atención a Clientes y Tickets)
-- **Backend (`api/crm_tickets_api.pl`) y Vista (`views/crm_tickets.pl`, `js/crm_tickets.js`)**:
+## 9. Especificación Operativa — Fase 6 (Tickets, 10 Reportes Gerenciales SaaS y Auditoría QA Multi-Rol)
+- **Sub-Fase 6A — Mesa de Atención a Clientes y Tickets (`api/crm_tickets_api.pl`, `views/crm_tickets.pl`, `js/crm_tickets.js`)**:
   - Gestión integral de tickets en `dat/crm/crm_tickets.dat` (folio `TKT-`, cliente, suscripción opcional, **8 categorías**: *Acceso*, *Cobro*, *Renovación*, *Cambio de plan*, *Cancelación*, *Facturación*, *Reactivación*, *Consulta general*, prioridad, responsable y 5 estados) con hilo de seguimientos en `dat/crm/crm_ticket_seguimientos.dat` (`SEG-`) y auditoría inmutable.
   - DataTable Server-Side `.crm-saas-table`, filtros por estado/prioridad/cliente, Portal Context Menu, **Drawer mandante plano** con hilo de seguimiento al final, modal de 3 columnas scrollable, borrado auditable (RBAC `D`) y enlace directo desde Expediente 360° y Clientes.
 - **Blindaje Anti-Colisión de Offboarding (`utils/org_offboarding_utils.pl`)**:
   - Doble barrera inmutable que impide purgar matriz `0`, `#723800`, `#965257` y cuentas globales (`Administrador Global`, `Ejecutivo Ventas`).
   - Separación estricta entre `Paciente` (clave compuesta `ID|correo`) y `Staff` del tenant (clave compuesta `ID|org|suc|correo`), erradicando la colisión de `ID=1` entre cuentas portal de pacientes y la cuenta `Administrador Global`.
   - El respaldo de custodia NOM-004 (`dat/backups/offboarding_<id>_<stamp>/`) guarda ahora también copia preventiva de `usuarios.dat` y `negocios.dat`.
+- **Sub-Fase 6B — 10 Reportes Gerenciales SaaS (`api/crm_reportes_api.pl`, `views/crm_reportes.pl`, `js/crm_reportes.js`)**:
+  - Suite ejecutiva 100% aislada sobre `/dat/crm/` (cero mezcla con finanzas clínicas `estado_cuenta.dat` / `folios_recibos_privados.dat`) con filtro por rango de fechas, presets rápidos (`Histórico`, `Mes actual`, `Últimos 30d`, `Próximos 60d`), ejecutivo (`Administrador Global`) y producto.
+  - Cubre los **10 reportes gerenciales**: (1) Cartera y Conversión, (2) MRR/ARR por Plan y Producto, (3) Ingresos Cobrados Reales (`crm_pagos.dat`), (4) Cuentas por Cobrar y Antigüedad Aging (`Al corriente`, `1-15`, `16-30`, `31-60`, `+60 días`), (5) Próximos Vencimientos y Renovaciones, (6) Churn, Cancelaciones y Suspensiones, (7) Productividad por Ejecutivo Comercial, (8) Trazabilidad de Control de Acceso SaaS, (9) Efectividad de Comunicaciones y Cron, y (10) SLA y Volumen de Tickets.
+  - Tarjetas KPI dinámicas por reporte + DataTable `.crm-saas-table` con exportación gerencial completa (**Copiar / Excel `.xlsx` / CSV / PDF / Imprimir**).
+- **Sub-Fase 6C — Auditoría QA Multi-Rol Final**:
+  - Verificación integral de sintaxis Perl (`29/29` archivos `syntax OK`), sintaxis JS (`12/12` archivos sin error), guardas UI (`0` `<style>`, `0` `sub_footer`), matriz multi-rol de 8 perfiles (permitido únicamente a `Administrador Global` y `Ejecutivo Ventas`; bloqueado `403` para `Administrador Organizacion`, `Medico`, `Dentista`, `Contabilidad`, `Recepcionista` y `Paciente`), preservación intacta de `views/crm_ventas.pl`, finanzas CLUE y Tenant Satélite `#723800` / `#965257`.
 
 ---
 
@@ -138,4 +144,5 @@ Todas las tablas planas del nuevo CRM viven exclusivamente bajo **`dat/crm/`** (
 | **Fase 5C (P0)** | Controlador de Acceso SaaS de 7 pasos en Modo Shadow (`utils/crm_access_controller.pm`, `api/crm_acceso_api.pl`, pestaña en `views/crm_configuracion.pl`) con preflight, bypass satélite `#723800`/`#965257` y `SYNC_ACCESO_NEGOCIOS=0` | **Completada** |
 | **Fase 5D (P0)** | Fix quirúrgico de cabecera 14→22 columnas en `utils/db_manager.pm::verificar_estado_negocio()` con bypass inmutable `#723800`/`#965257`, fail-open gracia/excepción e interruptor reversible `SYNC_ACCESO_NEGOCIOS` | **Completada** |
 | **Fase 6A (P1)** | Mesa de Atención a Clientes y Tickets (`views/crm_tickets.pl`, `api/crm_tickets_api.pl`, `js/crm_tickets.js`) con 8 categorías, hilo de seguimiento y Drawer plano | **Completada** |
-| **Fase 6B–6C (P1/P2)** | 10 Reportes Gerenciales SaaS (`views/crm_reportes.pl`) y Auditoría QA Multi-Rol final | Pendiente |
+| **Fase 6B (P1/P2)** | Suite de 10 Reportes Gerenciales SaaS (`views/crm_reportes.pl`, `api/crm_reportes_api.pl`, `js/crm_reportes.js`) con filtros, KPIs dinámicos y exportación Excel/CSV/PDF/Imprimir | **Completada** |
+| **Fase 6C (QA)** | Auditoría QA Multi-Rol (8 perfiles), integridad Satélite `#723800`/`#965257`, Zero-Touch Legacy y cierre documental integral | **Completada** |

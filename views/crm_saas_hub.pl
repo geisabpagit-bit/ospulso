@@ -128,6 +128,10 @@ if ($mod eq 'tickets') {
     print $q->redirect(-uri => $uri);
     exit;
 }
+if ($mod eq 'reportes') {
+    print $q->redirect(-uri => 'crm_reportes.pl');
+    exit;
+}
 my $meta = $MODULOS_META{$mod};
 
 # Guardia RBAC Híbrida (5 parámetros)
