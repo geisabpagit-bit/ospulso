@@ -665,7 +665,7 @@ Para que la plataforma se renderice en dispositivos móviles con la apariencia d
 ## 12. Patrón Diamond Finanzas-Compact v1.0 (Estándar Oficial de Tablas Ejecutivas y Reportes)
 
 > **Etiqueta Canónica para Referencia Futura:** **`Patrón Diamond Finanzas-Compact v1.0`**
-> **Implementaciones de Referencia:** `views/crm_reportes.pl` + `views/crm_cobranza.pl` (homologado con `views/finanzas.pl` `tab=ingresos` + cabecera 2-Tier de `views/pacientes.pl`).
+> **Implementaciones de Referencia (Suite Completa CRM SaaS — 10/10 vistas):** `views/crm_reportes.pl`, `views/crm_cobranza.pl`, `views/crm_clientes.pl`, `views/crm_planes.pl`, `views/crm_suscripciones.pl`, `views/crm_comunicaciones.pl`, `views/crm_tickets.pl`, `views/crm_configuracion.pl`, `views/crm_expediente.pl` y `views/crm_dashboard.pl` (homologado con `views/finanzas.pl` `tab=ingresos` + cabecera 2-Tier de `views/pacientes.pl`).
 > **Hoja Mandante:** `css/ospulso_master_v2.css` (familia de clases `.crm-rep-*`).
 
 ### Reglas Estructurales del Patrón

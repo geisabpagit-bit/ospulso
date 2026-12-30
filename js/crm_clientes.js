@@ -319,9 +319,27 @@
     }
 
     // ------------------------------------------------------------------------
-    // DataTable Server-Side (7 columnas compactas sin desbordamiento)
+    // DataTable Server-Side (Patrón Diamond Finanzas-Compact v1.0 — 6 columnas)
     // ------------------------------------------------------------------------
+    function compactBadgeCli(b, fallback) {
+        var obj = b || { clase: 'crm-sem-gris', texto: fallback || 'N/A' };
+        var cls = String(obj.clase || '');
+        var tone = 'neu';
+        if (cls.indexOf('verde') !== -1) tone = 'ok';
+        else if (cls.indexOf('azul') !== -1) tone = 'info';
+        else if (cls.indexOf('amarillo') !== -1 || cls.indexOf('naranja') !== -1) tone = 'warn';
+        else if (cls.indexOf('rojo') !== -1) tone = 'err';
+        return '<span class="crm-rep-badge crm-rep-badge-' + tone + '">' + esc(obj.texto) + '</span>';
+    }
+
+    function stackCli(primary, secondary, align) {
+        var cls = align === 'right' ? ' align-end' : (align === 'center' ? ' align-center' : '');
+        var sub = secondary ? ('<span class="crm-rep-secondary">' + secondary + '</span>') : '';
+        return '<div class="crm-rep-stack' + cls + '"><span class="crm-rep-primary">' + primary + '</span>' + sub + '</div>';
+    }
+
     function initDataTable() {
+        var expOpts = { columns: [1, 2, 3, 4], orthogonal: 'export' };
         dtClientes = $('#tablaCrmClientes').DataTable({
             processing: true,
             serverSide: true,
@@ -330,13 +348,13 @@
             pageLength: 10,
             order: [[1, 'desc']],
             language: { url: '//cdn.datatables.net/plug-ins/1.13.7/i18n/es-ES.json' },
-            dom: 'Brt<"crm-dt-footer p-2 p-md-3 d-flex flex-column flex-md-row justify-content-between align-items-center gap-2"i p>',
+            dom: 'Brt<"d-flex justify-content-between align-items-center flex-wrap gap-2 mt-2 px-1"ip>',
             buttons: [
-                { extend: 'copy',  exportOptions: { columns: [1, 2, 3, 4, 5] } },
-                { extend: 'excel', title: 'OSpulso CRM - Clientes y Prospectos', exportOptions: { columns: [1, 2, 3, 4, 5] } },
-                { extend: 'csv',   title: 'OSpulso_CRM_Clientes', exportOptions: { columns: [1, 2, 3, 4, 5] } },
-                { extend: 'pdf',   title: 'OSpulso CRM - Clientes y Prospectos', orientation: 'landscape', exportOptions: { columns: [1, 2, 3, 4, 5] } },
-                { extend: 'print', title: 'OSpulso CRM - Clientes y Prospectos', exportOptions: { columns: [1, 2, 3, 4, 5] } }
+                { extend: 'copy',  exportOptions: expOpts },
+                { extend: 'excel', title: 'OSpulso CRM - Clientes y Prospectos', exportOptions: expOpts },
+                { extend: 'csv',   title: 'OSpulso_CRM_Clientes', exportOptions: expOpts },
+                { extend: 'pdf',   title: 'OSpulso CRM - Clientes y Prospectos', orientation: 'landscape', exportOptions: expOpts },
+                { extend: 'print', title: 'OSpulso CRM - Clientes y Prospectos', exportOptions: expOpts }
             ],
             initComplete: function () {
                 var slot = document.getElementById('cliExportSlot');
@@ -368,6 +386,12 @@
                         populateEjecutivosSelect();
                     }
                     pageRowsCache = json.data || [];
+                    var sumSld = 0;
+                    pageRowsCache.forEach(function (r) { sumSld += parseFloat(r.SALDO_PENDIENTE || 0); });
+                    var tfRes = document.getElementById('tfootCliResumen');
+                    var tfSld = document.getElementById('tfootCliSaldo');
+                    if (tfRes) tfRes.textContent = 'Total en vista: ' + pageRowsCache.length + ' cliente(s)';
+                    if (tfSld) tfSld.textContent = money(sumSld);
                     return pageRowsCache;
                 }
             },
@@ -375,75 +399,72 @@
                 {
                     data: 'ID_CLIENTE',
                     orderable: false,
-                    createdCell: function (td) { td.setAttribute('data-label', 'SELECCIÓN'); },
-                    render: function (id) {
+                    className: 'text-center crm-rep-nowrap',
+                    createdCell: function (td) { td.setAttribute('data-label', 'Selección'); },
+                    render: function (id, type) {
+                        if (type !== 'display') return '';
                         var chk = selectedIds.has(id) ? 'checked' : '';
                         return '<input type="checkbox" class="form-check-input js-row-chk" value="' + esc(id) + '" ' + chk + ' aria-label="Seleccionar ' + esc(id) + '">';
                     }
                 },
                 {
                     data: 'NOMBRE_COMERCIAL',
-                    createdCell: function (td) { td.setAttribute('data-label', 'CLIENTE / ID'); },
+                    createdCell: function (td) { td.setAttribute('data-label', 'Cliente / Organización'); },
                     render: function (nom, type, row) {
                         var rfc = row.RFC ? ('RFC: ' + row.RFC) : (row.TIPO_CLIENTE || 'Cliente');
-                        var tnt = row.ID_ORG_SAAS ? (' &bull; Tenant #' + row.ID_ORG_SAAS) : '';
+                        var tnt = row.ID_ORG_SAAS ? (' • Tenant #' + row.ID_ORG_SAAS) : '';
+                        if (type !== 'display') return (nom || '') + ' (' + (row.ID_CLIENTE || '') + ' - ' + rfc + tnt + ')';
                         var sat = row.ES_SATELITE_PROTEGIDO
-                            ? ' <span class="badge bg-info-subtle text-navy border border-info-subtle rounded-pill ms-1" title="Tenant Productivo Blindado (Modo Satélite)"><i class="bi bi-shield-lock-fill me-1"></i>Sat&eacute;lite</span>'
+                            ? ' <span class="crm-rep-badge crm-rep-badge-info ms-1" title="Tenant Productivo Blindado (Modo Satélite)">Sat&eacute;lite</span>'
                             : '';
-                        return '<div class="crm-identity-cell">'
-                            + '<span class="crm-row-icon crm-row-icon-org"><i class="bi bi-building"></i></span>'
-                            + '<div class="crm-cell-stack">'
-                            + '  <span><a href="crm_expediente.pl?id=' + encodeURIComponent(row.ID_CLIENTE) + '" class="crm-cell-main text-decoration-none">' + esc(nom) + '</a>' + sat + '</span>'
-                            + '  <span class="crm-cell-sub font-monospace">' + esc(row.ID_CLIENTE) + ' &bull; ' + esc(rfc) + esc(tnt) + '</span>'
-                            + '</div></div>';
+                        var lnk = '<a href="crm_expediente.pl?id=' + encodeURIComponent(row.ID_CLIENTE) + '" class="crm-rep-primary text-decoration-none">' + esc(nom) + '</a>' + sat;
+                        return stackCli(lnk, esc(row.ID_CLIENTE) + ' &bull; ' + esc(rfc) + esc(tnt));
                     }
                 },
                 {
                     data: 'CONTACTO_PRINCIPAL',
-                    createdCell: function (td) { td.setAttribute('data-label', 'CONTACTO Y CANALES'); },
+                    createdCell: function (td) { td.setAttribute('data-label', 'Contacto y Canales'); },
                     render: function (d, type, row) {
-                        var tel = row.TELEFONO ? (' &bull; ' + esc(row.TELEFONO)) : '';
-                        return '<div class="crm-cell-stack">'
-                            + '<span class="crm-cell-main">' + esc(d) + '</span>'
-                            + '<span class="crm-cell-sub">' + esc(row.CORREO) + tel + '</span>'
-                            + '</div>';
+                        var tel = row.TELEFONO ? (' • ' + row.TELEFONO) : '';
+                        if (type !== 'display') return (d || '') + ' (' + (row.CORREO || '') + tel + ')';
+                        return stackCli(esc(d), esc(row.CORREO) + (row.TELEFONO ? (' &bull; ' + esc(row.TELEFONO)) : ''));
                     }
                 },
                 {
                     data: 'SUSCRIPCIONES_TOTAL',
-                    createdCell: function (td) { td.setAttribute('data-label', 'SUSCRIPCIONES / VENC.'); },
+                    className: 'text-center crm-rep-nowrap',
+                    createdCell: function (td) { td.setAttribute('data-label', 'Suscripciones / Venc.'); },
                     render: function (d, type, row) {
                         var act = row.SUSCRIPCIONES_ACTIVAS || 0;
                         var venc = row.PROXIMO_VENCIMIENTO || 'Sin vencimiento';
-                        return '<div class="crm-cell-stack">'
-                            + '<div><span class="crm-sem-badge ' + (act > 0 ? 'crm-sem-verde' : 'crm-sem-gris') + '"><i class="bi bi-arrow-repeat"></i>' + esc(act) + ' / ' + esc(d || 0) + '</span></div>'
-                            + '<span class="crm-cell-sub">Pr&oacute;x: ' + esc(venc) + '</span>'
-                            + '</div>';
+                        if (type !== 'display') return act + '/' + (d || 0) + ' (Próx: ' + venc + ')';
+                        var bdg = '<span class="crm-rep-badge ' + (act > 0 ? 'crm-rep-badge-ok' : 'crm-rep-badge-neu') + '">' + esc(act) + ' / ' + esc(d || 0) + '</span>';
+                        return stackCli(bdg, 'Pr&oacute;x: ' + esc(venc), 'center');
                     }
                 },
                 {
-                    data: 'ESTADO_COMERCIAL',
-                    createdCell: function (td) { td.setAttribute('data-label', 'ESTADO'); },
-                    render: function (d, type, row) { return badgeHtml(row.BADGE, d); }
-                },
-                {
                     data: 'SALDO_PENDIENTE',
-                    createdCell: function (td) { td.setAttribute('data-label', 'SALDO PEND.'); },
-                    render: function (d) {
+                    className: 'text-end crm-rep-nowrap',
+                    createdCell: function (td) { td.setAttribute('data-label', 'Saldo / Estado'); },
+                    render: function (d, type, row) {
                         var n = parseFloat(d || 0);
-                        return '<span class="fw-bold ' + (n > 0 ? 'text-danger' : 'text-success') + '">' + money(n) + '</span>';
+                        var estTxt = (row.BADGE && row.BADGE.texto) ? row.BADGE.texto : (row.ESTADO_COMERCIAL || '');
+                        if (type !== 'display') return money(n) + ' (' + estTxt + ')';
+                        var amtCls = n > 0 ? 'crm-rep-amount crm-rep-amount-danger' : 'crm-rep-amount crm-rep-amount-teal';
+                        return stackCli('<span class="' + amtCls + '">' + money(n) + '</span>', compactBadgeCli(row.BADGE, row.ESTADO_COMERCIAL), 'right');
                     }
                 },
                 {
                     data: null,
                     orderable: false,
-                    className: 'text-end',
-                    createdCell: function (td) { td.setAttribute('data-label', 'ACCIONES'); },
+                    className: 'text-end crm-rep-nowrap',
+                    createdCell: function (td) { td.setAttribute('data-label', 'Acciones'); },
                     render: function (d, type, row) {
+                        if (type !== 'display') return '';
                         var cid = esc(row.ID_CLIENTE);
-                        return '<div class="crm-actions-wrap">'
-                            + '<button type="button" class="crm-act-btn crm-act-teal js-open-drawer" data-id="' + cid + '" title="Consulta r&aacute;pida (Drawer)"><i class="bi bi-layout-sidebar-inset-reverse"></i></button>'
-                            + '<button type="button" class="crm-act-btn crm-act-edit js-cli-menu" data-id="' + cid + '" aria-expanded="false" title="Men&uacute; contextual"><i class="bi bi-three-dots-vertical"></i></button>'
+                        return '<div class="crm-rep-row-actions">'
+                            + '<button type="button" class="crm-rep-row-btn is-teal js-open-drawer" data-id="' + cid + '" title="Consulta r&aacute;pida (Drawer)"><i class="bi bi-layout-sidebar-inset-reverse"></i></button>'
+                            + '<button type="button" class="crm-rep-row-btn js-cli-menu" data-id="' + cid + '" aria-expanded="false" title="Men&uacute; contextual"><i class="bi bi-three-dots-vertical"></i></button>'
                             + '</div>';
                     }
                 }

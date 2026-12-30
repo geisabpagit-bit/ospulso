@@ -313,6 +313,8 @@
                         document.getElementById('kpiTktFin').textContent   = (c.resueltos || 0) + (c.cerrados || 0);
                     }
                     rowsCache = json.data || [];
+                    var tfRes = document.getElementById('tfootTktResumen');
+                    if (tfRes) tfRes.textContent = 'Total en vista: ' + rowsCache.length + ' ticket(s)';
                     return rowsCache;
                 }
             },
@@ -320,51 +322,60 @@
                 {
                     data: 'ID_TICKET',
                     orderable: false,
-                    createdCell: function (td) { td.setAttribute('data-label', 'TICKET / APERTURA'); },
+                    className: 'crm-rep-nowrap',
+                    createdCell: function (td) { td.setAttribute('data-label', 'Ticket / Apertura'); },
                     render: function (d, t, row) {
-                        return '<div class="crm-cell-stack"><span class="crm-cell-main font-monospace">' + esc(d) + '</span><span class="crm-cell-sub font-monospace">' + esc(row.FECHA_APERTURA) + '</span></div>';
+                        return '<div class="crm-rep-stack"><span class="crm-rep-primary">' + esc(d) + '</span><span class="crm-rep-secondary">' + esc(row.FECHA_APERTURA) + '</span></div>';
                     }
                 },
                 {
                     data: 'CLIENTE_NOMBRE',
                     orderable: false,
-                    createdCell: function (td) { td.setAttribute('data-label', 'CLIENTE / SUSCRIPCIÓN'); },
+                    createdCell: function (td) { td.setAttribute('data-label', 'Cliente / Suscripción'); },
                     render: function (d, t, row) {
-                        return '<div class="crm-cell-stack"><a href="crm_expediente.pl?id=' + encodeURIComponent(row.ID_CLIENTE) + '#tab-atencion" class="crm-cell-main text-decoration-none">' + esc(d) + '</a><span class="crm-cell-sub font-monospace">' + esc(row.ID_SUSCRIPCION || row.ID_CLIENTE) + '</span></div>';
+                        return '<div class="crm-rep-stack"><a href="crm_expediente.pl?id=' + encodeURIComponent(row.ID_CLIENTE) + '#tab-atencion" class="crm-rep-primary text-decoration-none">' + esc(d) + '</a><span class="crm-rep-secondary">' + esc(row.ID_SUSCRIPCION || row.ID_CLIENTE) + '</span></div>';
                     }
                 },
                 {
                     data: 'ASUNTO',
                     orderable: false,
-                    createdCell: function (td) { td.setAttribute('data-label', 'ASUNTO / CATEGORÍA'); },
+                    createdCell: function (td) { td.setAttribute('data-label', 'Asunto / Categoría'); },
                     render: function (d, t, row) {
-                        return '<div class="crm-cell-stack"><span class="crm-cell-main">' + esc(d) + '</span><span class="crm-cell-sub">' + esc(row.CATEGORIA) + '</span></div>';
+                        return '<div class="crm-rep-stack"><span class="crm-rep-primary">' + esc(d) + '</span><span class="crm-rep-secondary">' + esc(row.CATEGORIA) + '</span></div>';
                     }
                 },
                 {
                     data: 'PRIORIDAD',
                     orderable: false,
-                    createdCell: function (td) { td.setAttribute('data-label', 'PRIORIDAD'); },
-                    render: function (d, t, row) { return badgeHtml(row.BADGE_PRIO, d); }
+                    className: 'text-center crm-rep-nowrap',
+                    createdCell: function (td) { td.setAttribute('data-label', 'Prioridad'); },
+                    render: function (d, t, row) {
+                        var cls = String((row.BADGE_PRIO && row.BADGE_PRIO.clase) || '');
+                        var tone = cls.indexOf('rojo') !== -1 ? 'err' : (cls.indexOf('naranja') !== -1 || cls.indexOf('amarillo') !== -1 ? 'warn' : (cls.indexOf('azul') !== -1 ? 'info' : 'neu'));
+                        return '<span class="crm-rep-badge crm-rep-badge-' + tone + '">' + esc((row.BADGE_PRIO && row.BADGE_PRIO.texto) || d) + '</span>';
+                    }
                 },
                 {
                     data: 'ESTADO',
                     orderable: false,
-                    createdCell: function (td) { td.setAttribute('data-label', 'ESTADO / RESP.'); },
+                    className: 'text-center crm-rep-nowrap',
+                    createdCell: function (td) { td.setAttribute('data-label', 'Estado / Resp.'); },
                     render: function (d, t, row) {
-                        return '<div class="crm-cell-stack"><div>' + badgeHtml(row.BADGE, d) + '</div><span class="crm-cell-sub">' + esc(row.RESPONSABLE) + '</span></div>';
+                        var cls = String((row.BADGE && row.BADGE.clase) || '');
+                        var tone = cls.indexOf('verde') !== -1 ? 'ok' : (cls.indexOf('azul') !== -1 ? 'info' : (cls.indexOf('amarillo') !== -1 || cls.indexOf('naranja') !== -1 ? 'warn' : (cls.indexOf('rojo') !== -1 ? 'err' : 'neu')));
+                        return '<div class="crm-rep-stack align-center"><span class="crm-rep-badge crm-rep-badge-' + tone + '">' + esc((row.BADGE && row.BADGE.texto) || d) + '</span><span class="crm-rep-secondary">' + esc(row.RESPONSABLE) + '</span></div>';
                     }
                 },
                 {
                     data: null,
                     orderable: false,
-                    className: 'text-end',
-                    createdCell: function (td) { td.setAttribute('data-label', 'ACCIONES'); },
+                    className: 'text-end crm-rep-nowrap',
+                    createdCell: function (td) { td.setAttribute('data-label', 'Acciones'); },
                     render: function (d, t, row) {
                         var tid = esc(row.ID_TICKET);
-                        return '<div class="crm-actions-wrap">'
-                            + '<button type="button" class="crm-act-btn crm-act-teal js-tkt-drawer" data-id="' + tid + '" title="Ver detalle e hilo"><i class="bi bi-layout-sidebar-inset-reverse"></i></button>'
-                            + '<button type="button" class="crm-act-btn crm-act-edit js-tkt-menu" data-id="' + tid + '" title="Acciones"><i class="bi bi-three-dots-vertical"></i></button>'
+                        return '<div class="crm-rep-row-actions">'
+                            + '<button type="button" class="crm-rep-row-btn is-teal js-tkt-drawer" data-id="' + tid + '" title="Ver detalle e hilo"><i class="bi bi-layout-sidebar-inset-reverse"></i></button>'
+                            + '<button type="button" class="crm-rep-row-btn js-tkt-menu" data-id="' + tid + '" title="Acciones"><i class="bi bi-three-dots-vertical"></i></button>'
                             + '</div>';
                     }
                 }

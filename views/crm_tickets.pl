@@ -64,7 +64,7 @@ my $sub_init   = _esc($q->param('suscripcion') // '');
 my $nuevo_init = ($q->param('nuevo') // '') eq '1' ? '1' : '0';
 
 my $btn_nuevo_tkt = $can_create
-    ? qq{<button type="button" class="btn-tier1-reservar crm-mobile-touch-btn" id="btnNuevoTicket"><i class="bi bi-plus-circle-fill"></i><span>Nuevo Ticket</span></button>}
+    ? qq{<button type="button" class="btn-tier1-reservar" id="btnNuevoTicket"><i class="bi bi-plus-circle"></i><span>Nuevo Ticket</span></button>}
     : '';
 
 print $q->header(
@@ -89,7 +89,7 @@ utils::sub_sidebar::render_sidebar(
 
 print <<HTML;
 <div id="crmTicketsApp"
-     class="content-wrapper container-mobile-flush crm-saas-root p-1 p-md-3"
+     class="content-wrapper container-mobile-flush crm-saas-root crm-rep-root p-1 p-md-3"
      data-api-url="../api/crm_tickets_api.pl"
      data-can-create="$can_create"
      data-can-update="$can_update"
@@ -99,8 +99,8 @@ print <<HTML;
      data-sub-init="$sub_init"
      data-nuevo-init="$nuevo_init">
 
-    <!-- ENCABEZADO EJECUTIVO 3-TIER -->
-    <header class="agenda-header agenda-header-two-tier crm-header-three-tier mb-3">
+    <!-- CABECERA 2-TIER (PATRÓN DIAMOND FINANZAS-COMPACT v1.0) -->
+    <header class="agenda-header agenda-header-two-tier crm-rep-header mb-3 no-print">
         <div class="agenda-toolbar-tier1">
             <div class="container-fluid px-1 px-md-2 d-flex align-items-center justify-content-between gap-2 flex-wrap">
                 <div class="tier1-context-title">
@@ -110,10 +110,10 @@ print <<HTML;
                     <span class="tier1-enabled-badge d-none d-md-inline-flex"><i class="bi bi-chat-dots me-1"></i>Seguimiento 360&deg;</span>
                 </div>
                 <div class="d-flex align-items-center gap-2 ms-auto flex-wrap">
-                    $btn_nuevo_tkt
-                    <button type="button" class="btn-tier1-config crm-mobile-touch-btn" id="btnRecargarTickets">
+                    <button type="button" class="btn-tier1-config" id="btnRecargarTickets">
                         <i class="bi bi-arrow-clockwise"></i><span class="d-none d-sm-inline">Actualizar</span>
                     </button>
+                    $btn_nuevo_tkt
                 </div>
             </div>
         </div>
@@ -123,20 +123,23 @@ print <<HTML;
                 <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 w-100">
                     <div class="d-flex align-items-center flex-wrap gap-2">
                         <div class="tier2-view-group" role="group" id="tktEstadoPills">
-                            <button type="button" class="btn-view-toggle btn-crm-filter-pill active" data-estado="ALL">Todos <span class="pill-count" id="cntTktAll">0</span></button>
-                            <button type="button" class="btn-view-toggle btn-crm-filter-pill" data-estado="Abierto">Abiertos <span class="pill-count" id="cntTktAb">0</span></button>
-                            <button type="button" class="btn-view-toggle btn-crm-filter-pill" data-estado="EN_CURSO">En curso <span class="pill-count" id="cntTktProc">0</span></button>
-                            <button type="button" class="btn-view-toggle btn-crm-filter-pill" data-estado="Resuelto">Resueltos <span class="pill-count" id="cntTktRes">0</span></button>
-                            <button type="button" class="btn-view-toggle btn-crm-filter-pill" data-estado="Cerrado">Cerrados <span class="pill-count" id="cntTktCer">0</span></button>
+                            <button type="button" class="btn-view-toggle btn-crm-filter-pill active" data-estado="ALL"><span>Todos</span><span class="pill-count" id="cntTktAll">0</span></button>
+                            <button type="button" class="btn-view-toggle btn-crm-filter-pill" data-estado="Abierto"><span>Abiertos</span><span class="pill-count" id="cntTktAb">0</span></button>
+                            <button type="button" class="btn-view-toggle btn-crm-filter-pill" data-estado="EN_CURSO"><span>En curso</span><span class="pill-count" id="cntTktProc">0</span></button>
+                            <button type="button" class="btn-view-toggle btn-crm-filter-pill" data-estado="Resuelto"><span>Resueltos</span><span class="pill-count" id="cntTktRes">0</span></button>
+                            <button type="button" class="btn-view-toggle btn-crm-filter-pill" data-estado="Cerrado"><span>Cerrados</span><span class="pill-count" id="cntTktCer">0</span></button>
                         </div>
 
-                        <select id="tktFiltroPrio" class="form-select form-select-sm rounded-pill" style="width:auto;" aria-label="Filtrar por prioridad">
-                            <option value="ALL">Todas las prioridades</option>
-                            <option value="Crítica">Cr&iacute;tica</option>
-                            <option value="Alta">Alta</option>
-                            <option value="Media">Media</option>
-                            <option value="Baja">Baja</option>
-                        </select>
+                        <div class="tier2-executive-select-btn" title="Filtrar por prioridad">
+                            <i class="bi bi-flag text-teal"></i>
+                            <select id="tktFiltroPrio" class="form-select form-select-sm" aria-label="Filtrar por prioridad">
+                                <option value="ALL">Todas las prioridades</option>
+                                <option value="Crítica">Cr&iacute;tica</option>
+                                <option value="Alta">Alta</option>
+                                <option value="Media">Media</option>
+                                <option value="Baja">Baja</option>
+                            </select>
+                        </div>
                     </div>
 
                     <div class="tier2-search-pill ms-auto">
@@ -146,42 +149,78 @@ print <<HTML;
                 </div>
             </div>
         </div>
-
-        <div class="agenda-toolbar-tier3">
-            <div class="container-fluid px-1 px-md-2">
-                <div class="tier3-kpi-strip">
-                    <div class="tier3-kpi-group">
-                        <span class="tier3-kpi-chip"><i class="bi bi-ticket-perforated-fill text-primary"></i>Total: <strong id="kpiTktTotal">0</strong></span>
-                        <span class="tier3-kpi-chip"><i class="bi bi-exclamation-circle-fill text-warning"></i>Abiertos: <strong id="kpiTktAb">0</strong></span>
-                        <span class="tier3-kpi-chip"><i class="bi bi-arrow-repeat text-info"></i>En curso: <strong id="kpiTktProc">0</strong></span>
-                        <span class="tier3-kpi-chip"><i class="bi bi-check-circle-fill text-teal"></i>Resueltos / Cerrados: <span class="kpi-accent" id="kpiTktFin">0</span></span>
-                    </div>
-                    <span class="small text-muted d-none d-lg-inline"><i class="bi bi-shield-check text-teal me-1"></i>8 categor&iacute;as &bull; Hilo auditable en <code>dat/crm/crm_tickets.dat</code></span>
-                </div>
-            </div>
-        </div>
     </header>
 
+    <!-- FRANJA ÚNICA DE 4 KPIs -->
+    <section class="crm-rep-kpi-grid mb-3">
+        <div class="crm-rep-kpi-card tone-primary">
+            <div class="min-w-0">
+                <div class="crm-rep-kpi-label text-truncate">Total Tickets</div>
+                <div class="crm-rep-kpi-val text-truncate" id="kpiTktTotal">0</div>
+            </div>
+            <span class="crm-rep-kpi-icon"><i class="bi bi-ticket-perforated"></i></span>
+        </div>
+        <div class="crm-rep-kpi-card tone-warning">
+            <div class="min-w-0">
+                <div class="crm-rep-kpi-label text-truncate">Abiertos</div>
+                <div class="crm-rep-kpi-val text-truncate" id="kpiTktAb">0</div>
+            </div>
+            <span class="crm-rep-kpi-icon"><i class="bi bi-exclamation-circle"></i></span>
+        </div>
+        <div class="crm-rep-kpi-card tone-info">
+            <div class="min-w-0">
+                <div class="crm-rep-kpi-label text-truncate">En Curso</div>
+                <div class="crm-rep-kpi-val text-truncate" id="kpiTktProc">0</div>
+            </div>
+            <span class="crm-rep-kpi-icon"><i class="bi bi-arrow-repeat"></i></span>
+        </div>
+        <div class="crm-rep-kpi-card tone-teal">
+            <div class="min-w-0">
+                <div class="crm-rep-kpi-label text-truncate">Resueltos / Cerrados</div>
+                <div class="crm-rep-kpi-val text-truncate" id="kpiTktFin">0</div>
+            </div>
+            <span class="crm-rep-kpi-icon"><i class="bi bi-check-circle"></i></span>
+        </div>
+    </section>
+
     <div id="tktClienteBanner" class="alert alert-info border-0 rounded-4 d-none d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3 py-2 px-3 small">
-        <span><i class="bi bi-funnel-fill me-2"></i>Mostrando tickets filtrados para el cliente <strong id="lblTktCliente" class="font-monospace"></strong></span>
-        <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3 fw-bold" id="btnLimpiarTktCliente">Ver todos</button>
+        <span><i class="bi bi-funnel-fill me-2"></i>Mostrando tickets filtrados para el cliente <span id="lblTktCliente" class="font-monospace"></span></span>
+        <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3" id="btnLimpiarTktCliente">Ver todos</button>
     </div>
 
-    <section class="card card-mobile-flush shadow-sm mb-4 crm-saas-card">
-        <div class="card-body p-2 p-md-3">
-            <div class="crm-saas-table-wrap">
-                <table id="tablaCrmTickets" class="table table-diamond crm-saas-table w-100 m-0 border-0">
+    <!-- TABLA DE TICKETS (PATRÓN DIAMOND FINANZAS-COMPACT v1.0 — 6 COLUMNAS) -->
+    <section class="crm-rep-table-card mb-4">
+        <div class="crm-rep-table-head">
+            <div class="crm-rep-head-left">
+                <span class="crm-rep-head-icon"><i class="bi bi-life-preserver"></i></span>
+                <div class="min-w-0">
+                    <h6 class="crm-rep-table-title text-truncate">Mesa de Atenci&oacute;n a Clientes y Seguimiento Posventa</h6>
+                    <div class="crm-rep-table-sub text-truncate">8 categor&iacute;as operativas &bull; Hilo de seguimiento auditable por cliente y suscripci&oacute;n</div>
+                </div>
+            </div>
+            <div class="crm-rep-meta-badges">
+                <span class="crm-rep-rango-pill">dat/crm/crm_tickets.dat</span>
+            </div>
+        </div>
+        <div class="p-2 p-md-3">
+            <div class="crm-rep-table-wrap">
+                <table id="tablaCrmTickets" class="table table-hover table-sm align-middle crm-rep-table w-100 m-0 border-0">
                     <thead>
                         <tr>
-                            <th>TICKET / APERTURA</th>
-                            <th>CLIENTE / SUSCRIPCI&Oacute;N</th>
-                            <th>ASUNTO / CATEGOR&Iacute;A</th>
-                            <th>PRIORIDAD</th>
-                            <th>ESTADO / RESP.</th>
-                            <th class="text-end">ACCIONES</th>
+                            <th style="width:15%;">Ticket / Apertura</th>
+                            <th style="width:22%;">Cliente / Suscripci&oacute;n</th>
+                            <th style="width:26%;">Asunto / Categor&iacute;a</th>
+                            <th style="width:11%;" class="text-center">Prioridad</th>
+                            <th style="width:16%;" class="text-center">Estado / Resp.</th>
+                            <th style="width:10%;" class="text-end">Acciones</th>
                         </tr>
                     </thead>
                     <tbody></tbody>
+                    <tfoot>
+                        <tr>
+                            <th colspan="6" class="text-end" id="tfootTktResumen">Total en vista: 0 tickets</th>
+                        </tr>
+                    </tfoot>
                 </table>
             </div>
         </div>

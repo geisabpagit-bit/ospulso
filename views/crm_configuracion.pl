@@ -95,7 +95,7 @@ utils::sub_sidebar::render_sidebar(
 
 print <<HTML;
 <div id="crmConfigApp"
-     class="content-wrapper container-mobile-flush crm-saas-root p-1 p-md-3"
+     class="content-wrapper container-mobile-flush crm-saas-root crm-rep-root p-1 p-md-3"
      data-api-url="../api/crm_config_api.pl"
      data-worker-url="../api/cron_crm_saas_worker.pl"
      data-acceso-url="../api/crm_acceso_api.pl"
@@ -103,8 +103,8 @@ print <<HTML;
      data-is-global="$is_global"
      data-hoy="$hoy_esc">
 
-    <!-- ENCABEZADO EJECUTIVO 3-TIER -->
-    <header class="agenda-header agenda-header-two-tier crm-header-three-tier mb-3">
+    <!-- CABECERA 2-TIER (PATRÓN DIAMOND FINANZAS-COMPACT v1.0) -->
+    <header class="agenda-header agenda-header-two-tier crm-rep-header mb-3 no-print">
         <div class="agenda-toolbar-tier1">
             <div class="container-fluid px-1 px-md-2 d-flex align-items-center justify-content-between gap-2 flex-wrap">
                 <div class="tier1-context-title">
@@ -114,10 +114,10 @@ print <<HTML;
                     <span class="tier1-enabled-badge d-none d-md-inline-flex" id="hdrModoBadge"><i class="bi bi-shield-check me-1"></i>Dry-Run Seguro</span>
                 </div>
                 <div class="d-flex align-items-center gap-2 ms-auto flex-wrap">
-                    $btn_simular_hdr
-                    <button type="button" class="btn-tier1-config crm-mobile-touch-btn" id="btnRecargarConfig">
+                    <button type="button" class="btn-tier1-config" id="btnRecargarConfig">
                         <i class="bi bi-arrow-clockwise"></i><span class="d-none d-sm-inline">Actualizar</span>
                     </button>
+                    $btn_simular_hdr
                 </div>
             </div>
         </div>
@@ -126,42 +126,60 @@ print <<HTML;
             <div class="container-fluid px-1 px-md-2">
                 <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 w-100">
                     <div class="tier2-view-group" role="group" id="cfgVistaPills">
-                        <button type="button" class="btn-view-toggle btn-crm-filter-pill active" data-vista="parametros"><i class="bi bi-gear me-1"></i>Par&aacute;metros y Blindaje Sat&eacute;lite</button>
-                        <button type="button" class="btn-view-toggle btn-crm-filter-pill" data-vista="cron"><i class="bi bi-robot me-1"></i>Simulador y Bit&aacute;cora Cron <span class="pill-count" id="cntRunsAll">0</span></button>
-                        <button type="button" class="btn-view-toggle btn-crm-filter-pill" data-vista="acceso"><i class="bi bi-shield-lock me-1"></i>Control de Acceso SaaS <span class="pill-count" id="cntAccAll">0</span></button>
+                        <button type="button" class="btn-view-toggle btn-crm-filter-pill active" data-vista="parametros"><i class="bi bi-gear"></i><span>Par&aacute;metros y Blindaje</span></button>
+                        <button type="button" class="btn-view-toggle btn-crm-filter-pill" data-vista="cron"><i class="bi bi-robot"></i><span>Simulador Cron</span><span class="pill-count" id="cntRunsAll">0</span></button>
+                        <button type="button" class="btn-view-toggle btn-crm-filter-pill" data-vista="acceso"><i class="bi bi-shield-lock"></i><span>Control de Acceso</span><span class="pill-count" id="cntAccAll">0</span></button>
                     </div>
 
                     <div class="tier2-view-group d-none" role="group" id="runsEstadoPills">
-                        <button type="button" class="btn-view-toggle btn-crm-filter-pill active" data-estado="ALL">Todos</button>
-                        <button type="button" class="btn-view-toggle btn-crm-filter-pill" data-estado="SIMULADO">Simulados <span class="pill-count" id="cntRunsSim">0</span></button>
-                        <button type="button" class="btn-view-toggle btn-crm-filter-pill" data-estado="OMITIDO_SATELITE">Sat&eacute;lite <span class="pill-count" id="cntRunsSat">0</span></button>
-                        <button type="button" class="btn-view-toggle btn-crm-filter-pill" data-estado="EJECUTADO">Ejecutados <span class="pill-count" id="cntRunsEje">0</span></button>
+                        <button type="button" class="btn-view-toggle btn-crm-filter-pill active" data-estado="ALL"><span>Todos</span></button>
+                        <button type="button" class="btn-view-toggle btn-crm-filter-pill" data-estado="SIMULADO"><span>Simulados</span><span class="pill-count" id="cntRunsSim">0</span></button>
+                        <button type="button" class="btn-view-toggle btn-crm-filter-pill" data-estado="OMITIDO_SATELITE"><span>Sat&eacute;lite</span><span class="pill-count" id="cntRunsSat">0</span></button>
+                        <button type="button" class="btn-view-toggle btn-crm-filter-pill" data-estado="EJECUTADO"><span>Ejecutados</span><span class="pill-count" id="cntRunsEje">0</span></button>
                     </div>
 
                     <div class="tier2-view-group d-none" role="group" id="accEstadoPills">
-                        <button type="button" class="btn-view-toggle btn-crm-filter-pill active" data-estado="ALL">Todos</button>
-                        <button type="button" class="btn-view-toggle btn-crm-filter-pill" data-estado="solicitada">Solicitadas <span class="pill-count" id="cntAccSol">0</span></button>
-                        <button type="button" class="btn-view-toggle btn-crm-filter-pill" data-estado="confirmada">Confirmadas <span class="pill-count" id="cntAccConf">0</span></button>
-                        <button type="button" class="btn-view-toggle btn-crm-filter-pill" data-estado="omitida_satelite">Sat&eacute;lite <span class="pill-count" id="cntAccSat">0</span></button>
+                        <button type="button" class="btn-view-toggle btn-crm-filter-pill active" data-estado="ALL"><span>Todos</span></button>
+                        <button type="button" class="btn-view-toggle btn-crm-filter-pill" data-estado="solicitada"><span>Solicitadas</span><span class="pill-count" id="cntAccSol">0</span></button>
+                        <button type="button" class="btn-view-toggle btn-crm-filter-pill" data-estado="confirmada"><span>Confirmadas</span><span class="pill-count" id="cntAccConf">0</span></button>
+                        <button type="button" class="btn-view-toggle btn-crm-filter-pill" data-estado="omitida_satelite"><span>Sat&eacute;lite</span><span class="pill-count" id="cntAccSat">0</span></button>
                     </div>
-                </div>
-            </div>
-        </div>
-
-        <div class="agenda-toolbar-tier3">
-            <div class="container-fluid px-1 px-md-2">
-                <div class="tier3-kpi-strip">
-                    <div class="tier3-kpi-group">
-                        <span class="tier3-kpi-chip"><i class="bi bi-shield-lock-fill text-primary"></i>Blindados Inmutables: <strong>#723800, #965257</strong></span>
-                        <span class="tier3-kpi-chip"><i class="bi bi-play-circle-fill text-teal"></i>Simulaciones: <span class="kpi-accent" id="kpiRunsSim">0</span></span>
-                        <span class="tier3-kpi-chip"><i class="bi bi-shield-exclamation text-warning"></i>Omitidos Sat&eacute;lite: <strong id="kpiRunsSat">0</strong></span>
-                        <span class="tier3-kpi-chip"><i class="bi bi-hdd-network text-secondary"></i>Sync negocios.dat: <strong id="kpiSyncNegEstado">OFF (Shadow)</strong></span>
-                    </div>
-                    <span class="small text-muted d-none d-lg-inline"><i class="bi bi-lock-fill text-teal me-1"></i>Bypass inmutable activo para #723800 y #965257</span>
                 </div>
             </div>
         </div>
     </header>
+
+    <!-- FRANJA ÚNICA DE 4 KPIs -->
+    <section class="crm-rep-kpi-grid mb-3">
+        <div class="crm-rep-kpi-card tone-primary">
+            <div class="min-w-0">
+                <div class="crm-rep-kpi-label text-truncate">Blindados Inmutables</div>
+                <div class="crm-rep-kpi-val text-truncate">#723800, #965257</div>
+            </div>
+            <span class="crm-rep-kpi-icon"><i class="bi bi-shield-lock"></i></span>
+        </div>
+        <div class="crm-rep-kpi-card tone-teal">
+            <div class="min-w-0">
+                <div class="crm-rep-kpi-label text-truncate">Simulaciones Cron</div>
+                <div class="crm-rep-kpi-val text-truncate" id="kpiRunsSim">0</div>
+            </div>
+            <span class="crm-rep-kpi-icon"><i class="bi bi-play-circle"></i></span>
+        </div>
+        <div class="crm-rep-kpi-card tone-warning">
+            <div class="min-w-0">
+                <div class="crm-rep-kpi-label text-truncate">Omitidos Sat&eacute;lite</div>
+                <div class="crm-rep-kpi-val text-truncate" id="kpiRunsSat">0</div>
+            </div>
+            <span class="crm-rep-kpi-icon"><i class="bi bi-shield-exclamation"></i></span>
+        </div>
+        <div class="crm-rep-kpi-card tone-info">
+            <div class="min-w-0">
+                <div class="crm-rep-kpi-label text-truncate">Sync negocios.dat</div>
+                <div class="crm-rep-kpi-val text-truncate" id="kpiSyncNegEstado">OFF (Shadow)</div>
+            </div>
+            <span class="crm-rep-kpi-icon"><i class="bi bi-hdd-network"></i></span>
+        </div>
+    </section>
 
     <!-- PANEL 1: PARÁMETROS Y BLINDAJE SATÉLITE -->
     <div id="panelCfgParametros">
@@ -263,18 +281,30 @@ print <<HTML;
             </div>
         </section>
 
-        <section class="card card-mobile-flush shadow-sm mb-4 crm-saas-card">
-            <div class="card-body p-2 p-md-3">
-                <div class="crm-saas-table-wrap">
-                    <table id="tablaCrmRuns" class="table table-diamond crm-saas-table w-100 m-0 border-0">
+        <section class="crm-rep-table-card mb-4">
+            <div class="crm-rep-table-head">
+                <div class="crm-rep-head-left">
+                    <span class="crm-rep-head-icon"><i class="bi bi-robot"></i></span>
+                    <div class="min-w-0">
+                        <h6 class="crm-rep-table-title text-truncate">Bit&aacute;cora Idempotente de Ejecuciones Cron</h6>
+                        <div class="crm-rep-table-sub text-truncate">Llave anti-duplicados por fecha, suscripci&oacute;n y regla con exclusi&oacute;n inmutable #723800/#965257</div>
+                    </div>
+                </div>
+                <div class="crm-rep-meta-badges">
+                    <span class="crm-rep-rango-pill">dat/crm/crm_automation_runs.dat</span>
+                </div>
+            </div>
+            <div class="p-2 p-md-3">
+                <div class="crm-rep-table-wrap">
+                    <table id="tablaCrmRuns" class="table table-hover table-sm align-middle crm-rep-table w-100 m-0 border-0">
                         <thead>
                             <tr>
-                                <th>FOLIO / FECHA</th>
-                                <th>SUSCRIPCI&Oacute;N / CLIENTE</th>
-                                <th>REGLA / PLANTILLA</th>
-                                <th>LLAVE IDEMPOTENCIA</th>
-                                <th>MODO / ESTADO</th>
-                                <th>DETALLE</th>
+                                <th style="width:14%;">Folio / Fecha</th>
+                                <th style="width:20%;">Suscripci&oacute;n / Cliente</th>
+                                <th style="width:16%;">Regla / Plantilla</th>
+                                <th style="width:18%;">Llave Idempotencia</th>
+                                <th style="width:14%;" class="text-center">Modo / Estado</th>
+                                <th style="width:18%;">Detalle</th>
                             </tr>
                         </thead>
                         <tbody></tbody>
@@ -284,34 +314,36 @@ print <<HTML;
         </section>
     </div>
 
-    <!-- PANEL 3: CONTROL DE ACCESO SAAS (FLUJO 7 PASOS — MODO SHADOW) -->
+    <!-- PANEL 3: CONTROL DE ACCESO SAAS (FLUJO 7 PASOS) -->
     <div id="panelCfgAcceso" class="d-none">
-        <section class="card card-mobile-flush shadow-sm crm-saas-card mb-3">
-            <div class="card-body p-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
-                <div>
-                    <h6 class="fw-bold text-navy mb-1"><i class="bi bi-shield-lock-fill text-teal me-2"></i>Controlador de Acceso SaaS &mdash; Flujo Auditable de 7 Pasos</h6>
-                    <div class="small text-muted" id="accBannerModo">
-                        <strong>Modo Shadow Activo (<code>SYNC_ACCESO_NEGOCIOS = 0</code>):</strong> todas las operaciones se validan y registran en <code>dat/crm/crm_access_log.dat</code> sin alterar <code>dat/negocios.dat</code>. Los tenants blindados (<code>#723800</code>, <code>#965257</code>) se omiten autom&aacute;ticamente siempre.
+        <section class="crm-rep-table-card mb-4">
+            <div class="crm-rep-table-head">
+                <div class="crm-rep-head-left">
+                    <span class="crm-rep-head-icon"><i class="bi bi-shield-lock"></i></span>
+                    <div class="min-w-0">
+                        <h6 class="crm-rep-table-title text-truncate">Controlador de Acceso SaaS &mdash; Flujo Auditable de 7 Pasos</h6>
+                        <div class="crm-rep-table-sub" id="accBannerModo">
+                            Modo Shadow Activo (<code>SYNC_ACCESO_NEGOCIOS = 0</code>): todas las operaciones se validan y registran en <code>dat/crm/crm_access_log.dat</code> sin alterar <code>dat/negocios.dat</code>.
+                        </div>
                     </div>
                 </div>
-                <button type="button" class="btn btn-sm btn-blue-deep rounded-pill px-4 fw-semibold crm-mobile-touch-btn" id="btnAbrirControlAcceso">
-                    <i class="bi bi-sliders2-vertical me-1"></i>Evaluar / Solicitar Cambio de Acceso
-                </button>
+                <div class="crm-rep-meta-badges">
+                    <button type="button" class="crm-rep-row-btn is-teal" id="btnAbrirControlAcceso">
+                        <i class="bi bi-sliders2-vertical"></i><span>Evaluar / Solicitar Cambio</span>
+                    </button>
+                </div>
             </div>
-        </section>
-
-        <section class="card card-mobile-flush shadow-sm mb-4 crm-saas-card">
-            <div class="card-body p-2 p-md-3">
-                <div class="crm-saas-table-wrap">
-                    <table id="tablaCrmAccesoLog" class="table table-diamond crm-saas-table w-100 m-0 border-0">
+            <div class="p-2 p-md-3">
+                <div class="crm-rep-table-wrap">
+                    <table id="tablaCrmAccesoLog" class="table table-hover table-sm align-middle crm-rep-table w-100 m-0 border-0">
                         <thead>
                             <tr>
-                                <th>FOLIO / FECHA</th>
-                                <th>SUSCRIPCI&Oacute;N / CLIENTE</th>
-                                <th>OPERACI&Oacute;N / MOTIVO</th>
-                                <th>ESTADO</th>
-                                <th>RESULTADO T&Eacute;CNICO</th>
-                                <th class="text-end">ACCI&Oacute;N</th>
+                                <th style="width:14%;">Folio / Fecha</th>
+                                <th style="width:20%;">Suscripci&oacute;n / Cliente</th>
+                                <th style="width:18%;">Operaci&oacute;n / Motivo</th>
+                                <th style="width:12%;" class="text-center">Estado</th>
+                                <th style="width:24%;">Resultado T&eacute;cnico</th>
+                                <th style="width:12%;" class="text-end">Acci&oacute;n</th>
                             </tr>
                         </thead>
                         <tbody></tbody>

@@ -254,27 +254,35 @@ print <<HTML;
         </div>
     </div>
 
-    <!-- SECCIÓN 4: MESAS OPERATIVAS RÁPIDAS (VENCIMIENTOS + CARTERA + AUDITORÍA) -->
+    <!-- SECCIÓN 4: MESAS OPERATIVAS RÁPIDAS (PATRÓN DIAMOND FINANZAS-COMPACT v1.0) -->
     <div class="row g-3 mb-4">
         <div class="col-lg-6">
-            <section class="card card-mobile-flush shadow-sm crm-saas-card h-100">
-                <div class="card-body p-3">
-                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
-                        <h6 class="fw-bold text-navy mb-0"><i class="bi bi-calendar-event-fill text-warning me-2"></i>Pr&oacute;ximos Vencimientos y Gracia</h6>
-                        <a href="crm_suscripciones.pl?estado=Por%20vencer" class="small fw-bold text-decoration-none">Ver todas &rarr;</a>
+            <section class="crm-rep-table-card h-100">
+                <div class="crm-rep-table-head">
+                    <div class="crm-rep-head-left">
+                        <span class="crm-rep-head-icon"><i class="bi bi-calendar-event"></i></span>
+                        <div class="min-w-0">
+                            <h6 class="crm-rep-table-title text-truncate">Pr&oacute;ximos Vencimientos y Gracia</h6>
+                            <div class="crm-rep-table-sub text-truncate">Suscripciones cercanas a corte o en periodo de tolerancia</div>
+                        </div>
                     </div>
-                    <div class="crm-saas-table-wrap">
-                        <table class="table table-diamond crm-saas-table w-100 m-0 border-0">
+                    <div class="crm-rep-meta-badges">
+                        <a href="crm_suscripciones.pl?estado=Por%20vencer" class="crm-rep-row-btn">Ver todas &rarr;</a>
+                    </div>
+                </div>
+                <div class="p-2 p-md-3">
+                    <div class="crm-rep-table-wrap">
+                        <table class="table table-hover table-sm align-middle crm-rep-table w-100 m-0 border-0">
                             <thead>
                                 <tr>
-                                    <th>CLIENTE / PLAN</th>
-                                    <th>VENCIMIENTO</th>
-                                    <th>ESTADO</th>
-                                    <th class="text-end">ACCI&Oacute;N</th>
+                                    <th style="width:42%;">Cliente / Plan</th>
+                                    <th style="width:24%;">Vencimiento</th>
+                                    <th style="width:18%;" class="text-center">Estado</th>
+                                    <th style="width:16%;" class="text-end">Acci&oacute;n</th>
                                 </tr>
                             </thead>
                             <tbody id="dashProxVencBody">
-                                <tr><td colspan="4" class="text-center py-3 text-muted">Cargando...</td></tr>
+                                <tr><td colspan="4" class="text-center py-3 crm-rep-secondary">Cargando...</td></tr>
                             </tbody>
                         </table>
                     </div>
@@ -283,24 +291,32 @@ print <<HTML;
         </div>
 
         <div class="col-lg-6">
-            <section class="card card-mobile-flush shadow-sm crm-saas-card h-100">
-                <div class="card-body p-3">
-                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
-                        <h6 class="fw-bold text-navy mb-0"><i class="bi bi-exclamation-diamond-fill text-danger me-2"></i>Clientes con Mayor Saldo Pendiente</h6>
-                        <a href="crm_cobranza.pl?vista=cargos&estado=Vencido" class="small fw-bold text-decoration-none">Ir a Cobranza &rarr;</a>
+            <section class="crm-rep-table-card h-100">
+                <div class="crm-rep-table-head">
+                    <div class="crm-rep-head-left">
+                        <span class="crm-rep-head-icon"><i class="bi bi-exclamation-diamond"></i></span>
+                        <div class="min-w-0">
+                            <h6 class="crm-rep-table-title text-truncate">Clientes con Mayor Saldo Pendiente</h6>
+                            <div class="crm-rep-table-sub text-truncate">Seguimiento prioritario de cuentas por cobrar SaaS</div>
+                        </div>
                     </div>
-                    <div class="crm-saas-table-wrap">
-                        <table class="table table-diamond crm-saas-table w-100 m-0 border-0">
+                    <div class="crm-rep-meta-badges">
+                        <a href="crm_cobranza.pl?vista=cargos&estado=Vencido" class="crm-rep-row-btn">Ir a Cobranza &rarr;</a>
+                    </div>
+                </div>
+                <div class="p-2 p-md-3">
+                    <div class="crm-rep-table-wrap">
+                        <table class="table table-hover table-sm align-middle crm-rep-table w-100 m-0 border-0">
                             <thead>
                                 <tr>
-                                    <th>CLIENTE</th>
-                                    <th>SALDO PEND.</th>
-                                    <th>VENCIDO</th>
-                                    <th class="text-end">ACCI&Oacute;N</th>
+                                    <th style="width:42%;">Cliente</th>
+                                    <th style="width:21%;" class="text-end">Saldo Pend.</th>
+                                    <th style="width:21%;" class="text-end">Vencido</th>
+                                    <th style="width:16%;" class="text-end">Acci&oacute;n</th>
                                 </tr>
                             </thead>
                             <tbody id="dashTopMorososBody">
-                                <tr><td colspan="4" class="text-center py-3 text-muted">Cargando...</td></tr>
+                                <tr><td colspan="4" class="text-center py-3 crm-rep-secondary">Cargando...</td></tr>
                             </tbody>
                         </table>
                     </div>

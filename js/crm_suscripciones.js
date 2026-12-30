@@ -157,7 +157,25 @@
         }
     }
 
+    function compactBadgeSub(b, fallback) {
+        var obj = b || { clase: 'crm-sem-gris', texto: fallback || 'N/A' };
+        var cls = String(obj.clase || '');
+        var tone = 'neu';
+        if (cls.indexOf('verde') !== -1) tone = 'ok';
+        else if (cls.indexOf('azul') !== -1) tone = 'info';
+        else if (cls.indexOf('amarillo') !== -1 || cls.indexOf('naranja') !== -1) tone = 'warn';
+        else if (cls.indexOf('rojo') !== -1) tone = 'err';
+        return '<span class="crm-rep-badge crm-rep-badge-' + tone + '">' + esc(obj.texto) + '</span>';
+    }
+
+    function stackSub(primary, secondary, align) {
+        var cls = align === 'right' ? ' align-end' : (align === 'center' ? ' align-center' : '');
+        var sub = secondary ? ('<span class="crm-rep-secondary">' + secondary + '</span>') : '';
+        return '<div class="crm-rep-stack' + cls + '"><span class="crm-rep-primary">' + primary + '</span>' + sub + '</div>';
+    }
+
     function initDataTable() {
+        var expOpts = { columns: [0, 1, 2, 3, 4], orthogonal: 'export' };
         dtSubs = $('#tablaCrmSuscripciones').DataTable({
             processing: true,
             serverSide: true,
@@ -166,13 +184,13 @@
             pageLength: 10,
             order: [[0, 'desc']],
             language: { url: '//cdn.datatables.net/plug-ins/1.13.7/i18n/es-ES.json' },
-            dom: 'Brt<"crm-dt-footer p-2 p-md-3 d-flex flex-column flex-md-row justify-content-between align-items-center gap-2"i p>',
+            dom: 'Brt<"d-flex justify-content-between align-items-center flex-wrap gap-2 mt-2 px-1"ip>',
             buttons: [
-                { extend: 'copy',  exportOptions: { columns: [0, 1, 2, 3, 4, 5] } },
-                { extend: 'excel', title: 'OSpulso CRM - Suscripciones SaaS', exportOptions: { columns: [0, 1, 2, 3, 4, 5] } },
-                { extend: 'csv',   title: 'OSpulso_CRM_Suscripciones', exportOptions: { columns: [0, 1, 2, 3, 4, 5] } },
-                { extend: 'pdf',   title: 'OSpulso CRM - Suscripciones SaaS', orientation: 'landscape', exportOptions: { columns: [0, 1, 2, 3, 4, 5] } },
-                { extend: 'print', title: 'OSpulso CRM - Suscripciones SaaS', exportOptions: { columns: [0, 1, 2, 3, 4, 5] } }
+                { extend: 'copy',  exportOptions: expOpts },
+                { extend: 'excel', title: 'OSpulso CRM - Suscripciones SaaS', exportOptions: expOpts },
+                { extend: 'csv',   title: 'OSpulso_CRM_Suscripciones', exportOptions: expOpts },
+                { extend: 'pdf',   title: 'OSpulso CRM - Suscripciones SaaS', orientation: 'landscape', exportOptions: expOpts },
+                { extend: 'print', title: 'OSpulso CRM - Suscripciones SaaS', exportOptions: expOpts }
             ],
             initComplete: function () {
                 var slot = document.getElementById('subExportSlot');
@@ -204,76 +222,79 @@
                     }
                     document.getElementById('kpiSubMrr').textContent = money(json.mrr_activo || 0);
                     pageRowsCache = json.data || [];
+                    var sumMrr = 0;
+                    pageRowsCache.forEach(function (r) { sumMrr += parseFloat(r.MRR_NORMALIZADO || 0); });
+                    var tfRes = document.getElementById('tfootSubResumen');
+                    var tfMrr = document.getElementById('tfootSubMrr');
+                    if (tfRes) tfRes.textContent = 'Total en vista: ' + pageRowsCache.length + ' suscripci\u00f3n(es)';
+                    if (tfMrr) tfMrr.textContent = 'MRR: ' + money(sumMrr);
                     return pageRowsCache;
                 }
             },
             columns: [
                 {
                     data: 'ID_SUSCRIPCION',
-                    createdCell: function (td) { td.setAttribute('data-label', 'SUSCRIPCIÓN / CLIENTE'); },
+                    createdCell: function (td) { td.setAttribute('data-label', 'Suscripción / Cliente'); },
                     render: function (id, type, row) {
+                        if (type !== 'display') return (row.CLIENTE_NOMBRE || '') + ' (' + (id || '') + ' - ' + (row.ID_CLIENTE || '') + ')';
                         var ex = String(row.EXCEPCION_NO_BLOQUEAR) === '1'
-                            ? ' <span class="badge bg-primary-subtle text-primary rounded-pill">No-Bloqueo</span>' : '';
-                        return '<div class="crm-cell-stack">'
-                            + '<a href="crm_expediente.pl?id=' + encodeURIComponent(row.ID_CLIENTE) + '" class="crm-cell-main text-decoration-none">' + esc(row.CLIENTE_NOMBRE) + '</a>'
-                            + '<span class="crm-cell-sub font-monospace">' + esc(id) + ' &bull; ' + esc(row.ID_CLIENTE) + ex + '</span>'
-                            + '</div>';
+                            ? ' <span class="crm-rep-badge crm-rep-badge-info ms-1">No-Bloqueo</span>' : '';
+                        var lnk = '<a href="crm_expediente.pl?id=' + encodeURIComponent(row.ID_CLIENTE) + '" class="crm-rep-primary text-decoration-none">' + esc(row.CLIENTE_NOMBRE) + '</a>';
+                        return stackSub(lnk, esc(id) + ' &bull; ' + esc(row.ID_CLIENTE) + ex);
                     }
                 },
                 {
                     data: 'PLAN_NOMBRE',
-                    createdCell: function (td) { td.setAttribute('data-label', 'PRODUCTO / PLAN'); },
+                    createdCell: function (td) { td.setAttribute('data-label', 'Producto / Plan'); },
                     render: function (d, type, row) {
-                        return '<div class="crm-cell-stack">'
-                            + '<span class="crm-cell-main">' + esc(d) + '</span>'
-                            + '<span class="crm-cell-sub">' + esc(row.PRODUCTO_NOMBRE) + ' &bull; ' + esc(row.PERIODICIDAD) + ' (' + esc(row.POLITICA_RENOVACION) + ')</span>'
-                            + '</div>';
+                        if (type !== 'display') return (d || '') + ' (' + (row.PRODUCTO_NOMBRE || '') + ' - ' + (row.PERIODICIDAD || '') + ')';
+                        return stackSub(esc(d), esc(row.PRODUCTO_NOMBRE) + ' &bull; ' + esc(row.PERIODICIDAD) + ' (' + esc(row.POLITICA_RENOVACION) + ')');
                     }
                 },
                 {
                     data: 'FECHA_FIN',
-                    createdCell: function (td) { td.setAttribute('data-label', 'VIGENCIA'); },
+                    className: 'crm-rep-nowrap',
+                    createdCell: function (td) { td.setAttribute('data-label', 'Vigencia'); },
                     render: function (d, type, row) {
                         var sub = (row.DIAS_RESTANTES !== null && row.DIAS_RESTANTES !== undefined)
-                            ? (row.DIAS_RESTANTES >= 0 ? ('En ' + row.DIAS_RESTANTES + ' d&iacute;a(s)') : ('Hace ' + Math.abs(row.DIAS_RESTANTES) + ' d&iacute;a(s)'))
+                            ? (row.DIAS_RESTANTES >= 0 ? ('En ' + row.DIAS_RESTANTES + 'd') : ('Hace ' + Math.abs(row.DIAS_RESTANTES) + 'd'))
                             : '';
-                        return '<div class="crm-cell-stack">'
-                            + '<span class="crm-cell-main font-monospace">' + esc(d) + '</span>'
-                            + '<span class="crm-cell-sub">Inicio: ' + esc(row.FECHA_INICIO) + (sub ? ' &bull; ' + sub : '') + '</span>'
-                            + '</div>';
+                        if (type !== 'display') return (d || '') + ' (Ini: ' + (row.FECHA_INICIO || '') + (sub ? ' - ' + sub : '') + ')';
+                        return stackSub(esc(d), 'Ini: ' + esc(row.FECHA_INICIO) + (sub ? ' &bull; ' + esc(sub) : ''));
                     }
                 },
                 {
                     data: 'IMPORTE_NETO',
-                    createdCell: function (td) { td.setAttribute('data-label', 'IMPORTE / MRR'); },
+                    className: 'text-end crm-rep-nowrap',
+                    createdCell: function (td) { td.setAttribute('data-label', 'Importe / MRR'); },
                     render: function (d, type, row) {
-                        var desc = parseFloat(row.DESCUENTO_PCT || 0) > 0 ? (' (-' + esc(row.DESCUENTO_PCT) + '%)') : '';
-                        return '<div class="crm-cell-stack">'
-                            + '<span class="crm-cell-main text-nowrap">' + money(d) + '</span>'
-                            + '<span class="crm-cell-sub text-teal fw-semibold text-nowrap">MRR ' + money(row.MRR_NORMALIZADO) + desc + '</span>'
-                            + '</div>';
+                        var desc = parseFloat(row.DESCUENTO_PCT || 0) > 0 ? (' (-' + row.DESCUENTO_PCT + '%)') : '';
+                        if (type !== 'display') return money(d) + ' / MRR ' + money(row.MRR_NORMALIZADO) + desc;
+                        return stackSub('<span class="crm-rep-amount">' + money(d) + '</span>', 'MRR ' + money(row.MRR_NORMALIZADO) + esc(desc), 'right');
                     }
                 },
                 {
                     data: 'ESTADO_EFECTIVO',
-                    createdCell: function (td) { td.setAttribute('data-label', 'ESTADO ADMIN'); },
-                    render: function (d, type, row) { return badgeHtml(row.BADGE, d); }
-                },
-                {
-                    data: 'ESTADO_ACCESO',
-                    createdCell: function (td) { td.setAttribute('data-label', 'ACCESO SAAS'); },
-                    render: function (d, type, row) { return badgeHtml(row.BADGE_ACCESO, d); }
+                    className: 'text-center crm-rep-nowrap',
+                    createdCell: function (td) { td.setAttribute('data-label', 'Estado / Acceso SaaS'); },
+                    render: function (d, type, row) {
+                        var st1 = (row.BADGE && row.BADGE.texto) ? row.BADGE.texto : (d || '');
+                        var st2 = (row.BADGE_ACCESO && row.BADGE_ACCESO.texto) ? row.BADGE_ACCESO.texto : (row.ESTADO_ACCESO || '');
+                        if (type !== 'display') return st1 + ' / Acceso: ' + st2;
+                        return stackSub(compactBadgeSub(row.BADGE, d), compactBadgeSub(row.BADGE_ACCESO, row.ESTADO_ACCESO), 'center');
+                    }
                 },
                 {
                     data: null,
                     orderable: false,
-                    className: 'text-end',
-                    createdCell: function (td) { td.setAttribute('data-label', 'ACCIONES'); },
+                    className: 'text-end crm-rep-nowrap',
+                    createdCell: function (td) { td.setAttribute('data-label', 'Acciones'); },
                     render: function (d, type, row) {
+                        if (type !== 'display') return '';
                         var sid = esc(row.ID_SUSCRIPCION);
-                        return '<div class="crm-actions-wrap">'
-                            + '<button type="button" class="crm-act-btn crm-act-teal js-sub-drawer" data-id="' + sid + '" title="Ver detalle y acciones en Drawer"><i class="bi bi-layout-sidebar-inset-reverse"></i></button>'
-                            + '<button type="button" class="crm-act-btn crm-act-edit js-sub-menu" data-id="' + sid + '" aria-expanded="false" title="Men&uacute; de acciones"><i class="bi bi-three-dots-vertical"></i></button>'
+                        return '<div class="crm-rep-row-actions">'
+                            + '<button type="button" class="crm-rep-row-btn is-teal js-sub-drawer" data-id="' + sid + '" title="Ver detalle y acciones en Drawer"><i class="bi bi-layout-sidebar-inset-reverse"></i></button>'
+                            + '<button type="button" class="crm-rep-row-btn js-sub-menu" data-id="' + sid + '" aria-expanded="false" title="Men&uacute; de acciones"><i class="bi bi-three-dots-vertical"></i></button>'
                             + '</div>';
                     }
                 }

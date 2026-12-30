@@ -144,19 +144,21 @@
         var tbody = document.getElementById('dashProxVencBody');
         if (!tbody) return;
         if (!Array.isArray(list) || !list.length) {
-            tbody.innerHTML = '<tr><td colspan="4" class="text-center py-4 text-muted small"><i class="bi bi-check-circle text-success me-1"></i>Sin vencimientos urgentes en este momento.</td></tr>';
+            tbody.innerHTML = '<tr><td colspan="4" class="text-center py-4 crm-rep-secondary"><i class="bi bi-check-circle text-teal me-1"></i>Sin vencimientos urgentes en este momento.</td></tr>';
             return;
         }
         tbody.innerHTML = list.map(function (s) {
             var dTxt = s.dias_restantes < 0
-                ? ('Venci&oacute; hace ' + Math.abs(s.dias_restantes) + ' d&iacute;a(s)')
-                : (s.dias_restantes === 0 ? 'Vence hoy' : 'En ' + s.dias_restantes + ' d&iacute;a(s)');
+                ? ('Venci&oacute; hace ' + Math.abs(s.dias_restantes) + 'd')
+                : (s.dias_restantes === 0 ? 'Vence hoy' : 'En ' + s.dias_restantes + 'd');
             var url = 'crm_suscripciones.pl?cliente=' + encodeURIComponent(s.id_cliente) + '&ver=' + encodeURIComponent(s.id_suscripcion);
+            var cls = String((s.badge && s.badge.clase) || '');
+            var tone = cls.indexOf('verde') !== -1 ? 'ok' : (cls.indexOf('azul') !== -1 ? 'info' : (cls.indexOf('amarillo') !== -1 || cls.indexOf('naranja') !== -1 ? 'warn' : (cls.indexOf('rojo') !== -1 ? 'err' : 'neu')));
             return '<tr>'
-                + '<td data-label="CLIENTE / PLAN"><div class="crm-cell-stack"><a href="crm_expediente.pl?id=' + encodeURIComponent(s.id_cliente) + '" class="crm-cell-main text-decoration-none">' + esc(s.cliente) + '</a><span class="crm-cell-sub">' + esc(s.plan) + ' &bull; ' + esc(money(s.importe_neto)) + '</span></div></td>'
-                + '<td data-label="VENCIMIENTO"><div class="crm-cell-stack"><span class="crm-cell-main font-monospace">' + esc(s.fecha_fin) + '</span><span class="crm-cell-sub">' + dTxt + '</span></div></td>'
-                + '<td data-label="ESTADO">' + badgeHtml(s.badge, s.estado) + '</td>'
-                + '<td data-label="ACCIÓN" class="text-end"><a href="' + url + '" class="btn btn-sm btn-outline-primary rounded-pill px-3 fw-bold">Gestionar</a></td>'
+                + '<td data-label="Cliente / Plan"><div class="crm-rep-stack"><a href="crm_expediente.pl?id=' + encodeURIComponent(s.id_cliente) + '" class="crm-rep-primary text-decoration-none">' + esc(s.cliente) + '</a><span class="crm-rep-secondary">' + esc(s.plan) + ' &bull; ' + esc(money(s.importe_neto)) + '</span></div></td>'
+                + '<td data-label="Vencimiento" class="crm-rep-nowrap"><div class="crm-rep-stack"><span class="crm-rep-primary">' + esc(s.fecha_fin) + '</span><span class="crm-rep-secondary">' + dTxt + '</span></div></td>'
+                + '<td data-label="Estado" class="text-center crm-rep-nowrap"><span class="crm-rep-badge crm-rep-badge-' + tone + '">' + esc((s.badge && s.badge.texto) || s.estado) + '</span></td>'
+                + '<td data-label="Acción" class="text-end crm-rep-nowrap"><div class="crm-rep-row-actions"><a href="' + url + '" class="crm-rep-row-btn is-teal">Gestionar</a></div></td>'
                 + '</tr>';
         }).join('');
     }
@@ -165,15 +167,15 @@
         var tbody = document.getElementById('dashTopMorososBody');
         if (!tbody) return;
         if (!Array.isArray(list) || !list.length) {
-            tbody.innerHTML = '<tr><td colspan="4" class="text-center py-4 text-muted small"><i class="bi bi-check-circle text-success me-1"></i>Cartera al corriente sin saldos pendientes.</td></tr>';
+            tbody.innerHTML = '<tr><td colspan="4" class="text-center py-4 crm-rep-secondary"><i class="bi bi-check-circle text-teal me-1"></i>Cartera al corriente sin saldos pendientes.</td></tr>';
             return;
         }
         tbody.innerHTML = list.map(function (m) {
             return '<tr>'
-                + '<td data-label="CLIENTE"><div class="crm-cell-stack"><a href="crm_expediente.pl?id=' + encodeURIComponent(m.id_cliente) + '#tab-cobranza" class="crm-cell-main text-decoration-none">' + esc(m.cliente) + '</a><span class="crm-cell-sub font-monospace">' + esc(m.id_cliente) + (m.contacto ? ' &bull; ' + esc(m.contacto) : '') + '</span></div></td>'
-                + '<td data-label="SALDO PEND."><strong>' + esc(money(m.saldo_pendiente)) + '</strong></td>'
-                + '<td data-label="VENCIDO"><strong class="' + (m.saldo_vencido > 0 ? 'text-danger' : 'text-muted') + '">' + esc(money(m.saldo_vencido)) + '</strong></td>'
-                + '<td data-label="ACCIÓN" class="text-end"><a href="crm_cobranza.pl?cliente=' + encodeURIComponent(m.id_cliente) + '" class="btn btn-sm btn-outline-danger rounded-pill px-3 fw-bold">Cobrar</a></td>'
+                + '<td data-label="Cliente"><div class="crm-rep-stack"><a href="crm_expediente.pl?id=' + encodeURIComponent(m.id_cliente) + '#tab-cobranza" class="crm-rep-primary text-decoration-none">' + esc(m.cliente) + '</a><span class="crm-rep-secondary">' + esc(m.id_cliente) + (m.contacto ? ' &bull; ' + esc(m.contacto) : '') + '</span></div></td>'
+                + '<td data-label="Saldo Pend." class="text-end crm-rep-nowrap"><span class="crm-rep-amount">' + esc(money(m.saldo_pendiente)) + '</span></td>'
+                + '<td data-label="Vencido" class="text-end crm-rep-nowrap"><span class="crm-rep-amount' + (m.saldo_vencido > 0 ? ' crm-rep-amount-danger' : '') + '">' + esc(money(m.saldo_vencido)) + '</span></td>'
+                + '<td data-label="Acción" class="text-end crm-rep-nowrap"><div class="crm-rep-row-actions"><a href="crm_cobranza.pl?cliente=' + encodeURIComponent(m.id_cliente) + '" class="crm-rep-row-btn">Cobrar</a></div></td>'
                 + '</tr>';
         }).join('');
     }

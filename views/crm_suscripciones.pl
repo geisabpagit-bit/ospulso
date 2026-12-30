@@ -91,7 +91,7 @@ utils::sub_sidebar::render_sidebar(
 
 print <<HTML;
 <div id="crmSuscripcionesApp"
-     class="content-wrapper container-mobile-flush crm-saas-root p-1 p-md-3"
+     class="content-wrapper container-mobile-flush crm-saas-root crm-rep-root p-1 p-md-3"
      data-api-url="../api/crm_suscripciones_api.pl"
      data-can-create="$can_create"
      data-can-update="$can_update"
@@ -103,24 +103,24 @@ print <<HTML;
      data-usuario="$user_esc"
      data-role="$role_esc">
 
-    <!-- CABECERA HERO 3-TIER -->
-    <header class="agenda-header agenda-header-two-tier crm-header-three-tier mb-3">
+    <!-- CABECERA 2-TIER (PATRÓN DIAMOND FINANZAS-COMPACT v1.0) -->
+    <header class="agenda-header agenda-header-two-tier crm-rep-header mb-3 no-print">
         <div class="agenda-toolbar-tier1">
             <div class="container-fluid px-1 px-md-2 d-flex align-items-center justify-content-between gap-2 flex-wrap">
                 <div class="tier1-context-title">
                     <span class="tier1-context-icon"><i class="bi bi-arrow-repeat"></i></span>
                     <span>Suscripciones SaaS</span>
                     <span class="opacity-50 d-none d-sm-inline">&bull;</span>
-                    <span class="tier1-enabled-badge d-none d-sm-inline">Unidad Principal de Operaci&oacute;n (1:N)</span>
+                    <span class="tier1-enabled-badge d-none d-md-inline-flex">Unidad Principal 1:N</span>
                 </div>
                 <div class="d-flex align-items-center gap-2 ms-auto flex-wrap">
-                    $btn_nueva_sub
-                    <a href="crm_planes.pl" class="btn-tier1-config crm-mobile-touch-btn" title="Ir al cat&aacute;logo de productos y planes">
-                        <i class="bi bi-layers-fill"></i><span class="d-none d-sm-inline">Planes</span>
+                    <a href="crm_planes.pl" class="btn-tier1-config text-decoration-none" title="Ir al cat&aacute;logo de productos y planes">
+                        <i class="bi bi-layers"></i><span class="d-none d-sm-inline">Planes</span>
                     </a>
-                    <button type="button" class="btn-tier1-config crm-mobile-touch-btn" id="btnRecargarSubs" title="Actualizar listado">
+                    <button type="button" class="btn-tier1-config" id="btnRecargarSubs" title="Actualizar listado">
                         <i class="bi bi-arrow-clockwise"></i><span class="d-none d-sm-inline">Actualizar</span>
                     </button>
+                    $btn_nueva_sub
                 </div>
             </div>
         </div>
@@ -130,34 +130,34 @@ print <<HTML;
                 <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 w-100">
                     <div class="d-flex align-items-center flex-wrap gap-2">
                         <div class="tier2-view-group" role="group" id="subsEstadoPills">
-                            <button type="button" class="btn-view-toggle btn-crm-filter-pill active" data-estado="ALL">Todas <span class="pill-count" id="cntSubAll">0</span></button>
-                            <button type="button" class="btn-view-toggle btn-crm-filter-pill" data-estado="Activas_Grupo">Activas <span class="pill-count" id="cntSubAct">0</span></button>
-                            <button type="button" class="btn-view-toggle btn-crm-filter-pill" data-estado="Por vencer">Por vencer <span class="pill-count" id="cntSubPorV">0</span></button>
-                            <button type="button" class="btn-view-toggle btn-crm-filter-pill" data-estado="En gracia">En gracia <span class="pill-count" id="cntSubGrac">0</span></button>
-                            <button type="button" class="btn-view-toggle btn-crm-filter-pill" data-estado="Vencida">Vencidas <span class="pill-count" id="cntSubVenc">0</span></button>
-                            <button type="button" class="btn-view-toggle btn-crm-filter-pill" data-estado="Suspendida">Suspendidas <span class="pill-count" id="cntSubSusp">0</span></button>
-                            <button type="button" class="btn-view-toggle btn-crm-filter-pill" data-estado="Canceladas_Grupo">Cancel./Fin <span class="pill-count" id="cntSubCanc">0</span></button>
+                            <button type="button" class="btn-view-toggle btn-crm-filter-pill active" data-estado="ALL"><span>Todas</span><span class="pill-count" id="cntSubAll">0</span></button>
+                            <button type="button" class="btn-view-toggle btn-crm-filter-pill" data-estado="Activas_Grupo"><span>Activas</span><span class="pill-count" id="cntSubAct">0</span></button>
+                            <button type="button" class="btn-view-toggle btn-crm-filter-pill" data-estado="Por vencer"><span>Por vencer</span><span class="pill-count" id="cntSubPorV">0</span></button>
+                            <button type="button" class="btn-view-toggle btn-crm-filter-pill" data-estado="En gracia"><span>En gracia</span><span class="pill-count" id="cntSubGrac">0</span></button>
+                            <button type="button" class="btn-view-toggle btn-crm-filter-pill" data-estado="Vencida"><span>Vencidas</span><span class="pill-count" id="cntSubVenc">0</span></button>
+                            <button type="button" class="btn-view-toggle btn-crm-filter-pill" data-estado="Suspendida"><span>Suspendidas</span><span class="pill-count" id="cntSubSusp">0</span></button>
+                            <button type="button" class="btn-view-toggle btn-crm-filter-pill" data-estado="Canceladas_Grupo"><span>Cancel.</span><span class="pill-count" id="cntSubCanc">0</span></button>
                         </div>
 
                         <div class="dropdown">
                             <button class="tier2-executive-select-btn dropdown-toggle" type="button" id="dropdownSubExport" data-bs-toggle="dropdown" data-bs-display="static" aria-expanded="false">
-                                <span class="d-flex align-items-center gap-1"><i class="bi bi-file-earmark-bar-graph text-teal"></i><span>Exportar</span></span>
+                                <span class="d-flex align-items-center gap-1.5"><i class="bi bi-file-earmark-bar-graph text-teal"></i><span>Exportar</span></span>
                             </button>
-                            <div class="dropdown-menu shadow-lg border-0 rounded-4" aria-labelledby="dropdownSubExport">
-                                <div class="px-2 py-1 text-navy text-uppercase border-bottom mb-1 small fw-bold">Exportar Suscripciones</div>
-                                <button type="button" class="dropdown-item rounded-2 py-1 small d-flex align-items-center gap-2 js-sub-export" data-idx="0"><i class="bi bi-clipboard text-primary"></i>Copiar</button>
-                                <button type="button" class="dropdown-item rounded-2 py-1 small d-flex align-items-center gap-2 js-sub-export" data-idx="1"><i class="bi bi-file-earmark-excel text-success"></i>Excel</button>
-                                <button type="button" class="dropdown-item rounded-2 py-1 small d-flex align-items-center gap-2 js-sub-export" data-idx="2"><i class="bi bi-filetype-csv text-info"></i>CSV</button>
-                                <button type="button" class="dropdown-item rounded-2 py-1 small d-flex align-items-center gap-2 js-sub-export" data-idx="3"><i class="bi bi-file-earmark-pdf text-danger"></i>PDF</button>
+                            <div class="dropdown-menu shadow-lg border-0 rounded-4 p-1" aria-labelledby="dropdownSubExport" style="min-width: 210px;">
+                                <div class="px-2 py-1 text-navy text-uppercase border-bottom mb-1" style="font-size: 0.68rem; letter-spacing: 0.05em;">Exportar Suscripciones</div>
+                                <button type="button" class="dropdown-item rounded-2 py-1.5 small d-flex align-items-center gap-2 js-sub-export" data-idx="0"><i class="bi bi-clipboard text-primary"></i>Copiar</button>
+                                <button type="button" class="dropdown-item rounded-2 py-1.5 small d-flex align-items-center gap-2 js-sub-export" data-idx="1"><i class="bi bi-file-earmark-excel text-success"></i>Excel</button>
+                                <button type="button" class="dropdown-item rounded-2 py-1.5 small d-flex align-items-center gap-2 js-sub-export" data-idx="2"><i class="bi bi-filetype-csv text-info"></i>CSV</button>
+                                <button type="button" class="dropdown-item rounded-2 py-1.5 small d-flex align-items-center gap-2 js-sub-export" data-idx="3"><i class="bi bi-file-earmark-pdf text-danger"></i>PDF</button>
                                 <div class="dropdown-divider my-1"></div>
-                                <button type="button" class="dropdown-item rounded-2 py-1 small d-flex align-items-center gap-2 js-sub-export" data-idx="4"><i class="bi bi-printer-fill text-teal"></i>Imprimir</button>
+                                <button type="button" class="dropdown-item rounded-2 py-1.5 small d-flex align-items-center gap-2 js-sub-export" data-idx="4"><i class="bi bi-printer-fill text-teal"></i>Imprimir</button>
                             </div>
                         </div>
                         <div id="subExportSlot" class="d-none"></div>
                     </div>
 
                     <div class="d-flex align-items-center flex-wrap gap-2 ms-auto">
-                        <div class="tier2-executive-select-btn tier2-select-wrap" title="Filtrar por producto SaaS">
+                        <div class="tier2-executive-select-btn" title="Filtrar por producto SaaS">
                             <i class="bi bi-box-seam text-teal"></i>
                             <select id="filtroProductoSub" class="form-select form-select-sm" aria-label="Filtrar por producto">
                                 <option value="ALL">Todos los productos</option>
@@ -171,46 +171,81 @@ print <<HTML;
                 </div>
             </div>
         </div>
-
-        <div class="agenda-toolbar-tier3">
-            <div class="container-fluid px-1 px-md-2">
-                <div class="tier3-kpi-strip">
-                    <div class="tier3-kpi-group">
-                        <span class="tier3-kpi-chip"><i class="bi bi-arrow-repeat text-primary"></i>Total: <strong id="kpiSubTotal">0</strong></span>
-                        <span class="tier3-kpi-chip"><i class="bi bi-check-circle-fill text-teal"></i>Activas: <span class="kpi-accent" id="kpiSubActivas">0</span></span>
-                        <span class="tier3-kpi-chip"><i class="bi bi-clock-history text-warning"></i>Por vencer: <strong id="kpiSubPorVencer">0</strong></span>
-                        <span class="tier3-kpi-chip"><i class="bi bi-exclamation-octagon-fill text-danger"></i>Venc./Susp.: <strong id="kpiSubRiesgo">0</strong></span>
-                        <span class="tier3-kpi-chip"><i class="bi bi-graph-up-arrow text-teal"></i>MRR Activo: <strong id="kpiSubMrr">\$0.00</strong></span>
-                    </div>
-                    <span class="small text-muted d-none d-lg-inline"><i class="bi bi-shield-check text-teal me-1"></i>Por vencer y En gracia calculados en vivo</span>
-                </div>
-            </div>
-        </div>
     </header>
 
-    <!-- BANNER DE FILTRO POR CLIENTE (SI SE ABRE DESDE EXPEDIENTE / CLIENTES) -->
+    <!-- FRANJA ÚNICA DE 4 INDICADORES KPI -->
+    <section class="crm-rep-kpi-grid mb-3">
+        <div class="crm-rep-kpi-card tone-primary">
+            <div class="min-w-0">
+                <div class="crm-rep-kpi-label text-truncate">Activas / Total (<span id="kpiSubTotal">0</span>)</div>
+                <div class="crm-rep-kpi-val text-truncate" id="kpiSubActivas">0</div>
+            </div>
+            <span class="crm-rep-kpi-icon"><i class="bi bi-check-circle"></i></span>
+        </div>
+        <div class="crm-rep-kpi-card tone-warning">
+            <div class="min-w-0">
+                <div class="crm-rep-kpi-label text-truncate">Por Vencer</div>
+                <div class="crm-rep-kpi-val text-truncate" id="kpiSubPorVencer">0</div>
+            </div>
+            <span class="crm-rep-kpi-icon"><i class="bi bi-clock-history"></i></span>
+        </div>
+        <div class="crm-rep-kpi-card tone-danger">
+            <div class="min-w-0">
+                <div class="crm-rep-kpi-label text-truncate">Vencidas / Suspendidas</div>
+                <div class="crm-rep-kpi-val text-truncate" id="kpiSubRiesgo">0</div>
+            </div>
+            <span class="crm-rep-kpi-icon"><i class="bi bi-exclamation-octagon"></i></span>
+        </div>
+        <div class="crm-rep-kpi-card tone-teal">
+            <div class="min-w-0">
+                <div class="crm-rep-kpi-label text-truncate">MRR Activo Vigente</div>
+                <div class="crm-rep-kpi-val text-truncate" id="kpiSubMrr">\$0.00</div>
+            </div>
+            <span class="crm-rep-kpi-icon"><i class="bi bi-graph-up-arrow"></i></span>
+        </div>
+    </section>
+
+    <!-- BANNER DE FILTRO POR CLIENTE -->
     <div id="subClienteFilterBanner" class="alert alert-info border-0 rounded-4 d-none d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3 py-2 px-3 small">
-        <span><i class="bi bi-funnel-fill me-2"></i>Mostrando suscripciones filtradas para el cliente <strong id="lblFiltroClienteSub" class="font-monospace"></strong></span>
-        <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3 fw-bold" id="btnLimpiarFiltroCliente">Ver todas las suscripciones</button>
+        <span><i class="bi bi-funnel-fill me-2"></i>Mostrando suscripciones filtradas para el cliente <span id="lblFiltroClienteSub" class="font-monospace"></span></span>
+        <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3" id="btnLimpiarFiltroCliente">Ver todas las suscripciones</button>
     </div>
 
-    <!-- TABLA SERVER-SIDE DE SUSCRIPCIONES (7 COLUMNAS COMPACTAS SIN DESBORDAMIENTO) -->
-    <section class="card card-mobile-flush shadow-sm mb-4 crm-saas-card">
-        <div class="card-body p-2 p-md-3">
-            <div class="crm-saas-table-wrap">
-                <table id="tablaCrmSuscripciones" class="table table-diamond crm-saas-table w-100 m-0 border-0">
+    <!-- TABLA SERVER-SIDE DE SUSCRIPCIONES (PATRÓN DIAMOND FINANZAS-COMPACT v1.0 — 6 COLUMNAS) -->
+    <section class="crm-rep-table-card mb-4">
+        <div class="crm-rep-table-head">
+            <div class="crm-rep-head-left">
+                <span class="crm-rep-head-icon"><i class="bi bi-arrow-repeat"></i></span>
+                <div class="min-w-0">
+                    <h6 class="crm-rep-table-title text-truncate">Gestor de Suscripciones SaaS (Ciclo de Vida 1:N)</h6>
+                    <div class="crm-rep-table-sub text-truncate">Estados Por vencer y En gracia calculados en vivo &bull; Control de acceso técnico desacoplado</div>
+                </div>
+            </div>
+            <div class="crm-rep-meta-badges">
+                <span class="crm-rep-rango-pill">dat/crm/crm_suscripciones.dat</span>
+            </div>
+        </div>
+        <div class="p-2 p-md-3">
+            <div class="crm-rep-table-wrap">
+                <table id="tablaCrmSuscripciones" class="table table-hover table-sm align-middle crm-rep-table w-100 m-0 border-0">
                     <thead>
                         <tr>
-                            <th>SUSCRIPCI&Oacute;N / CLIENTE</th>
-                            <th>PRODUCTO / PLAN</th>
-                            <th>VIGENCIA</th>
-                            <th>IMPORTE / MRR</th>
-                            <th>ESTADO ADMIN</th>
-                            <th>ACCESO SAAS</th>
-                            <th class="text-end">ACCIONES</th>
+                            <th style="width:23%;">Suscripci&oacute;n / Cliente</th>
+                            <th style="width:22%;">Producto / Plan</th>
+                            <th style="width:15%;">Vigencia</th>
+                            <th style="width:14%;" class="text-end">Importe / MRR</th>
+                            <th style="width:16%;" class="text-center">Estado / Acceso SaaS</th>
+                            <th style="width:10%;" class="text-end">Acciones</th>
                         </tr>
                     </thead>
                     <tbody></tbody>
+                    <tfoot>
+                        <tr>
+                            <th colspan="3" class="text-end" id="tfootSubResumen">Total en vista: 0 suscripciones</th>
+                            <th class="text-end crm-rep-tfoot-accent" id="tfootSubMrr">MRR: \$0.00</th>
+                            <th colspan="2"></th>
+                        </tr>
+                    </tfoot>
                 </table>
             </div>
         </div>

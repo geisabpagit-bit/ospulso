@@ -106,23 +106,33 @@
         }).join('');
     }
 
+    function compactBadgeExp(b, fallback) {
+        var obj = b || { clase: 'crm-sem-gris', texto: fallback || 'N/A' };
+        var cls = String(obj.clase || '');
+        var tone = 'neu';
+        if (cls.indexOf('verde') !== -1) tone = 'ok';
+        else if (cls.indexOf('azul') !== -1) tone = 'info';
+        else if (cls.indexOf('amarillo') !== -1 || cls.indexOf('naranja') !== -1) tone = 'warn';
+        else if (cls.indexOf('rojo') !== -1) tone = 'err';
+        return '<span class="crm-rep-badge crm-rep-badge-' + tone + '">' + esc(obj.texto) + '</span>';
+    }
+
     function renderSuscripciones(list) {
         var tbody = document.getElementById('expSubsBody');
         document.getElementById('cntTabSubs').textContent = (list || []).length;
         if (!tbody) return;
         if (!list || !list.length) {
-            tbody.innerHTML = '<tr><td colspan="6" class="text-center py-4 text-muted">Este cliente a&uacute;n no tiene suscripciones registradas en <code>dat/crm/crm_suscripciones.dat</code>.</td></tr>';
+            tbody.innerHTML = '<tr><td colspan="5" class="text-center py-4 crm-rep-secondary">Este cliente a&uacute;n no tiene suscripciones registradas en <code>dat/crm/crm_suscripciones.dat</code>.</td></tr>';
             return;
         }
         tbody.innerHTML = list.map(function (s) {
             var urlSub = 'crm_suscripciones.pl?cliente=' + encodeURIComponent(ID_CLIENTE) + '&ver=' + encodeURIComponent(s.ID_SUSCRIPCION);
             return '<tr>'
-                + '<td data-label="SUSCRIPCIÓN / PLAN"><div class="crm-cell-stack"><span class="crm-cell-main">' + esc(s.PLAN_NOMBRE) + '</span><span class="crm-cell-sub font-monospace">' + esc(s.ID_SUSCRIPCION) + ' &bull; ' + esc(s.PRODUCTO_NOMBRE) + ' (' + esc(s.PERIODICIDAD) + ')</span></div></td>'
-                + '<td data-label="VIGENCIA"><div class="crm-cell-stack"><span class="crm-cell-main font-monospace">' + esc(s.FECHA_FIN) + '</span><span class="crm-cell-sub">Inicio: ' + esc(s.FECHA_INICIO) + '</span></div></td>'
-                + '<td data-label="IMPORTE"><strong>' + money(s.PRECIO_CONTRATADO) + '</strong></td>'
-                + '<td data-label="ESTADO ADMIN">' + badgeHtml(s.BADGE, s.ESTADO_EFECTIVO) + '</td>'
-                + '<td data-label="ACCESO SAAS">' + badgeHtml(s.BADGE_ACCESO, s.ESTADO_ACCESO || 'Habilitado') + '</td>'
-                + '<td data-label="ACCIONES" class="text-end"><a href="' + urlSub + '" class="btn btn-sm btn-outline-primary rounded-pill px-3 fw-bold"><i class="bi bi-sliders me-1"></i>Gestionar</a></td>'
+                + '<td data-label="Suscripción / Plan"><div class="crm-rep-stack"><span class="crm-rep-primary">' + esc(s.PLAN_NOMBRE) + '</span><span class="crm-rep-secondary">' + esc(s.ID_SUSCRIPCION) + ' &bull; ' + esc(s.PRODUCTO_NOMBRE) + ' (' + esc(s.PERIODICIDAD) + ')</span></div></td>'
+                + '<td data-label="Vigencia" class="crm-rep-nowrap"><div class="crm-rep-stack"><span class="crm-rep-primary">' + esc(s.FECHA_FIN) + '</span><span class="crm-rep-secondary">Ini: ' + esc(s.FECHA_INICIO) + '</span></div></td>'
+                + '<td data-label="Importe" class="text-end crm-rep-nowrap"><span class="crm-rep-amount">' + money(s.PRECIO_CONTRATADO) + '</span></td>'
+                + '<td data-label="Estado / Acceso" class="text-center crm-rep-nowrap"><div class="crm-rep-stack align-center">' + compactBadgeExp(s.BADGE, s.ESTADO_EFECTIVO) + compactBadgeExp(s.BADGE_ACCESO, s.ESTADO_ACCESO || 'Habilitado') + '</div></td>'
+                + '<td data-label="Acciones" class="text-end crm-rep-nowrap"><div class="crm-rep-row-actions"><a href="' + urlSub + '" class="crm-rep-row-btn is-teal"><i class="bi bi-sliders"></i><span>Gestionar</span></a></div></td>'
                 + '</tr>';
         }).join('');
     }
@@ -131,23 +141,27 @@
         var wrap = document.getElementById('expCobranzaWrap');
         if (!wrap) return;
         if ((!cargos || !cargos.length) && (!pagos || !pagos.length)) {
-            wrap.innerHTML = '<div class="alert alert-light border rounded-3 mb-0">Sin cargos ni pagos registrados a&uacute;n en <code>dat/crm/crm_cargos.dat</code> y <code>dat/crm/crm_pagos.dat</code>.</div>';
+            wrap.innerHTML = '<div class="alert alert-light border rounded-3 mb-0 small">Sin cargos ni pagos registrados a&uacute;n en <code>dat/crm/crm_cargos.dat</code> y <code>dat/crm/crm_pagos.dat</code>.</div>';
             return;
         }
-        var html = '<div class="crm-saas-table-wrap"><table class="table table-diamond crm-saas-table table-sm w-100 m-0 border-0">'
-            + '<thead><tr><th>FOLIO</th><th>CONCEPTO</th><th>L&Iacute;MITE</th><th>IMPORTE</th><th>PAGADO</th><th>SALDO</th><th>ESTADO</th></tr></thead><tbody>';
+        var sumImp = 0, sumSld = 0;
+        var html = '<div class="crm-rep-table-wrap"><table class="table table-hover table-sm align-middle crm-rep-table w-100 m-0 border-0">'
+            + '<thead><tr><th style="width:28%;">Cargo / Concepto</th><th style="width:16%;">L&iacute;mite</th><th style="width:20%;" class="text-end">Importe / Pagado</th><th style="width:20%;" class="text-end">Saldo</th><th style="width:16%;" class="text-center">Estado</th></tr></thead><tbody>';
         (cargos || []).forEach(function (c) {
+            var imp = parseFloat(c.IMPORTE || 0);
+            var sld = parseFloat(c.SALDO || 0);
+            sumImp += imp; sumSld += sld;
+            var sldCls = sld > 0 ? 'crm-rep-amount crm-rep-amount-danger' : 'crm-rep-amount crm-rep-amount-teal';
+            var stTone = String(c.ESTADO || '').toLowerCase() === 'pagado' ? 'ok' : (sld > 0 ? 'warn' : 'neu');
             html += '<tr>'
-                + '<td data-label="FOLIO"><strong>' + esc(c.ID_CARGO) + '</strong></td>'
-                + '<td data-label="CONCEPTO">' + esc(c.CONCEPTO) + '</td>'
-                + '<td data-label="LÍMITE">' + esc(c.FECHA_LIMITE) + '</td>'
-                + '<td data-label="IMPORTE">' + money(c.IMPORTE) + '</td>'
-                + '<td data-label="PAGADO">' + money(c.PAGADO) + '</td>'
-                + '<td data-label="SALDO"><strong>' + money(c.SALDO) + '</strong></td>'
-                + '<td data-label="ESTADO">' + esc(c.ESTADO) + '</td>'
+                + '<td data-label="Cargo / Concepto"><div class="crm-rep-stack"><span class="crm-rep-primary">' + esc(c.CONCEPTO) + '</span><span class="crm-rep-secondary">' + esc(c.ID_CARGO) + '</span></div></td>'
+                + '<td data-label="Límite" class="crm-rep-nowrap">' + esc(c.FECHA_LIMITE) + '</td>'
+                + '<td data-label="Importe / Pagado" class="text-end crm-rep-nowrap"><div class="crm-rep-stack align-end"><span class="crm-rep-amount">' + money(imp) + '</span><span class="crm-rep-secondary">Pag: ' + money(c.PAGADO) + '</span></div></td>'
+                + '<td data-label="Saldo" class="text-end crm-rep-nowrap"><span class="' + sldCls + '">' + money(sld) + '</span></td>'
+                + '<td data-label="Estado" class="text-center crm-rep-nowrap"><span class="crm-rep-badge crm-rep-badge-' + stTone + '">' + esc(c.ESTADO) + '</span></td>'
                 + '</tr>';
         });
-        html += '</tbody></table></div>';
+        html += '</tbody><tfoot><tr><th colspan="2" class="text-end">Totales:</th><th class="text-end">' + money(sumImp) + '</th><th class="text-end crm-rep-tfoot-accent">' + money(sumSld) + '</th><th></th></tr></tfoot></table></div>';
         wrap.innerHTML = html;
     }
 

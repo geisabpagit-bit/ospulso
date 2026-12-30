@@ -165,13 +165,29 @@
         bootstrap.Modal.getOrCreateInstance(document.getElementById('modalComposerCrm')).show();
     }
 
+    function compactBadgeComm(b, fallback) {
+        var obj = b || { clase: 'crm-sem-gris', texto: fallback || 'N/A' };
+        var cls = String(obj.clase || '');
+        var tone = 'neu';
+        if (cls.indexOf('verde') !== -1) tone = 'ok';
+        else if (cls.indexOf('azul') !== -1) tone = 'info';
+        else if (cls.indexOf('amarillo') !== -1 || cls.indexOf('naranja') !== -1) tone = 'warn';
+        else if (cls.indexOf('rojo') !== -1) tone = 'err';
+        return '<span class="crm-rep-badge crm-rep-badge-' + tone + '">' + esc(obj.texto) + '</span>';
+    }
+
+    function stackComm(primary, secondary) {
+        var sub = secondary ? ('<span class="crm-rep-secondary">' + secondary + '</span>') : '';
+        return '<div class="crm-rep-stack"><span class="crm-rep-primary">' + primary + '</span>' + sub + '</div>';
+    }
+
     function initDataTable() {
         dtComms = $('#tablaCrmComms').DataTable({
             processing: true,
             serverSide: true,
             autoWidth: false,
             responsive: false,
-            dom: 'rt<"d-flex flex-wrap justify-content-between align-items-center gap-2 mt-3"ip>',
+            dom: 'rt<"d-flex flex-wrap justify-content-between align-items-center gap-2 mt-2 px-1"ip>',
             pageLength: 10,
             language: { url: '//cdn.datatables.net/plug-ins/1.13.7/i18n/es-ES.json' },
             ajax: {
@@ -194,6 +210,8 @@
                         document.getElementById('kpiCommErr').textContent   = json.counters.errores || 0;
                     }
                     rowsCache = json.data || [];
+                    var tfRes = document.getElementById('tfootCommResumen');
+                    if (tfRes) tfRes.textContent = 'Total en vista: ' + rowsCache.length + ' env\u00edo(s)';
                     return rowsCache;
                 }
             },
@@ -201,52 +219,56 @@
                 {
                     data: 'ID_LOG',
                     orderable: false,
-                    createdCell: function (td) { td.setAttribute('data-label', 'FOLIO / FECHA'); },
+                    className: 'crm-rep-nowrap',
+                    createdCell: function (td) { td.setAttribute('data-label', 'Folio / Fecha'); },
                     render: function (d, t, row) {
-                        return '<div class="crm-cell-stack"><span class="crm-cell-main font-monospace">' + esc(d) + '</span><span class="crm-cell-sub font-monospace">' + esc(row.FECHA_HORA) + '</span></div>';
+                        return stackComm(esc(d), esc(row.FECHA_HORA));
                     }
                 },
                 {
                     data: 'CLIENTE_NOMBRE',
                     orderable: false,
-                    createdCell: function (td) { td.setAttribute('data-label', 'CLIENTE / DESTINATARIO'); },
+                    createdCell: function (td) { td.setAttribute('data-label', 'Cliente / Destinatario'); },
                     render: function (d, t, row) {
-                        return '<div class="crm-cell-stack"><a href="crm_expediente.pl?id=' + encodeURIComponent(row.ID_CLIENTE) + '#tab-comunicaciones" class="crm-cell-main text-decoration-none">' + esc(d) + '</a><span class="crm-cell-sub">' + esc(row.DESTINATARIO) + '</span></div>';
+                        var lnk = '<a href="crm_expediente.pl?id=' + encodeURIComponent(row.ID_CLIENTE) + '#tab-comunicaciones" class="crm-rep-primary text-decoration-none">' + esc(d) + '</a>';
+                        return stackComm(lnk, esc(row.DESTINATARIO));
                     }
                 },
                 {
                     data: 'ASUNTO',
                     orderable: false,
-                    createdCell: function (td) { td.setAttribute('data-label', 'ASUNTO / PLANTILLA'); },
+                    createdCell: function (td) { td.setAttribute('data-label', 'Asunto / Plantilla'); },
                     render: function (d, t, row) {
-                        return '<div class="crm-cell-stack"><span class="crm-cell-main">' + esc(d) + '</span><span class="crm-cell-sub font-monospace">' + esc(row.CLAVE_PLANTILLA) + (row.ID_SUSCRIPCION ? ' &bull; ' + esc(row.ID_SUSCRIPCION) : '') + '</span></div>';
+                        return stackComm(esc(d), esc(row.CLAVE_PLANTILLA) + (row.ID_SUSCRIPCION ? ' &bull; ' + esc(row.ID_SUSCRIPCION) : ''));
                     }
                 },
                 {
                     data: 'CANAL',
                     orderable: false,
-                    createdCell: function (td) { td.setAttribute('data-label', 'CANAL'); },
+                    className: 'text-center crm-rep-nowrap',
+                    createdCell: function (td) { td.setAttribute('data-label', 'Canal'); },
                     render: function (d) {
                         var ic = d === 'WhatsApp' ? 'bi-whatsapp text-success' : 'bi-envelope text-primary';
-                        return '<span class="small"><i class="bi ' + ic + ' me-1"></i>' + esc(d || 'Correo') + '</span>';
+                        return '<span><i class="bi ' + ic + ' me-1"></i>' + esc(d || 'Correo') + '</span>';
                     }
                 },
                 {
                     data: 'ESTADO_ENVIO',
                     orderable: false,
-                    createdCell: function (td) { td.setAttribute('data-label', 'ESTADO'); },
-                    render: function (d, t, row) { return badgeHtml(row.BADGE, d); }
+                    className: 'text-center crm-rep-nowrap',
+                    createdCell: function (td) { td.setAttribute('data-label', 'Estado'); },
+                    render: function (d, t, row) { return compactBadgeComm(row.BADGE, d); }
                 },
                 {
                     data: null,
                     orderable: false,
-                    className: 'text-end',
-                    createdCell: function (td) { td.setAttribute('data-label', 'ACCIONES'); },
+                    className: 'text-end crm-rep-nowrap',
+                    createdCell: function (td) { td.setAttribute('data-label', 'Acciones'); },
                     render: function (d, t, row) {
                         var lid = esc(row.ID_LOG);
-                        return '<div class="crm-actions-wrap">'
-                            + '<button type="button" class="crm-act-btn crm-act-teal js-open-comm-drawer" data-id="' + lid + '" title="Ver detalle"><i class="bi bi-layout-sidebar-inset-reverse"></i></button>'
-                            + '<button type="button" class="crm-act-btn crm-act-edit js-comm-menu" data-id="' + lid + '" title="Acciones"><i class="bi bi-three-dots-vertical"></i></button>'
+                        return '<div class="crm-rep-row-actions">'
+                            + '<button type="button" class="crm-rep-row-btn is-teal js-open-comm-drawer" data-id="' + lid + '" title="Ver detalle"><i class="bi bi-layout-sidebar-inset-reverse"></i></button>'
+                            + '<button type="button" class="crm-rep-row-btn js-comm-menu" data-id="' + lid + '" title="Acciones"><i class="bi bi-three-dots-vertical"></i></button>'
                             + '</div>';
                     }
                 }
@@ -262,18 +284,18 @@
             .then(function (res) {
                 plantillasAll = res.data || [];
                 if (!plantillasAll.length) {
-                    tbody.innerHTML = '<tr><td colspan="5" class="text-center py-4 text-muted">Sin plantillas registradas.</td></tr>';
+                    tbody.innerHTML = '<tr><td colspan="5" class="text-center py-4 crm-rep-secondary">Sin plantillas registradas.</td></tr>';
                     return;
                 }
                 tbody.innerHTML = plantillasAll.map(function (p) {
                     return '<tr>'
-                        + '<td data-label="CLAVE / NOMBRE"><div class="crm-cell-stack"><span class="crm-cell-main">' + esc(p.NOMBRE) + '</span><span class="crm-cell-sub font-monospace">' + esc(p.ID_PLANTILLA) + ' &bull; ' + esc(p.CLAVE) + '</span></div></td>'
-                        + '<td data-label="DISPARADOR"><span class="small">' + esc(p.DISPARADOR) + '</span></td>'
-                        + '<td data-label="ASUNTO BASE"><span class="small text-secondary">' + esc(p.ASUNTO) + '</span></td>'
-                        + '<td data-label="ESTADO">' + badgeHtml(p.BADGE, p.ACTIVA === '1' ? 'Activa' : 'Inactiva') + '</td>'
-                        + '<td data-label="ACCIONES" class="text-end"><div class="crm-actions-wrap">'
-                        + (CAN_CREATE ? '<button type="button" class="crm-act-btn crm-act-teal js-use-plt" data-clave="' + esc(p.CLAVE) + '" title="Usar en compositor"><i class="bi bi-send"></i></button>' : '')
-                        + (CAN_UPDATE ? '<button type="button" class="crm-act-btn crm-act-edit js-edit-plt" data-id="' + esc(p.ID_PLANTILLA) + '" title="Editar plantilla"><i class="bi bi-pencil"></i></button>' : '')
+                        + '<td data-label="Clave / Nombre">' + stackComm(esc(p.NOMBRE), esc(p.ID_PLANTILLA) + ' &bull; ' + esc(p.CLAVE)) + '</td>'
+                        + '<td data-label="Disparador">' + esc(p.DISPARADOR) + '</td>'
+                        + '<td data-label="Asunto Base"><span class="crm-rep-secondary">' + esc(p.ASUNTO) + '</span></td>'
+                        + '<td data-label="Estado" class="text-center crm-rep-nowrap">' + compactBadgeComm(p.BADGE, p.ACTIVA === '1' ? 'Activa' : 'Inactiva') + '</td>'
+                        + '<td data-label="Acciones" class="text-end crm-rep-nowrap"><div class="crm-rep-row-actions">'
+                        + (CAN_CREATE ? '<button type="button" class="crm-rep-row-btn is-teal js-use-plt" data-clave="' + esc(p.CLAVE) + '" title="Usar en compositor"><i class="bi bi-send"></i></button>' : '')
+                        + (CAN_UPDATE ? '<button type="button" class="crm-rep-row-btn js-edit-plt" data-id="' + esc(p.ID_PLANTILLA) + '" title="Editar plantilla"><i class="bi bi-pencil"></i></button>' : '')
                         + '</div></td>'
                         + '</tr>';
                 }).join('');

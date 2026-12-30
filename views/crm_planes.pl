@@ -92,29 +92,29 @@ utils::sub_sidebar::render_sidebar(
 
 print <<HTML;
 <div id="crmPlanesApp"
-     class="content-wrapper container-mobile-flush crm-saas-root p-1 p-md-3"
+     class="content-wrapper container-mobile-flush crm-saas-root crm-rep-root p-1 p-md-3"
      data-api-url="../api/crm_planes_api.pl"
      data-can-create="$can_create"
      data-can-update="$can_update"
      data-usuario="$user_esc"
      data-role="$role_esc">
 
-    <!-- CABECERA HERO 3-TIER -->
-    <header class="agenda-header agenda-header-two-tier crm-header-three-tier mb-3">
+    <!-- CABECERA 2-TIER (PATRÓN DIAMOND FINANZAS-COMPACT v1.0) -->
+    <header class="agenda-header agenda-header-two-tier crm-rep-header mb-3 no-print">
         <div class="agenda-toolbar-tier1">
             <div class="container-fluid px-1 px-md-2 d-flex align-items-center justify-content-between gap-2 flex-wrap">
                 <div class="tier1-context-title">
                     <span class="tier1-context-icon"><i class="bi bi-layers-fill"></i></span>
                     <span>Productos y Planes SaaS</span>
                     <span class="opacity-50 d-none d-sm-inline">&bull;</span>
-                    <span class="tier1-enabled-badge d-none d-sm-inline" id="lblHeaderPlanesTotal">Cat&aacute;logo Comercial</span>
+                    <span class="tier1-enabled-badge d-none d-md-inline-flex" id="lblHeaderPlanesTotal">Cat&aacute;logo Comercial</span>
                 </div>
                 <div class="d-flex align-items-center gap-2 ms-auto flex-wrap">
-                    $btn_nuevo_plan
                     $btn_nuevo_prod
-                    <button type="button" class="btn-tier1-config crm-mobile-touch-btn" id="btnRecargarPlanes" title="Actualizar cat&aacute;logo">
+                    <button type="button" class="btn-tier1-config" id="btnRecargarPlanes" title="Actualizar cat&aacute;logo">
                         <i class="bi bi-arrow-clockwise"></i><span class="d-none d-sm-inline">Actualizar</span>
                     </button>
+                    $btn_nuevo_plan
                 </div>
             </div>
         </div>
@@ -124,35 +124,35 @@ print <<HTML;
                 <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 w-100">
                     <div class="d-flex align-items-center flex-wrap gap-2">
                         <div class="tier2-view-group" role="group" id="planesEstadoPills">
-                            <button type="button" class="btn-view-toggle btn-crm-filter-pill active" data-estado="ALL">Todos <span class="pill-count" id="cntPlAll">0</span></button>
-                            <button type="button" class="btn-view-toggle btn-crm-filter-pill" data-estado="1">Activos <span class="pill-count" id="cntPlAct">0</span></button>
-                            <button type="button" class="btn-view-toggle btn-crm-filter-pill" data-estado="0">Inactivos <span class="pill-count" id="cntPlIna">0</span></button>
+                            <button type="button" class="btn-view-toggle btn-crm-filter-pill active" data-estado="ALL"><span>Todos</span><span class="pill-count" id="cntPlAll">0</span></button>
+                            <button type="button" class="btn-view-toggle btn-crm-filter-pill" data-estado="1"><span>Activos</span><span class="pill-count" id="cntPlAct">0</span></button>
+                            <button type="button" class="btn-view-toggle btn-crm-filter-pill" data-estado="0"><span>Inactivos</span><span class="pill-count" id="cntPlIna">0</span></button>
                         </div>
 
                         <div class="dropdown">
                             <button class="tier2-executive-select-btn dropdown-toggle" type="button" id="dropdownPlanesExport" data-bs-toggle="dropdown" data-bs-display="static" aria-expanded="false">
-                                <span class="d-flex align-items-center gap-1"><i class="bi bi-file-earmark-bar-graph text-teal"></i><span>Exportar</span></span>
+                                <span class="d-flex align-items-center gap-1.5"><i class="bi bi-file-earmark-bar-graph text-teal"></i><span>Exportar</span></span>
                             </button>
-                            <div class="dropdown-menu shadow-lg border-0 rounded-4" aria-labelledby="dropdownPlanesExport">
-                                <div class="px-2 py-1 text-navy text-uppercase border-bottom mb-1 small fw-bold">Cat&aacute;logo de Planes</div>
-                                <button type="button" class="dropdown-item rounded-2 py-1 small d-flex align-items-center gap-2 js-pl-export" data-idx="0"><i class="bi bi-clipboard text-primary"></i>Copiar</button>
-                                <button type="button" class="dropdown-item rounded-2 py-1 small d-flex align-items-center gap-2 js-pl-export" data-idx="1"><i class="bi bi-file-earmark-excel text-success"></i>Excel</button>
-                                <button type="button" class="dropdown-item rounded-2 py-1 small d-flex align-items-center gap-2 js-pl-export" data-idx="2"><i class="bi bi-file-earmark-pdf text-danger"></i>PDF</button>
+                            <div class="dropdown-menu shadow-lg border-0 rounded-4 p-1" aria-labelledby="dropdownPlanesExport" style="min-width: 210px;">
+                                <div class="px-2 py-1 text-navy text-uppercase border-bottom mb-1" style="font-size: 0.68rem; letter-spacing: 0.05em;">Cat&aacute;logo de Planes</div>
+                                <button type="button" class="dropdown-item rounded-2 py-1.5 small d-flex align-items-center gap-2 js-pl-export" data-idx="0"><i class="bi bi-clipboard text-primary"></i>Copiar</button>
+                                <button type="button" class="dropdown-item rounded-2 py-1.5 small d-flex align-items-center gap-2 js-pl-export" data-idx="1"><i class="bi bi-file-earmark-excel text-success"></i>Excel</button>
+                                <button type="button" class="dropdown-item rounded-2 py-1.5 small d-flex align-items-center gap-2 js-pl-export" data-idx="2"><i class="bi bi-file-earmark-pdf text-danger"></i>PDF</button>
                                 <div class="dropdown-divider my-1"></div>
-                                <button type="button" class="dropdown-item rounded-2 py-1 small d-flex align-items-center gap-2 js-pl-export" data-idx="3"><i class="bi bi-printer-fill text-teal"></i>Imprimir</button>
+                                <button type="button" class="dropdown-item rounded-2 py-1.5 small d-flex align-items-center gap-2 js-pl-export" data-idx="3"><i class="bi bi-printer-fill text-teal"></i>Imprimir</button>
                             </div>
                         </div>
                         <div id="planesExportSlot" class="d-none"></div>
                     </div>
 
                     <div class="d-flex align-items-center flex-wrap gap-2 ms-auto">
-                        <div class="tier2-executive-select-btn tier2-select-wrap" title="Filtrar por producto">
+                        <div class="tier2-executive-select-btn" title="Filtrar por producto">
                             <i class="bi bi-box-seam text-teal"></i>
                             <select id="filtroProductoPlan" class="form-select form-select-sm" aria-label="Filtrar por producto">
                                 <option value="ALL">Todos los productos</option>
                             </select>
                         </div>
-                        <div class="tier2-executive-select-btn tier2-select-wrap" title="Filtrar por periodicidad">
+                        <div class="tier2-executive-select-btn" title="Filtrar por periodicidad">
                             <i class="bi bi-calendar3 text-teal"></i>
                             <select id="filtroPeriodicidadPlan" class="form-select form-select-sm" aria-label="Filtrar por periodicidad">
                                 <option value="ALL">Todas las periodicidades</option>
@@ -171,50 +171,96 @@ print <<HTML;
                 </div>
             </div>
         </div>
-
-        <div class="agenda-toolbar-tier3">
-            <div class="container-fluid px-1 px-md-2">
-                <div class="tier3-kpi-strip">
-                    <div class="tier3-kpi-group">
-                        <span class="tier3-kpi-chip"><i class="bi bi-box-seam-fill text-primary"></i>Productos: <strong id="kpiTotalProductos">0</strong></span>
-                        <span class="tier3-kpi-chip"><i class="bi bi-layers text-teal"></i>Planes Activos: <span class="kpi-accent" id="kpiPlanesActivos">0</span></span>
-                        <span class="tier3-kpi-chip d-none d-lg-inline-flex"><i class="bi bi-hdd-stack text-teal"></i>Fuente: <strong>dat/crm/crm_planes.dat</strong></span>
-                    </div>
-                    $btn_seed_base
-                </div>
-            </div>
-        </div>
     </header>
 
-    <!-- TARJETAS DE PRODUCTOS SAAS -->
-    <section class="card card-mobile-flush shadow-sm mb-3 crm-saas-card">
-        <div class="card-body p-2 p-md-3">
-            <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
-                <h6 class="fw-bold text-navy mb-0"><i class="bi bi-box-seam-fill text-teal me-2"></i>Productos SaaS Registrados</h6>
-                <span class="small text-muted">Cada producto puede agrupar m&uacute;ltiples planes y periodicidades</span>
+    <!-- FRANJA ÚNICA DE 4 KPIs -->
+    <section class="crm-rep-kpi-grid mb-3">
+        <div class="crm-rep-kpi-card tone-primary">
+            <div class="min-w-0">
+                <div class="crm-rep-kpi-label text-truncate">Productos SaaS</div>
+                <div class="crm-rep-kpi-val text-truncate" id="kpiTotalProductos">0</div>
             </div>
+            <span class="crm-rep-kpi-icon"><i class="bi bi-box-seam"></i></span>
+        </div>
+        <div class="crm-rep-kpi-card tone-teal">
+            <div class="min-w-0">
+                <div class="crm-rep-kpi-label text-truncate">Planes Activos</div>
+                <div class="crm-rep-kpi-val text-truncate" id="kpiPlanesActivos">0</div>
+            </div>
+            <span class="crm-rep-kpi-icon"><i class="bi bi-layers"></i></span>
+        </div>
+        <div class="crm-rep-kpi-card tone-info">
+            <div class="min-w-0">
+                <div class="crm-rep-kpi-label text-truncate">Planes Inactivos</div>
+                <div class="crm-rep-kpi-val text-truncate" id="kpiPlanesInactivos">0</div>
+            </div>
+            <span class="crm-rep-kpi-icon"><i class="bi bi-pause-circle"></i></span>
+        </div>
+        <div class="crm-rep-kpi-card tone-warning">
+            <div class="min-w-0">
+                <div class="crm-rep-kpi-label text-truncate">Fuente Aislada</div>
+                <div class="crm-rep-kpi-val text-truncate">crm_planes.dat</div>
+            </div>
+            <span class="crm-rep-kpi-icon"><i class="bi bi-hdd-stack"></i></span>
+        </div>
+    </section>
+
+    <!-- TARJETAS DE PRODUCTOS SAAS -->
+    <section class="crm-rep-table-card mb-3">
+        <div class="crm-rep-table-head">
+            <div class="crm-rep-head-left">
+                <span class="crm-rep-head-icon"><i class="bi bi-box-seam"></i></span>
+                <div class="min-w-0">
+                    <h6 class="crm-rep-table-title text-truncate">Productos SaaS Registrados</h6>
+                    <div class="crm-rep-table-sub text-truncate">Cada producto agrupa m&uacute;ltiples planes, periodicidades y d&iacute;as de gracia</div>
+                </div>
+            </div>
+            <div class="crm-rep-meta-badges">
+                $btn_seed_base
+            </div>
+        </div>
+        <div class="p-2 p-md-3">
             <div class="row g-2" id="gridProductosCrm">
-                <div class="col-12 text-center py-3 text-muted small">Cargando productos...</div>
+                <div class="col-12 text-center py-3 crm-rep-secondary">Cargando productos...</div>
             </div>
         </div>
     </section>
 
-    <!-- TABLA SERVER-SIDE DE PLANES Y PRECIOS (6 COLUMNAS COMPACTAS SIN DESBORDAMIENTO) -->
-    <section class="card card-mobile-flush shadow-sm mb-4 crm-saas-card">
-        <div class="card-body p-2 p-md-3">
-            <div class="crm-saas-table-wrap">
-                <table id="tablaCrmPlanes" class="table table-diamond crm-saas-table w-100 m-0 border-0">
+    <!-- TABLA SERVER-SIDE DE PLANES (PATRÓN DIAMOND FINANZAS-COMPACT v1.0 — 6 COLUMNAS) -->
+    <section class="crm-rep-table-card mb-4">
+        <div class="crm-rep-table-head">
+            <div class="crm-rep-head-left">
+                <span class="crm-rep-head-icon"><i class="bi bi-layers"></i></span>
+                <div class="min-w-0">
+                    <h6 class="crm-rep-table-title text-truncate">Cat&aacute;logo de Planes y Precios SaaS</h6>
+                    <div class="crm-rep-table-sub text-truncate">Normalizaci&oacute;n autom&aacute;tica de MRR equivalente y vigencias por producto</div>
+                </div>
+            </div>
+            <div class="crm-rep-meta-badges">
+                <span class="crm-rep-rango-pill">dat/crm/crm_planes.dat</span>
+            </div>
+        </div>
+        <div class="p-2 p-md-3">
+            <div class="crm-rep-table-wrap">
+                <table id="tablaCrmPlanes" class="table table-hover table-sm align-middle crm-rep-table w-100 m-0 border-0">
                     <thead>
                         <tr>
-                            <th>PLAN / C&Oacute;DIGO</th>
-                            <th>PRODUCTO</th>
-                            <th>PERIODICIDAD / GRACIA</th>
-                            <th>PRECIO / MRR</th>
-                            <th>ESTADO</th>
-                            <th class="text-end">ACCIONES</th>
+                            <th style="width:29%;">Plan / C&oacute;digo</th>
+                            <th style="width:19%;">Producto</th>
+                            <th style="width:15%;" class="text-center">Periodicidad / Gracia</th>
+                            <th style="width:16%;" class="text-end">Precio / MRR</th>
+                            <th style="width:11%;" class="text-center">Estado</th>
+                            <th style="width:10%;" class="text-end">Acciones</th>
                         </tr>
                     </thead>
                     <tbody></tbody>
+                    <tfoot>
+                        <tr>
+                            <th colspan="3" class="text-end" id="tfootPlanesResumen">Total en vista: 0 planes</th>
+                            <th class="text-end crm-rep-tfoot-accent" id="tfootPlanesMrr">MRR Prom: \$0.00</th>
+                            <th colspan="2"></th>
+                        </tr>
+                    </tfoot>
                 </table>
             </div>
         </div>

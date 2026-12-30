@@ -118,13 +118,30 @@
             });
     }
 
+    function compactBadgeCfg(b, fallback) {
+        var obj = b || { clase: 'crm-sem-gris', texto: fallback || 'N/A' };
+        var cls = String(obj.clase || '');
+        var tone = 'neu';
+        if (cls.indexOf('verde') !== -1) tone = 'ok';
+        else if (cls.indexOf('azul') !== -1) tone = 'info';
+        else if (cls.indexOf('amarillo') !== -1 || cls.indexOf('naranja') !== -1) tone = 'warn';
+        else if (cls.indexOf('rojo') !== -1) tone = 'err';
+        return '<span class="crm-rep-badge crm-rep-badge-' + tone + '">' + esc(obj.texto) + '</span>';
+    }
+
+    function stackCfg(primary, secondary, align) {
+        var cls = align === 'center' ? ' align-center' : '';
+        var sub = secondary ? ('<span class="crm-rep-secondary">' + secondary + '</span>') : '';
+        return '<div class="crm-rep-stack' + cls + '"><span class="crm-rep-primary">' + primary + '</span>' + sub + '</div>';
+    }
+
     function initRunsTable() {
         dtRuns = $('#tablaCrmRuns').DataTable({
             processing: true,
             serverSide: true,
             autoWidth: false,
             responsive: false,
-            dom: 'rt<"d-flex flex-wrap justify-content-between align-items-center gap-2 mt-3"ip>',
+            dom: 'rt<"d-flex flex-wrap justify-content-between align-items-center gap-2 mt-2 px-1"ip>',
             pageLength: 10,
             language: { url: '//cdn.datatables.net/plug-ins/1.13.7/i18n/es-ES.json' },
             ajax: {
@@ -150,44 +167,40 @@
                 {
                     data: 'ID_RUN',
                     orderable: false,
-                    createdCell: function (td) { td.setAttribute('data-label', 'FOLIO / FECHA'); },
-                    render: function (d, t, row) {
-                        return '<div class="crm-cell-stack"><span class="crm-cell-main font-monospace">' + esc(d) + '</span><span class="crm-cell-sub font-monospace">' + esc(row.FECHA_HORA) + '</span></div>';
-                    }
+                    className: 'crm-rep-nowrap',
+                    createdCell: function (td) { td.setAttribute('data-label', 'Folio / Fecha'); },
+                    render: function (d, t, row) { return stackCfg(esc(d), esc(row.FECHA_HORA)); }
                 },
                 {
                     data: 'ID_SUSCRIPCION',
                     orderable: false,
-                    createdCell: function (td) { td.setAttribute('data-label', 'SUSCRIPCIÓN / CLIENTE'); },
-                    render: function (d, t, row) {
-                        return '<div class="crm-cell-stack"><span class="crm-cell-main">' + esc(row.CLIENTE_NOMBRE) + '</span><span class="crm-cell-sub font-monospace">' + esc(d) + '</span></div>';
-                    }
+                    createdCell: function (td) { td.setAttribute('data-label', 'Suscripción / Cliente'); },
+                    render: function (d, t, row) { return stackCfg(esc(row.CLIENTE_NOMBRE), esc(d)); }
                 },
                 {
                     data: 'EVENTO',
                     orderable: false,
-                    createdCell: function (td) { td.setAttribute('data-label', 'REGLA / PLANTILLA'); },
-                    render: function (d) { return '<span class="small font-monospace">' + esc(d) + '</span>'; }
+                    createdCell: function (td) { td.setAttribute('data-label', 'Regla / Plantilla'); },
+                    render: function (d) { return '<span class="crm-rep-primary">' + esc(d) + '</span>'; }
                 },
                 {
                     data: 'CLAVE_IDEMPOTENTE',
                     orderable: false,
-                    createdCell: function (td) { td.setAttribute('data-label', 'LLAVE IDEMPOTENCIA'); },
-                    render: function (d) { return '<code class="small">' + esc(d) + '</code>'; }
+                    createdCell: function (td) { td.setAttribute('data-label', 'Llave Idempotencia'); },
+                    render: function (d) { return '<span class="crm-rep-secondary font-monospace">' + esc(d) + '</span>'; }
                 },
                 {
                     data: 'ESTADO',
                     orderable: false,
-                    createdCell: function (td) { td.setAttribute('data-label', 'MODO / ESTADO'); },
-                    render: function (d, t, row) {
-                        return '<div class="crm-cell-stack"><div>' + badgeHtml(row.BADGE, d) + '</div><span class="crm-cell-sub font-monospace">' + esc(row.MODO) + '</span></div>';
-                    }
+                    className: 'text-center crm-rep-nowrap',
+                    createdCell: function (td) { td.setAttribute('data-label', 'Modo / Estado'); },
+                    render: function (d, t, row) { return stackCfg(compactBadgeCfg(row.BADGE, d), esc(row.MODO), 'center'); }
                 },
                 {
                     data: 'DETALLE',
                     orderable: false,
-                    createdCell: function (td) { td.setAttribute('data-label', 'DETALLE'); },
-                    render: function (d) { return '<span class="small text-secondary">' + esc(d) + '</span>'; }
+                    createdCell: function (td) { td.setAttribute('data-label', 'Detalle'); },
+                    render: function (d) { return '<span class="crm-rep-secondary">' + esc(d) + '</span>'; }
                 }
             ]
         });
@@ -240,7 +253,7 @@
             serverSide: true,
             autoWidth: false,
             responsive: false,
-            dom: 'rt<"d-flex flex-wrap justify-content-between align-items-center gap-2 mt-3"ip>',
+            dom: 'rt<"d-flex flex-wrap justify-content-between align-items-center gap-2 mt-2 px-1"ip>',
             pageLength: 10,
             language: { url: '//cdn.datatables.net/plug-ins/1.13.7/i18n/es-ES.json' },
             ajax: {
@@ -264,49 +277,45 @@
                 {
                     data: 'ID_ACCESO',
                     orderable: false,
-                    createdCell: function (td) { td.setAttribute('data-label', 'FOLIO / FECHA'); },
-                    render: function (d, t, row) {
-                        return '<div class="crm-cell-stack"><span class="crm-cell-main font-monospace">' + esc(d) + '</span><span class="crm-cell-sub font-monospace">' + esc(row.FECHA_SOLICITUD) + '</span></div>';
-                    }
+                    className: 'crm-rep-nowrap',
+                    createdCell: function (td) { td.setAttribute('data-label', 'Folio / Fecha'); },
+                    render: function (d, t, row) { return stackCfg(esc(d), esc(row.FECHA_SOLICITUD)); }
                 },
                 {
                     data: 'CLIENTE_NOMBRE',
                     orderable: false,
-                    createdCell: function (td) { td.setAttribute('data-label', 'SUSCRIPCIÓN / CLIENTE'); },
-                    render: function (d, t, row) {
-                        return '<div class="crm-cell-stack"><span class="crm-cell-main">' + esc(d) + '</span><span class="crm-cell-sub font-monospace">' + esc(row.ID_SUSCRIPCION) + (row.ID_ORG_SAAS ? ' &bull; #' + esc(row.ID_ORG_SAAS) : '') + '</span></div>';
-                    }
+                    createdCell: function (td) { td.setAttribute('data-label', 'Suscripción / Cliente'); },
+                    render: function (d, t, row) { return stackCfg(esc(d), esc(row.ID_SUSCRIPCION) + (row.ID_ORG_SAAS ? ' &bull; #' + esc(row.ID_ORG_SAAS) : '')); }
                 },
                 {
                     data: 'OPERACION',
                     orderable: false,
-                    createdCell: function (td) { td.setAttribute('data-label', 'OPERACIÓN / MOTIVO'); },
-                    render: function (d, t, row) {
-                        return '<div class="crm-cell-stack"><span class="crm-cell-main font-monospace">' + esc(d) + '</span><span class="crm-cell-sub">' + esc(row.MOTIVO) + '</span></div>';
-                    }
+                    createdCell: function (td) { td.setAttribute('data-label', 'Operación / Motivo'); },
+                    render: function (d, t, row) { return stackCfg(esc(d), esc(row.MOTIVO)); }
                 },
                 {
                     data: 'ESTADO_EJECUCION',
                     orderable: false,
-                    createdCell: function (td) { td.setAttribute('data-label', 'ESTADO'); },
-                    render: function (d, t, row) { return badgeHtml(row.BADGE, d); }
+                    className: 'text-center crm-rep-nowrap',
+                    createdCell: function (td) { td.setAttribute('data-label', 'Estado'); },
+                    render: function (d, t, row) { return compactBadgeCfg(row.BADGE, d); }
                 },
                 {
                     data: 'RESULTADO_TECNICO',
                     orderable: false,
-                    createdCell: function (td) { td.setAttribute('data-label', 'RESULTADO TÉCNICO'); },
-                    render: function (d) { return '<span class="small text-secondary">' + esc(d) + '</span>'; }
+                    createdCell: function (td) { td.setAttribute('data-label', 'Resultado Técnico'); },
+                    render: function (d) { return '<span class="crm-rep-secondary">' + esc(d) + '</span>'; }
                 },
                 {
                     data: null,
                     orderable: false,
-                    className: 'text-end',
-                    createdCell: function (td) { td.setAttribute('data-label', 'ACCIÓN'); },
+                    className: 'text-end crm-rep-nowrap',
+                    createdCell: function (td) { td.setAttribute('data-label', 'Acción'); },
                     render: function (d, t, row) {
                         if (CAN_ACC_U && String(row.ESTADO_EJECUCION || '').toLowerCase() === 'solicitada') {
-                            return '<button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3 js-confirm-acc-log" data-id="' + esc(row.ID_ACCESO) + '">Confirmar</button>';
+                            return '<div class="crm-rep-row-actions"><button type="button" class="crm-rep-row-btn is-teal js-confirm-acc-log" data-id="' + esc(row.ID_ACCESO) + '">Confirmar</button></div>';
                         }
-                        return '<a href="crm_suscripciones.pl?ver=' + encodeURIComponent(row.ID_SUSCRIPCION) + '" class="btn btn-sm btn-light border rounded-pill px-3">Ver sub.</a>';
+                        return '<div class="crm-rep-row-actions"><a href="crm_suscripciones.pl?ver=' + encodeURIComponent(row.ID_SUSCRIPCION) + '" class="crm-rep-row-btn">Ver sub.</a></div>';
                     }
                 }
             ]

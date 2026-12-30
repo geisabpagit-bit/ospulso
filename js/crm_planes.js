@@ -84,25 +84,25 @@
         grid.innerHTML = productosCache.map(function (p) {
             var isAct = String(p.ACTIVO) === '1';
             var badge = isAct
-                ? '<span class="crm-sem-badge crm-sem-verde"><i class="bi bi-check-circle-fill"></i>Activo</span>'
-                : '<span class="crm-sem-badge crm-sem-gris"><i class="bi bi-dash-circle-fill"></i>Inactivo</span>';
+                ? '<span class="crm-rep-badge crm-rep-badge-ok">Activo</span>'
+                : '<span class="crm-rep-badge crm-rep-badge-neu">Inactivo</span>';
             var editBtn = CAN_UPDATE
-                ? '<button type="button" class="crm-act-btn crm-act-edit js-edit-prod" data-id="' + esc(p.ID_PRODUCTO) + '" title="Editar producto"><i class="bi bi-pencil-fill"></i></button>'
-                + '<button type="button" class="crm-act-btn ' + (isAct ? 'crm-act-del' : 'crm-act-success') + ' js-toggle-prod" data-id="' + esc(p.ID_PRODUCTO) + '" title="' + (isAct ? 'Desactivar' : 'Activar') + '"><i class="bi ' + (isAct ? 'bi-pause-circle-fill' : 'bi-play-circle-fill') + '"></i></button>'
+                ? '<button type="button" class="crm-rep-row-btn js-edit-prod" data-id="' + esc(p.ID_PRODUCTO) + '" title="Editar producto"><i class="bi bi-pencil"></i></button>'
+                + '<button type="button" class="crm-rep-row-btn is-teal js-toggle-prod" data-id="' + esc(p.ID_PRODUCTO) + '" title="' + (isAct ? 'Desactivar' : 'Activar') + '"><i class="bi ' + (isAct ? 'bi-pause-circle' : 'bi-play-circle') + '"></i></button>'
                 : '';
 
             return '<div class="col-md-6 col-xl-4">'
-                + '<div class="border rounded-3 p-3 bg-white h-100 d-flex flex-column justify-content-between gap-2">'
+                + '<div class="border rounded-3 p-2.5 bg-white h-100 d-flex flex-column justify-content-between gap-2">'
                 + '  <div>'
                 + '    <div class="d-flex justify-content-between align-items-start gap-2 mb-1">'
-                + '      <div><div class="fw-bold text-navy small">' + esc(p.NOMBRE) + '</div><div class="small text-muted font-monospace">' + esc(p.CODIGO) + ' &bull; ' + esc(p.TIPO_PRODUCTO) + '</div></div>'
+                + '      <div class="crm-rep-stack"><span class="crm-rep-primary">' + esc(p.NOMBRE) + '</span><span class="crm-rep-secondary">' + esc(p.CODIGO) + ' &bull; ' + esc(p.TIPO_PRODUCTO) + '</span></div>'
                 +        badge
                 + '    </div>'
-                + '    <p class="small text-secondary mb-0">' + esc(p.DESCRIPCION || 'Sin descripci&oacute;n') + '</p>'
+                + '    <p class="crm-rep-secondary mb-0">' + esc(p.DESCRIPCION || 'Sin descripci&oacute;n') + '</p>'
                 + '  </div>'
                 + '  <div class="d-flex justify-content-between align-items-center pt-2 border-top">'
-                + '    <span class="small fw-semibold text-teal"><i class="bi bi-layers me-1"></i>' + esc(p.PLANES_ACTIVOS || 0) + ' plan(es) activo(s)</span>'
-                + '    <div class="crm-actions-wrap">' + editBtn + '</div>'
+                + '    <span class="crm-rep-secondary text-teal"><i class="bi bi-layers me-1"></i>' + esc(p.PLANES_ACTIVOS || 0) + ' plan(es) activo(s)</span>'
+                + '    <div class="crm-rep-row-actions">' + editBtn + '</div>'
                 + '  </div>'
                 + '</div></div>';
         }).join('');
@@ -118,7 +118,14 @@
             });
     }
 
+    function stackPl(primary, secondary, align) {
+        var cls = align === 'right' ? ' align-end' : (align === 'center' ? ' align-center' : '');
+        var sub = secondary ? ('<span class="crm-rep-secondary">' + secondary + '</span>') : '';
+        return '<div class="crm-rep-stack' + cls + '"><span class="crm-rep-primary">' + primary + '</span>' + sub + '</div>';
+    }
+
     function initDataTable() {
+        var expOpts = { columns: [0, 1, 2, 3, 4], orthogonal: 'export' };
         dtPlanes = $('#tablaCrmPlanes').DataTable({
             processing: true,
             serverSide: true,
@@ -127,12 +134,12 @@
             pageLength: 10,
             order: [[0, 'asc']],
             language: { url: '//cdn.datatables.net/plug-ins/1.13.7/i18n/es-ES.json' },
-            dom: 'Brt<"crm-dt-footer p-2 p-md-3 d-flex flex-column flex-md-row justify-content-between align-items-center gap-2"i p>',
+            dom: 'Brt<"d-flex justify-content-between align-items-center flex-wrap gap-2 mt-2 px-1"ip>',
             buttons: [
-                { extend: 'copy',  exportOptions: { columns: [0, 1, 2, 3, 4] } },
-                { extend: 'excel', title: 'OSpulso CRM - Planes SaaS', exportOptions: { columns: [0, 1, 2, 3, 4] } },
-                { extend: 'pdf',   title: 'OSpulso CRM - Planes SaaS', exportOptions: { columns: [0, 1, 2, 3, 4] } },
-                { extend: 'print', title: 'OSpulso CRM - Planes SaaS', exportOptions: { columns: [0, 1, 2, 3, 4] } }
+                { extend: 'copy',  exportOptions: expOpts },
+                { extend: 'excel', title: 'OSpulso CRM - Planes SaaS', exportOptions: expOpts },
+                { extend: 'pdf',   title: 'OSpulso CRM - Planes SaaS', exportOptions: expOpts },
+                { extend: 'print', title: 'OSpulso CRM - Planes SaaS', exportOptions: expOpts }
             ],
             initComplete: function () {
                 var slot = document.getElementById('planesExportSlot');
@@ -154,68 +161,77 @@
                         document.getElementById('cntPlIna').textContent          = json.counters.inactivos || 0;
                         document.getElementById('kpiTotalProductos').textContent = json.counters.productos || 0;
                         document.getElementById('kpiPlanesActivos').textContent  = json.counters.activos || 0;
+                        var elIna = document.getElementById('kpiPlanesInactivos');
+                        if (elIna) elIna.textContent = json.counters.inactivos || 0;
                     }
                     planesPageData = json.data || [];
+                    var sumMrr = 0;
+                    planesPageData.forEach(function (r) { sumMrr += parseFloat(r.MRR_EQUIVALENTE || 0); });
+                    var avgMrr = planesPageData.length ? (sumMrr / planesPageData.length) : 0;
+                    var tfRes = document.getElementById('tfootPlanesResumen');
+                    var tfMrr = document.getElementById('tfootPlanesMrr');
+                    if (tfRes) tfRes.textContent = 'Total en vista: ' + planesPageData.length + ' plan(es)';
+                    if (tfMrr) tfMrr.textContent = 'MRR Prom: ' + money(avgMrr);
                     return planesPageData;
                 }
             },
             columns: [
                 {
                     data: 'NOMBRE',
-                    createdCell: function (td) { td.setAttribute('data-label', 'PLAN / CÓDIGO'); },
+                    createdCell: function (td) { td.setAttribute('data-label', 'Plan / Código'); },
                     render: function (d, type, row) {
-                        var caps = row.CAPACIDADES_PRESET ? (' &bull; ' + row.CAPACIDADES_PRESET) : '';
-                        return '<div class="crm-cell-stack">'
-                            + '<span class="crm-cell-main">' + esc(row.NOMBRE) + '</span>'
-                            + '<span class="crm-cell-sub font-monospace">' + esc(row.CODIGO) + ' (' + esc(row.ID_PLAN) + ')' + esc(caps) + '</span>'
-                            + '</div>';
+                        var caps = row.CAPACIDADES_PRESET ? (' • ' + row.CAPACIDADES_PRESET) : '';
+                        if (type !== 'display') return (row.NOMBRE || '') + ' (' + (row.CODIGO || '') + ')';
+                        return stackPl(esc(row.NOMBRE), esc(row.CODIGO) + ' (' + esc(row.ID_PLAN) + ')' + esc(caps));
                     }
                 },
                 {
                     data: 'PRODUCTO_NOMBRE',
-                    createdCell: function (td) { td.setAttribute('data-label', 'PRODUCTO'); },
-                    render: function (d) { return '<span class="fw-semibold text-dark small">' + esc(d) + '</span>'; }
+                    createdCell: function (td) { td.setAttribute('data-label', 'Producto'); },
+                    render: function (d, type) { return type === 'display' ? esc(d) : (d || ''); }
                 },
                 {
                     data: 'PERIODICIDAD',
-                    createdCell: function (td) { td.setAttribute('data-label', 'PERIODICIDAD / GRACIA'); },
+                    className: 'text-center crm-rep-nowrap',
+                    createdCell: function (td) { td.setAttribute('data-label', 'Periodicidad / Gracia'); },
                     render: function (d, type, row) {
-                        return '<div class="crm-cell-stack">'
-                            + '<div><span class="crm-sem-badge crm-sem-azul"><i class="bi bi-calendar3"></i>' + esc(d) + '</span></div>'
-                            + '<span class="crm-cell-sub">Gracia: ' + esc(row.DIAS_GRACIA_DEFAULT || 0) + ' d&iacute;as</span>'
-                            + '</div>';
+                        if (type !== 'display') return (d || '') + ' (Gracia: ' + (row.DIAS_GRACIA_DEFAULT || 0) + 'd)';
+                        return stackPl('<span class="crm-rep-badge crm-rep-badge-info">' + esc(d) + '</span>', 'Gracia: ' + esc(row.DIAS_GRACIA_DEFAULT || 0) + ' d&iacute;as', 'center');
                     }
                 },
                 {
                     data: 'PRECIO_BASE',
-                    createdCell: function (td) { td.setAttribute('data-label', 'PRECIO / MRR'); },
+                    className: 'text-end crm-rep-nowrap',
+                    createdCell: function (td) { td.setAttribute('data-label', 'Precio / MRR'); },
                     render: function (d, type, row) {
-                        return '<div class="crm-cell-stack">'
-                            + '<span class="crm-cell-main">' + money(d, row.MONEDA) + '</span>'
-                            + '<span class="crm-cell-sub text-teal fw-semibold">MRR ' + money(row.MRR_EQUIVALENTE) + '/mes</span>'
-                            + '</div>';
+                        if (type !== 'display') return money(d, row.MONEDA) + ' (MRR ' + money(row.MRR_EQUIVALENTE) + ')';
+                        return stackPl('<span class="crm-rep-amount">' + money(d, row.MONEDA) + '</span>', 'MRR ' + money(row.MRR_EQUIVALENTE) + '/mes', 'right');
                     }
                 },
                 {
                     data: 'ACTIVO',
-                    createdCell: function (td) { td.setAttribute('data-label', 'ESTADO'); },
-                    render: function (d) {
-                        return String(d) === '1'
-                            ? '<span class="crm-sem-badge crm-sem-verde"><i class="bi bi-check-circle-fill"></i>Activo</span>'
-                            : '<span class="crm-sem-badge crm-sem-gris"><i class="bi bi-dash-circle-fill"></i>Inactivo</span>';
+                    className: 'text-center crm-rep-nowrap',
+                    createdCell: function (td) { td.setAttribute('data-label', 'Estado'); },
+                    render: function (d, type) {
+                        var isAct = String(d) === '1';
+                        if (type !== 'display') return isAct ? 'Activo' : 'Inactivo';
+                        return isAct
+                            ? '<span class="crm-rep-badge crm-rep-badge-ok">Activo</span>'
+                            : '<span class="crm-rep-badge crm-rep-badge-neu">Inactivo</span>';
                     }
                 },
                 {
                     data: null,
                     orderable: false,
-                    className: 'text-end',
-                    createdCell: function (td) { td.setAttribute('data-label', 'ACCIONES'); },
+                    className: 'text-end crm-rep-nowrap',
+                    createdCell: function (td) { td.setAttribute('data-label', 'Acciones'); },
                     render: function (d, type, row) {
-                        if (!CAN_UPDATE) return '<span class="text-muted small">Solo lectura</span>';
+                        if (type !== 'display') return '';
+                        if (!CAN_UPDATE) return '<span class="crm-rep-secondary">Solo lectura</span>';
                         var isAct = String(row.ACTIVO) === '1';
-                        return '<div class="crm-actions-wrap">'
-                            + '<button type="button" class="crm-act-btn crm-act-edit js-edit-plan" data-id="' + esc(row.ID_PLAN) + '" title="Editar plan"><i class="bi bi-pencil-fill"></i></button>'
-                            + '<button type="button" class="crm-act-btn ' + (isAct ? 'crm-act-del' : 'crm-act-success') + ' js-toggle-plan" data-id="' + esc(row.ID_PLAN) + '" title="' + (isAct ? 'Desactivar' : 'Activar') + '"><i class="bi ' + (isAct ? 'bi-pause-circle-fill' : 'bi-play-circle-fill') + '"></i></button>'
+                        return '<div class="crm-rep-row-actions">'
+                            + '<button type="button" class="crm-rep-row-btn js-edit-plan" data-id="' + esc(row.ID_PLAN) + '" title="Editar plan"><i class="bi bi-pencil"></i></button>'
+                            + '<button type="button" class="crm-rep-row-btn is-teal js-toggle-plan" data-id="' + esc(row.ID_PLAN) + '" title="' + (isAct ? 'Desactivar' : 'Activar') + '"><i class="bi ' + (isAct ? 'bi-pause-circle' : 'bi-play-circle') + '"></i></button>'
                             + '</div>';
                     }
                 }

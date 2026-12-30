@@ -64,7 +64,7 @@ my $plt_init   = _esc($q->param('plantilla') // '');
 my $nuevo_init = ($q->param('nuevo') // '') eq '1' ? '1' : '0';
 
 my $btn_nuevo_envio = $can_create
-    ? qq{<button type="button" class="btn-tier1-reservar crm-mobile-touch-btn" id="btnAbrirCompositor"><i class="bi bi-send-fill"></i><span>Redactar / Enviar</span></button>}
+    ? qq{<button type="button" class="btn-tier1-reservar" id="btnAbrirCompositor"><i class="bi bi-send"></i><span>Redactar / Enviar</span></button>}
     : '';
 
 print $q->header(
@@ -89,7 +89,7 @@ utils::sub_sidebar::render_sidebar(
 
 print <<HTML;
 <div id="crmComunicacionesApp"
-     class="content-wrapper container-mobile-flush crm-saas-root p-1 p-md-3"
+     class="content-wrapper container-mobile-flush crm-saas-root crm-rep-root p-1 p-md-3"
      data-api-url="../api/crm_comunicaciones_api.pl"
      data-can-create="$can_create"
      data-can-update="$can_update"
@@ -99,8 +99,8 @@ print <<HTML;
      data-plantilla-init="$plt_init"
      data-nuevo-init="$nuevo_init">
 
-    <!-- ENCABEZADO EJECUTIVO 3-TIER -->
-    <header class="agenda-header agenda-header-two-tier crm-header-three-tier mb-3">
+    <!-- CABECERA 2-TIER (PATRÓN DIAMOND FINANZAS-COMPACT v1.0) -->
+    <header class="agenda-header agenda-header-two-tier crm-rep-header mb-3 no-print">
         <div class="agenda-toolbar-tier1">
             <div class="container-fluid px-1 px-md-2 d-flex align-items-center justify-content-between gap-2 flex-wrap">
                 <div class="tier1-context-title">
@@ -110,10 +110,10 @@ print <<HTML;
                     <span class="tier1-enabled-badge d-none d-md-inline-flex"><i class="bi bi-file-earmark-richtext me-1"></i>11 Plantillas Base</span>
                 </div>
                 <div class="d-flex align-items-center gap-2 ms-auto flex-wrap">
-                    $btn_nuevo_envio
-                    <button type="button" class="btn-tier1-config crm-mobile-touch-btn" id="btnRecargarComms">
+                    <button type="button" class="btn-tier1-config" id="btnRecargarComms">
                         <i class="bi bi-arrow-clockwise"></i><span class="d-none d-sm-inline">Actualizar</span>
                     </button>
+                    $btn_nuevo_envio
                 </div>
             </div>
         </div>
@@ -123,15 +123,15 @@ print <<HTML;
                 <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 w-100">
                     <div class="d-flex align-items-center flex-wrap gap-2">
                         <div class="tier2-view-group" role="group" id="commVistaPills">
-                            <button type="button" class="btn-view-toggle btn-crm-filter-pill active" data-vista="historial"><i class="bi bi-clock-history me-1"></i>Historial <span class="pill-count" id="cntCommAll">0</span></button>
-                            <button type="button" class="btn-view-toggle btn-crm-filter-pill" data-vista="plantillas"><i class="bi bi-file-earmark-code me-1"></i>Plantillas (11)</button>
+                            <button type="button" class="btn-view-toggle btn-crm-filter-pill active" data-vista="historial"><i class="bi bi-clock-history"></i><span>Historial</span><span class="pill-count" id="cntCommAll">0</span></button>
+                            <button type="button" class="btn-view-toggle btn-crm-filter-pill" data-vista="plantillas"><i class="bi bi-file-earmark-code"></i><span>Plantillas (11)</span></button>
                         </div>
 
                         <div class="tier2-view-group" role="group" id="commEstadoPills">
-                            <button type="button" class="btn-view-toggle btn-crm-filter-pill active" data-estado="ALL">Todos</button>
-                            <button type="button" class="btn-view-toggle btn-crm-filter-pill" data-estado="Enviado">Enviados <span class="pill-count" id="cntCommEnv">0</span></button>
-                            <button type="button" class="btn-view-toggle btn-crm-filter-pill" data-estado="Fallback Local">Local <span class="pill-count" id="cntCommFb">0</span></button>
-                            <button type="button" class="btn-view-toggle btn-crm-filter-pill" data-estado="Error">Errores <span class="pill-count" id="cntCommErr">0</span></button>
+                            <button type="button" class="btn-view-toggle btn-crm-filter-pill active" data-estado="ALL"><span>Todos</span></button>
+                            <button type="button" class="btn-view-toggle btn-crm-filter-pill" data-estado="Enviado"><span>Enviados</span><span class="pill-count" id="cntCommEnv">0</span></button>
+                            <button type="button" class="btn-view-toggle btn-crm-filter-pill" data-estado="Fallback Local"><span>Local</span><span class="pill-count" id="cntCommFb">0</span></button>
+                            <button type="button" class="btn-view-toggle btn-crm-filter-pill" data-estado="Error"><span>Errores</span><span class="pill-count" id="cntCommErr">0</span></button>
                         </div>
                     </div>
 
@@ -142,71 +142,112 @@ print <<HTML;
                 </div>
             </div>
         </div>
-
-        <div class="agenda-toolbar-tier3">
-            <div class="container-fluid px-1 px-md-2">
-                <div class="tier3-kpi-strip">
-                    <div class="tier3-kpi-group">
-                        <span class="tier3-kpi-chip"><i class="bi bi-envelope-paper-fill text-primary"></i>Total env&iacute;os: <strong id="kpiCommTotal">0</strong></span>
-                        <span class="tier3-kpi-chip"><i class="bi bi-check-circle-fill text-teal"></i>Enviados: <span class="kpi-accent" id="kpiCommEnv">0</span></span>
-                        <span class="tier3-kpi-chip"><i class="bi bi-laptop text-info"></i>Modo Local: <strong id="kpiCommFb">0</strong></span>
-                        <span class="tier3-kpi-chip"><i class="bi bi-exclamation-octagon-fill text-danger"></i>Con Error: <strong id="kpiCommErr">0</strong></span>
-                    </div>
-                    <span class="small text-muted d-none d-lg-inline"><i class="bi bi-shield-check text-teal me-1"></i>Bit&aacute;cora aislada en <code>dat/crm/crm_comunicaciones_log.dat</code></span>
-                </div>
-            </div>
-        </div>
     </header>
+
+    <!-- FRANJA ÚNICA DE 4 KPIs -->
+    <section class="crm-rep-kpi-grid mb-3">
+        <div class="crm-rep-kpi-card tone-primary">
+            <div class="min-w-0">
+                <div class="crm-rep-kpi-label text-truncate">Total Env&iacute;os</div>
+                <div class="crm-rep-kpi-val text-truncate" id="kpiCommTotal">0</div>
+            </div>
+            <span class="crm-rep-kpi-icon"><i class="bi bi-envelope-paper"></i></span>
+        </div>
+        <div class="crm-rep-kpi-card tone-teal">
+            <div class="min-w-0">
+                <div class="crm-rep-kpi-label text-truncate">Enviados SMTP</div>
+                <div class="crm-rep-kpi-val text-truncate" id="kpiCommEnv">0</div>
+            </div>
+            <span class="crm-rep-kpi-icon"><i class="bi bi-check-circle"></i></span>
+        </div>
+        <div class="crm-rep-kpi-card tone-info">
+            <div class="min-w-0">
+                <div class="crm-rep-kpi-label text-truncate">Modo Local / Fallback</div>
+                <div class="crm-rep-kpi-val text-truncate" id="kpiCommFb">0</div>
+            </div>
+            <span class="crm-rep-kpi-icon"><i class="bi bi-laptop"></i></span>
+        </div>
+        <div class="crm-rep-kpi-card tone-danger">
+            <div class="min-w-0">
+                <div class="crm-rep-kpi-label text-truncate">Con Error</div>
+                <div class="crm-rep-kpi-val text-truncate" id="kpiCommErr">0</div>
+            </div>
+            <span class="crm-rep-kpi-icon"><i class="bi bi-exclamation-octagon"></i></span>
+        </div>
+    </section>
 
     <!-- BANNER DE FILTRO POR CLIENTE -->
     <div id="commClienteBanner" class="alert alert-info border-0 rounded-4 d-none d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3 py-2 px-3 small">
-        <span><i class="bi bi-funnel-fill me-2"></i>Mostrando comunicaciones filtradas para el cliente <strong id="lblCommCliente" class="font-monospace"></strong></span>
-        <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3 fw-bold" id="btnLimpiarCommCliente">Ver todas</button>
+        <span><i class="bi bi-funnel-fill me-2"></i>Mostrando comunicaciones filtradas para el cliente <span id="lblCommCliente" class="font-monospace"></span></span>
+        <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3" id="btnLimpiarCommCliente">Ver todas</button>
     </div>
 
-    <!-- PANEL 1: HISTORIAL DE ENVÍOS SERVER-SIDE -->
-    <section id="panelCommHistorial" class="card card-mobile-flush shadow-sm mb-4 crm-saas-card">
-        <div class="card-body p-2 p-md-3">
-            <div class="crm-saas-table-wrap">
-                <table id="tablaCrmComms" class="table table-diamond crm-saas-table w-100 m-0 border-0">
+    <!-- PANEL 1: HISTORIAL DE ENVÍOS (PATRÓN DIAMOND FINANZAS-COMPACT v1.0 — 6 COLUMNAS) -->
+    <section id="panelCommHistorial" class="crm-rep-table-card mb-4">
+        <div class="crm-rep-table-head">
+            <div class="crm-rep-head-left">
+                <span class="crm-rep-head-icon"><i class="bi bi-clock-history"></i></span>
+                <div class="min-w-0">
+                    <h6 class="crm-rep-table-title text-truncate">Bit&aacute;cora de Comunicaciones Comerciales y Cobranza</h6>
+                    <div class="crm-rep-table-sub text-truncate">Despacho SMTP / Fallback Local aislado de comunicaciones cl&iacute;nicas</div>
+                </div>
+            </div>
+            <div class="crm-rep-meta-badges">
+                <span class="crm-rep-rango-pill">dat/crm/crm_comunicaciones_log.dat</span>
+            </div>
+        </div>
+        <div class="p-2 p-md-3">
+            <div class="crm-rep-table-wrap">
+                <table id="tablaCrmComms" class="table table-hover table-sm align-middle crm-rep-table w-100 m-0 border-0">
                     <thead>
                         <tr>
-                            <th>FOLIO / FECHA</th>
-                            <th>CLIENTE / DESTINATARIO</th>
-                            <th>ASUNTO / PLANTILLA</th>
-                            <th>CANAL</th>
-                            <th>ESTADO</th>
-                            <th class="text-end">ACCIONES</th>
+                            <th style="width:15%;">Folio / Fecha</th>
+                            <th style="width:23%;">Cliente / Destinatario</th>
+                            <th style="width:28%;">Asunto / Plantilla</th>
+                            <th style="width:10%;" class="text-center">Canal</th>
+                            <th style="width:14%;" class="text-center">Estado</th>
+                            <th style="width:10%;" class="text-end">Acciones</th>
                         </tr>
                     </thead>
                     <tbody></tbody>
+                    <tfoot>
+                        <tr>
+                            <th colspan="6" class="text-end" id="tfootCommResumen">Total en vista: 0 env&iacute;os</th>
+                        </tr>
+                    </tfoot>
                 </table>
             </div>
         </div>
     </section>
 
     <!-- PANEL 2: CATÁLOGO DE 11 PLANTILLAS EDITABLES -->
-    <section id="panelCommPlantillas" class="card card-mobile-flush shadow-sm mb-4 crm-saas-card d-none">
-        <div class="card-body p-2 p-md-3">
-            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
-                <div>
-                    <h6 class="fw-bold text-navy mb-0"><i class="bi bi-file-earmark-richtext text-teal me-2"></i>Cat&aacute;logo de Plantillas del Ciclo SaaS</h6>
-                    <small class="text-muted">Variables disponibles: <code>{{CLIENTE}}</code>, <code>{{CONTACTO}}</code>, <code>{{PLAN}}</code>, <code>{{IMPORTE}}</code>, <code>{{SALDO_PENDIENTE}}</code>, <code>{{FECHA_VENCIMIENTO}}</code>, <code>{{DIAS_GRACIA}}</code>, <code>{{FOLIO_PAGO}}</code>, <code>{{EJECUTIVO}}</code></small>
+    <section id="panelCommPlantillas" class="crm-rep-table-card mb-4 d-none">
+        <div class="crm-rep-table-head">
+            <div class="crm-rep-head-left">
+                <span class="crm-rep-head-icon"><i class="bi bi-file-earmark-richtext"></i></span>
+                <div class="min-w-0">
+                    <h6 class="crm-rep-table-title text-truncate">Cat&aacute;logo de Plantillas del Ciclo SaaS</h6>
+                    <div class="crm-rep-table-sub text-truncate">Variables: <code>{{CLIENTE}}</code>, <code>{{CONTACTO}}</code>, <code>{{PLAN}}</code>, <code>{{IMPORTE}}</code>, <code>{{SALDO_PENDIENTE}}</code>, <code>{{FECHA_VENCIMIENTO}}</code>, <code>{{DIAS_GRACIA}}</code></div>
                 </div>
             </div>
-            <div class="crm-saas-table-wrap">
-                <table class="table table-diamond crm-saas-table w-100 m-0 border-0">
+            <div class="crm-rep-meta-badges">
+                <span class="crm-rep-rango-pill">dat/crm/crm_plantillas.dat</span>
+            </div>
+        </div>
+        <div class="p-2 p-md-3">
+            <div class="crm-rep-table-wrap">
+                <table class="table table-hover table-sm align-middle crm-rep-table w-100 m-0 border-0">
                     <thead>
                         <tr>
-                            <th>CLAVE / NOMBRE</th>
-                            <th>DISPARADOR</th>
-                            <th>ASUNTO BASE</th>
-                            <th>ESTADO</th>
-                            <th class="text-end">ACCIONES</th>
+                            <th style="width:24%;">Clave / Nombre</th>
+                            <th style="width:18%;">Disparador</th>
+                            <th style="width:36%;">Asunto Base</th>
+                            <th style="width:12%;" class="text-center">Estado</th>
+                            <th style="width:10%;" class="text-end">Acciones</th>
                         </tr>
                     </thead>
                     <tbody id="tbodyPlantillasCrm">
-                        <tr><td colspan="5" class="text-center py-4 text-muted">Cargando plantillas...</td></tr>
+                        <tr><td colspan="5" class="text-center py-4 crm-rep-secondary">Cargando plantillas...</td></tr>
                     </tbody>
                 </table>
             </div>

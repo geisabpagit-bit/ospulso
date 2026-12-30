@@ -293,26 +293,33 @@ print <<HTML;
 
         <!-- 2. SUSCRIPCIONES -->
         <div class="tab-pane fade" id="tab-suscripciones" role="tabpanel">
-            <div class="card card-mobile-flush shadow-sm crm-saas-card">
-                <div class="card-body p-3">
-                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
-                        <h6 class="fw-bold text-navy mb-0"><i class="bi bi-arrow-repeat text-teal me-2"></i>Suscripciones Contratadas (1:N)</h6>
-                        <a href="crm_suscripciones.pl?cliente=$id_esc&nuevo=1" class="btn btn-sm btn-blue-deep rounded-pill px-3 fw-bold crm-mobile-touch-btn"><i class="bi bi-plus-circle me-1"></i>Nueva / Gestionar Suscripciones</a>
+            <div class="crm-rep-table-card">
+                <div class="crm-rep-table-head">
+                    <div class="crm-rep-head-left">
+                        <span class="crm-rep-head-icon"><i class="bi bi-arrow-repeat"></i></span>
+                        <div class="min-w-0">
+                            <h6 class="crm-rep-table-title text-truncate">Suscripciones Contratadas (1:N)</h6>
+                            <div class="crm-rep-table-sub text-truncate">Vigencias, importe mensualizado y control de acceso SaaS</div>
+                        </div>
                     </div>
-                    <div class="crm-saas-table-wrap">
-                        <table class="table table-diamond crm-saas-table w-100 m-0 border-0">
+                    <div class="crm-rep-meta-badges">
+                        <a href="crm_suscripciones.pl?cliente=$id_esc&nuevo=1" class="crm-rep-row-btn is-teal"><i class="bi bi-plus-circle"></i><span>Nueva / Gestionar</span></a>
+                    </div>
+                </div>
+                <div class="p-2 p-md-3">
+                    <div class="crm-rep-table-wrap">
+                        <table class="table table-hover table-sm align-middle crm-rep-table w-100 m-0 border-0">
                             <thead>
                                 <tr>
-                                    <th>SUSCRIPCI&Oacute;N / PLAN</th>
-                                    <th>VIGENCIA</th>
-                                    <th>IMPORTE</th>
-                                    <th>ESTADO ADMIN</th>
-                                    <th>ACCESO SAAS</th>
-                                    <th class="text-end">ACCIONES</th>
+                                    <th style="width:28%;">Suscripci&oacute;n / Plan</th>
+                                    <th style="width:18%;">Vigencia</th>
+                                    <th style="width:15%;" class="text-end">Importe</th>
+                                    <th style="width:25%;" class="text-center">Estado / Acceso SaaS</th>
+                                    <th style="width:14%;" class="text-end">Acciones</th>
                                 </tr>
                             </thead>
                             <tbody id="expSubsBody">
-                                <tr><td colspan="6" class="text-center py-4 text-muted">Cargando...</td></tr>
+                                <tr><td colspan="5" class="text-center py-4 crm-rep-secondary">Cargando...</td></tr>
                             </tbody>
                         </table>
                     </div>
@@ -322,13 +329,21 @@ print <<HTML;
 
         <!-- 3. COBRANZA -->
         <div class="tab-pane fade" id="tab-cobranza" role="tabpanel">
-            <div class="card card-mobile-flush shadow-sm crm-table-card">
-                <div class="card-body p-3">
-                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
-                        <h6 class="fw-bold text-navy mb-0"><i class="bi bi-cash-coin text-teal me-2"></i>Estado de Cuenta SaaS (Cargos y Pagos)</h6>
-                        <a href="crm_cobranza.pl?cliente=$id_esc" class="btn btn-sm btn-blue-deep rounded-pill px-3 fw-bold crm-mobile-touch-btn"><i class="bi bi-wallet2 me-1"></i>Ir a Cobranza</a>
+            <div class="crm-rep-table-card">
+                <div class="crm-rep-table-head">
+                    <div class="crm-rep-head-left">
+                        <span class="crm-rep-head-icon"><i class="bi bi-cash-coin"></i></span>
+                        <div class="min-w-0">
+                            <h6 class="crm-rep-table-title text-truncate">Estado de Cuenta SaaS (Cargos y Pagos)</h6>
+                            <div class="crm-rep-table-sub text-truncate">Conciliaci&oacute;n aislada en dat/crm/</div>
+                        </div>
                     </div>
-                    <div id="expCobranzaWrap" class="small text-muted">Cargando movimientos...</div>
+                    <div class="crm-rep-meta-badges">
+                        <a href="crm_cobranza.pl?cliente=$id_esc" class="crm-rep-row-btn is-teal"><i class="bi bi-wallet2"></i><span>Ir a Cobranza</span></a>
+                    </div>
+                </div>
+                <div class="p-2 p-md-3">
+                    <div id="expCobranzaWrap" class="crm-rep-secondary">Cargando movimientos...</div>
                 </div>
             </div>
         </div>

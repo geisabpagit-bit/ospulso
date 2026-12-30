@@ -94,10 +94,10 @@ my $estado_init = _esc($q->param('estado') // 'ALL');
 my $editar_init = _esc($q->param('editar') // '');
 
 my $btn_nuevo_cli = $can_create
-    ? qq{<button type="button" class="btn-tier1-reservar crm-mobile-touch-btn" id="btnNuevoCliente"><i class="bi bi-plus-circle-fill"></i><span>Registrar Cliente / Prospecto</span></button>}
+    ? qq{<button type="button" class="btn-tier1-reservar" id="btnNuevoCliente"><i class="bi bi-plus-circle"></i><span>Registrar Cliente</span></button>}
     : '';
 my $btn_sync_org = $can_update
-    ? qq{<button type="button" class="btn-tier1-config crm-mobile-touch-btn" id="btnSyncNegocios" title="Importar organizaciones desde negocios.dat en modo solo lectura"><i class="bi bi-cloud-download-fill"></i><span>Sincronizar Tenants</span></button>}
+    ? qq{<button type="button" class="btn-tier1-config" id="btnSyncNegocios" title="Importar organizaciones desde negocios.dat en modo solo lectura"><i class="bi bi-cloud-download"></i><span>Sincronizar Tenants</span></button>}
     : '';
 
 my $bloque_ej_form = $is_global
@@ -131,7 +131,7 @@ utils::sub_sidebar::render_sidebar(
 
 print <<HTML;
 <div id="crmClientesApp"
-     class="content-wrapper container-mobile-flush crm-saas-root p-1 p-md-3"
+     class="content-wrapper container-mobile-flush crm-saas-root crm-rep-root p-1 p-md-3"
      data-api-url="../api/crm_clientes_api.pl"
      data-can-create="$can_create"
      data-can-update="$can_update"
@@ -142,22 +142,22 @@ print <<HTML;
      data-usuario="$user_esc"
      data-role="$role_esc">
 
-    <!-- CABECERA HERO 3-TIER -->
-    <header class="agenda-header agenda-header-two-tier crm-header-three-tier mb-3">
+    <!-- CABECERA 2-TIER (PATRÓN DIAMOND FINANZAS-COMPACT v1.0) -->
+    <header class="agenda-header agenda-header-two-tier crm-rep-header mb-3 no-print">
         <div class="agenda-toolbar-tier1">
             <div class="container-fluid px-1 px-md-2 d-flex align-items-center justify-content-between gap-2 flex-wrap">
                 <div class="tier1-context-title">
                     <span class="tier1-context-icon"><i class="bi bi-building-check"></i></span>
                     <span>Clientes y Prospectos</span>
                     <span class="opacity-50 d-none d-sm-inline">&bull;</span>
-                    <span class="tier1-enabled-badge d-none d-sm-inline" id="lblHeaderCliResumen">Cartera Comercial SaaS</span>
+                    <span class="tier1-enabled-badge d-none d-md-inline-flex" id="lblHeaderCliResumen">Cartera Comercial SaaS</span>
                 </div>
                 <div class="d-flex align-items-center gap-2 ms-auto flex-wrap">
-                    $btn_nuevo_cli
                     $btn_sync_org
-                    <button type="button" class="btn-tier1-config crm-mobile-touch-btn" id="btnRecargarClientes" title="Actualizar directorio">
+                    <button type="button" class="btn-tier1-config" id="btnRecargarClientes" title="Actualizar directorio">
                         <i class="bi bi-arrow-clockwise"></i><span class="d-none d-sm-inline">Actualizar</span>
                     </button>
+                    $btn_nuevo_cli
                 </div>
             </div>
         </div>
@@ -167,48 +167,49 @@ print <<HTML;
                 <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 w-100">
                     <div class="d-flex align-items-center flex-wrap gap-2">
                         <div class="tier2-view-group" role="group" id="clientesEstadoPills">
-                            <button type="button" class="btn-view-toggle btn-crm-filter-pill active" data-estado="ALL">Todos <span class="pill-count" id="cntCliAll">0</span></button>
-                            <button type="button" class="btn-view-toggle btn-crm-filter-pill" data-estado="Prospecto">Prospectos <span class="pill-count" id="cntCliPros">0</span></button>
-                            <button type="button" class="btn-view-toggle btn-crm-filter-pill" data-estado="Activo">Activos <span class="pill-count" id="cntCliAct">0</span></button>
-                            <button type="button" class="btn-view-toggle btn-crm-filter-pill" data-estado="Inactivo">Inactivos <span class="pill-count" id="cntCliIna">0</span></button>
-                            <button type="button" class="btn-view-toggle btn-crm-filter-pill" data-estado="Eliminado"><i class="bi bi-archive me-1"></i>Eliminados <span class="pill-count" id="cntCliElim">0</span></button>
+                            <button type="button" class="btn-view-toggle btn-crm-filter-pill active" data-estado="ALL"><span>Todos</span><span class="pill-count" id="cntCliAll">0</span></button>
+                            <button type="button" class="btn-view-toggle btn-crm-filter-pill" data-estado="Prospecto"><span>Prospectos</span><span class="pill-count" id="cntCliPros">0</span></button>
+                            <button type="button" class="btn-view-toggle btn-crm-filter-pill" data-estado="Activo"><span>Activos</span><span class="pill-count" id="cntCliAct">0</span></button>
+                            <button type="button" class="btn-view-toggle btn-crm-filter-pill" data-estado="Inactivo"><span>Inactivos</span><span class="pill-count" id="cntCliIna">0</span></button>
+                            <button type="button" class="btn-view-toggle btn-crm-filter-pill" data-estado="Eliminado"><i class="bi bi-archive"></i><span>Eliminados</span><span class="pill-count" id="cntCliElim">0</span></button>
                         </div>
 
                         <div class="dropdown">
                             <button class="tier2-executive-select-btn dropdown-toggle" type="button" id="dropdownCliExport" data-bs-toggle="dropdown" data-bs-display="static" aria-expanded="false">
-                                <span class="d-flex align-items-center gap-1"><i class="bi bi-file-earmark-bar-graph text-teal"></i><span>Exportar</span></span>
+                                <span class="d-flex align-items-center gap-1.5"><i class="bi bi-file-earmark-bar-graph text-teal"></i><span>Exportar</span></span>
                             </button>
-                            <div class="dropdown-menu shadow-lg border-0 rounded-4" aria-labelledby="dropdownCliExport">
-                                <div class="px-2 py-1 text-navy text-uppercase border-bottom mb-1 small fw-bold">Exportar Cartera</div>
-                                <button type="button" class="dropdown-item rounded-2 py-1 small d-flex align-items-center gap-2 js-cli-export" data-idx="0"><i class="bi bi-clipboard text-primary"></i>Copiar</button>
-                                <button type="button" class="dropdown-item rounded-2 py-1 small d-flex align-items-center gap-2 js-cli-export" data-idx="1"><i class="bi bi-file-earmark-excel text-success"></i>Excel (.xlsx)</button>
-                                <button type="button" class="dropdown-item rounded-2 py-1 small d-flex align-items-center gap-2 js-cli-export" data-idx="2"><i class="bi bi-filetype-csv text-info"></i>CSV</button>
-                                <button type="button" class="dropdown-item rounded-2 py-1 small d-flex align-items-center gap-2 js-cli-export" data-idx="3"><i class="bi bi-file-earmark-pdf text-danger"></i>PDF</button>
+                            <div class="dropdown-menu shadow-lg border-0 rounded-4 p-1" aria-labelledby="dropdownCliExport" style="min-width: 210px;">
+                                <div class="px-2 py-1 text-navy text-uppercase border-bottom mb-1" style="font-size: 0.68rem; letter-spacing: 0.05em;">Exportar Cartera</div>
+                                <button type="button" class="dropdown-item rounded-2 py-1.5 small d-flex align-items-center gap-2 js-cli-export" data-idx="0"><i class="bi bi-clipboard text-primary"></i>Copiar</button>
+                                <button type="button" class="dropdown-item rounded-2 py-1.5 small d-flex align-items-center gap-2 js-cli-export" data-idx="1"><i class="bi bi-file-earmark-excel text-success"></i>Excel (.xlsx)</button>
+                                <button type="button" class="dropdown-item rounded-2 py-1.5 small d-flex align-items-center gap-2 js-cli-export" data-idx="2"><i class="bi bi-filetype-csv text-info"></i>CSV</button>
+                                <button type="button" class="dropdown-item rounded-2 py-1.5 small d-flex align-items-center gap-2 js-cli-export" data-idx="3"><i class="bi bi-file-earmark-pdf text-danger"></i>PDF</button>
                                 <div class="dropdown-divider my-1"></div>
-                                <button type="button" class="dropdown-item rounded-2 py-1 small d-flex align-items-center gap-2 js-cli-export" data-idx="4"><i class="bi bi-printer-fill text-teal"></i>Imprimir</button>
+                                <button type="button" class="dropdown-item rounded-2 py-1.5 small d-flex align-items-center gap-2 js-cli-export" data-idx="4"><i class="bi bi-printer-fill text-teal"></i>Imprimir</button>
                             </div>
                         </div>
                         <div id="cliExportSlot" class="d-none"></div>
 
                         <!-- ACCIONES MASIVAS -->
                         <div class="dropdown d-none" id="wrapBulkActionsCli">
-                            <button class="tier2-executive-select-btn dropdown-toggle border-primary text-primary fw-bold" type="button" data-bs-toggle="dropdown" aria-expanded="false">
-                                <i class="bi bi-check2-square me-1"></i>Masivo (<span id="lblBulkCount">0</span>)
+                            <button class="tier2-executive-select-btn dropdown-toggle border-primary text-primary" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+                                <i class="bi bi-check2-square"></i><span>Masivo (<span id="lblBulkCount">0</span>)</span>
                             </button>
-                            <div class="dropdown-menu shadow-lg border-0 rounded-4">
-                                <div class="px-2 py-1 text-navy text-uppercase border-bottom mb-1 small fw-bold">Cambiar Estado</div>
-                                <button type="button" class="dropdown-item small js-bulk-status" data-status="Prospecto"><i class="bi bi-info-circle-fill text-primary me-2"></i>Marcar como Prospecto</button>
-                                <button type="button" class="dropdown-item small js-bulk-status" data-status="Activo"><i class="bi bi-check-circle-fill text-success me-2"></i>Marcar como Activo</button>
-                                <button type="button" class="dropdown-item small js-bulk-status" data-status="Inactivo"><i class="bi bi-dash-circle-fill text-secondary me-2"></i>Marcar como Inactivo</button>
+                            <div class="dropdown-menu shadow-lg border-0 rounded-4 p-1">
+                                <div class="px-2 py-1 text-navy text-uppercase border-bottom mb-1" style="font-size: 0.68rem; letter-spacing: 0.05em;">Cambiar Estado</div>
+                                <button type="button" class="dropdown-item small js-bulk-status" data-status="Prospecto"><i class="bi bi-info-circle text-primary me-2"></i>Marcar como Prospecto</button>
+                                <button type="button" class="dropdown-item small js-bulk-status" data-status="Activo"><i class="bi bi-check-circle text-success me-2"></i>Marcar como Activo</button>
+                                <button type="button" class="dropdown-item small js-bulk-status" data-status="Inactivo"><i class="bi bi-dash-circle text-secondary me-2"></i>Marcar como Inactivo</button>
                             </div>
                         </div>
                     </div>
 
                     <div class="d-flex align-items-center flex-wrap gap-2 ms-auto">
-                        <div class="d-flex align-items-center gap-1">
-                            <input type="date" id="cliFechaDesde" class="form-control form-control-sm rounded-pill" title="Registro desde" aria-label="Registro desde">
-                            <span class="small text-muted">-</span>
-                            <input type="date" id="cliFechaHasta" class="form-control form-control-sm rounded-pill" title="Registro hasta" aria-label="Registro hasta">
+                        <div class="crm-rep-date-pill" title="Filtrar por fecha de registro">
+                            <i class="bi bi-calendar3 text-teal"></i>
+                            <input type="date" id="cliFechaDesde" aria-label="Registro desde">
+                            <span class="crm-rep-date-sep">&mdash;</span>
+                            <input type="date" id="cliFechaHasta" aria-label="Registro hasta">
                         </div>
                         <div class="tier2-search-pill">
                             <i class="bi bi-search text-teal"></i>
@@ -218,42 +219,77 @@ print <<HTML;
                 </div>
             </div>
         </div>
+    </header>
 
-        <div class="agenda-toolbar-tier3">
-            <div class="container-fluid px-1 px-md-2">
-                <div class="tier3-kpi-strip">
-                    <div class="tier3-kpi-group">
-                        <span class="tier3-kpi-chip"><i class="bi bi-people-fill text-primary"></i>Cartera: <strong id="kpiCliTotal">0</strong></span>
-                        <span class="tier3-kpi-chip"><i class="bi bi-person-lines-fill text-info"></i>Prospectos: <strong id="kpiCliPros">0</strong></span>
-                        <span class="tier3-kpi-chip"><i class="bi bi-check-circle-fill text-teal"></i>Activos: <span class="kpi-accent" id="kpiCliAct">0</span></span>
-                        <span class="tier3-kpi-chip d-none d-lg-inline-flex"><i class="bi bi-shield-lock-fill text-teal"></i>B&oacute;veda: <strong>dat/crm/</strong></span>
+    <!-- CONTENEDOR TABLA PRINCIPAL (PATRÓN DIAMOND FINANZAS-COMPACT v1.0) -->
+    <div id="contenedorTablaClientes">
+        <section class="crm-rep-kpi-grid mb-3">
+            <div class="crm-rep-kpi-card tone-primary">
+                <div class="min-w-0">
+                    <div class="crm-rep-kpi-label text-truncate">Total Cartera</div>
+                    <div class="crm-rep-kpi-val text-truncate" id="kpiCliTotal">0</div>
+                </div>
+                <span class="crm-rep-kpi-icon"><i class="bi bi-buildings"></i></span>
+            </div>
+            <div class="crm-rep-kpi-card tone-info">
+                <div class="min-w-0">
+                    <div class="crm-rep-kpi-label text-truncate">Prospectos</div>
+                    <div class="crm-rep-kpi-val text-truncate" id="kpiCliPros">0</div>
+                </div>
+                <span class="crm-rep-kpi-icon"><i class="bi bi-person-plus"></i></span>
+            </div>
+            <div class="crm-rep-kpi-card tone-teal">
+                <div class="min-w-0">
+                    <div class="crm-rep-kpi-label text-truncate">Clientes Activos</div>
+                    <div class="crm-rep-kpi-val text-truncate" id="kpiCliAct">0</div>
+                </div>
+                <span class="crm-rep-kpi-icon"><i class="bi bi-check-circle"></i></span>
+            </div>
+            <div class="crm-rep-kpi-card tone-warning">
+                <div class="min-w-0">
+                    <div class="crm-rep-kpi-label text-truncate">B&oacute;veda Aislada</div>
+                    <div class="crm-rep-kpi-val text-truncate">dat/crm/</div>
+                </div>
+                <span class="crm-rep-kpi-icon"><i class="bi bi-shield-lock"></i></span>
+            </div>
+        </section>
+
+        <section class="crm-rep-table-card mb-4">
+            <div class="crm-rep-table-head">
+                <div class="crm-rep-head-left">
+                    <span class="crm-rep-head-icon"><i class="bi bi-building-check"></i></span>
+                    <div class="min-w-0">
+                        <h6 class="crm-rep-table-title text-truncate">Directorio Comercial de Clientes y Prospectos</h6>
+                        <div class="crm-rep-table-sub text-truncate">Expediente 360&deg;, estado de suscripciones, saldo pendiente y acciones r&aacute;pidas</div>
                     </div>
-                    <a href="crm_ventas.pl" class="tier3-link-btn" title="Abrir Configurador Tenant SaaS (Blindado)">
-                        <i class="bi bi-shop"></i><span>CRM Ventas Legacy (Blindado)</span>
+                </div>
+                <div class="crm-rep-meta-badges">
+                    <a href="crm_ventas.pl" class="crm-rep-row-btn" title="Abrir Configurador Tenant SaaS (Blindado)">
+                        <i class="bi bi-shop text-teal"></i><span>CRM Ventas Legacy</span>
                     </a>
                 </div>
             </div>
-        </div>
-    </header>
-
-    <!-- CONTENEDOR TABLA PRINCIPAL SERVER-SIDE (7 COLUMNAS COMPACTAS SIN DESBORDAMIENTO) -->
-    <div id="contenedorTablaClientes">
-        <section class="card card-mobile-flush shadow-sm mb-4 crm-saas-card">
-            <div class="card-body p-2 p-md-3">
-                <div class="crm-saas-table-wrap">
-                    <table id="tablaCrmClientes" class="table table-diamond crm-saas-table w-100 m-0 border-0">
+            <div class="p-2 p-md-3">
+                <div class="crm-rep-table-wrap">
+                    <table id="tablaCrmClientes" class="table table-hover table-sm align-middle crm-rep-table w-100 m-0 border-0">
                         <thead>
                             <tr>
-                                <th style="width:32px;"><input type="checkbox" class="form-check-input" id="chkAllClientes" aria-label="Seleccionar todos"></th>
-                                <th>CLIENTE / ID</th>
-                                <th>CONTACTO Y CANALES</th>
-                                <th>SUSCRIPCIONES / VENC.</th>
-                                <th>ESTADO</th>
-                                <th>SALDO PEND.</th>
-                                <th class="text-end">ACCIONES</th>
+                                <th style="width:4%;" class="text-center"><input type="checkbox" class="form-check-input" id="chkAllClientes" aria-label="Seleccionar todos"></th>
+                                <th style="width:29%;">Cliente / Organizaci&oacute;n</th>
+                                <th style="width:23%;">Contacto y Canales</th>
+                                <th style="width:16%;" class="text-center">Suscripciones / Venc.</th>
+                                <th style="width:18%;" class="text-end">Saldo / Estado</th>
+                                <th style="width:10%;" class="text-end">Acciones</th>
                             </tr>
                         </thead>
                         <tbody></tbody>
+                        <tfoot>
+                            <tr>
+                                <th colspan="4" class="text-end" id="tfootCliResumen">Total en vista: 0 clientes</th>
+                                <th class="text-end crm-rep-tfoot-accent" id="tfootCliSaldo">\$0.00</th>
+                                <th></th>
+                            </tr>
+                        </tfoot>
                     </table>
                 </div>
             </div>
