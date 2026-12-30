@@ -27,6 +27,7 @@ use utils::crm_saas_core qw(
     obtener_badge_estado_crm
     registrar_auditoria_crm
 );
+use utils::crm_access_controller qw(sincronizar_estado_tenant_si_activo);
 
 my $sd = check_session();
 my $q  = $sd->{q};
@@ -752,13 +753,19 @@ if ($action eq 'confirm_access' || $action eq 'unlock_access') {
     _json_out({ status => 'error', message => 'Suscripción no encontrada.' }) unless $found;
     reescribir_crm_tabla('crm_suscripciones.dat', $rows);
 
+    # Sincronizar con dat/negocios.dat si Gate 5D (SYNC_ACCESO_NEGOCIOS=1) está activo y el tenant NO es satélite
+    my $sync_info = sincronizar_estado_tenant_si_activo($id_org, ($acc_new eq 'habilitado' ? 1 : 0));
+    my $res_tec_txt = ($sync_info->{mode} eq 'SYNC_NEGOCIOS_5D')
+        ? sprintf('SYNC_NEGOCIOS_5D (desde Suscripciones): Tenant #%s Activo=%d (%s)', $id_org, ($acc_new eq 'habilitado' ? 1 : 0), $motivo)
+        : sprintf('%s: Acceso confirmado como %s (%s)', $sync_info->{mode}, $acc_new, $motivo);
+
     # Actualizar último registro pendiente en crm_access_log.dat a confirmada
     my $acc_rows = leer_crm_tabla('crm_access_log.dat');
     my $updated_log = 0;
     for (my $i = $#$acc_rows; $i >= 0; $i--) {
         if (($acc_rows->[$i][1] // '') eq $id_sub && ($acc_rows->[$i][6] // '') eq 'solicitada') {
             $acc_rows->[$i][6]  = 'confirmada';
-            $acc_rows->[$i][7]  = "Confirmado manualmente por $usuario: $motivo";
+            $acc_rows->[$i][7]  = $res_tec_txt;
             $acc_rows->[$i][10] = $ahora;
             $updated_log = 1;
             last;
@@ -769,19 +776,22 @@ if ($action eq 'confirm_access' || $action eq 'unlock_access') {
     } else {
         my $nid_acc = siguiente_folio_crm('ACC', 5);
         guardar_crm_fila('crm_access_log.dat', [
-            $nid_acc, $id_sub, $id_cli, $id_org, 'CONFIRM_ACCESS', $motivo,
-            'confirmada', "Acceso confirmado como $acc_new", $usuario, $ahora, $ahora
+            $nid_acc, $id_sub, $id_cli, $id_org, uc($action), $motivo,
+            'confirmada', $res_tec_txt, $usuario, $ahora, $ahora
         ]);
     }
 
     registrar_auditoria_crm(
         usuario => $usuario, rol => $role, entidad => 'ACCESO_SAAS',
-        id_entidad => $id_sub, accion => 'CONFIRM_ACCESS', motivo => $motivo,
-        detalle => { id_cliente => $id_cli, de => $acc_prev, a => $acc_new }
+        id_entidad => $id_sub, accion => uc($action), motivo => $motivo,
+        detalle => { id_cliente => $id_cli, de => $acc_prev, a => $acc_new, sync_mode => $sync_info->{mode} }
     );
 
     my $lbl = obtener_badge_estado_crm($acc_new)->{texto};
-    _json_out({ status => 'success', estado_acceso => $acc_new, message => "Acceso técnico actualizado a '$lbl'." });
+    my $extra = ($sync_info->{mode} eq 'SYNC_NEGOCIOS_5D')
+        ? " y sincronizado en dat/negocios.dat (Tenant #$id_org)."
+        : ($sync_info->{mode} eq 'SATELITE_PROTEGIDO' ? ' (Tenant satélite protegido: negocios.dat intacto).' : '.');
+    _json_out({ status => 'success', estado_acceso => $acc_new, sync_mode => $sync_info->{mode}, message => "Acceso técnico actualizado a '$lbl'$extra" });
 }
 
 # ==============================================================================

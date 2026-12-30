@@ -29,6 +29,7 @@ our @EXPORT_OK = qw(
     evaluar_precondiciones_acceso
     ejecutar_solicitud_acceso_saas
     confirmar_solicitud_acceso
+    sincronizar_estado_tenant_si_activo
 );
 
 # ==============================================================================
@@ -92,6 +93,22 @@ sub _sincronizar_activo_negocios_dat {
     }
 
     return { synced => 1, filas => $modificadas, nuevo_activo => ($nuevo_activo ? 1 : 0) };
+}
+
+sub sincronizar_estado_tenant_si_activo {
+    my ($id_org, $nuevo_activo) = @_;
+    return { synced => 0, mode => 'NO_TENANT', reason => 'Sin Tenant externo vinculado' }
+        unless defined $id_org && $id_org ne '';
+    return { synced => 0, mode => 'SATELITE_PROTEGIDO', reason => "Tenant #$id_org protegido en Modo Satélite (#723800/#965257)" }
+        if es_tenant_protegido_satelite($id_org);
+
+    my $cfg = obtener_config_crm();
+    unless (($cfg->{SYNC_ACCESO_NEGOCIOS} // '0') eq '1') {
+        return { synced => 0, mode => 'SHADOW_ONLY', reason => 'SYNC_ACCESO_NEGOCIOS=0 (Shadow Mode)' };
+    }
+    my $res = _sincronizar_activo_negocios_dat($id_org, $nuevo_activo);
+    $res->{mode} = $res->{synced} ? 'SYNC_NEGOCIOS_5D' : 'SYNC_ERROR';
+    return $res;
 }
 
 sub _cargar_contexto_sub {
