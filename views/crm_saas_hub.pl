@@ -121,6 +121,13 @@ if ($mod eq 'config') {
     print $q->redirect(-uri => 'crm_configuracion.pl');
     exit;
 }
+if ($mod eq 'tickets') {
+    my $cli_q = $q->param('cliente') // '';
+    $cli_q =~ s/[^A-Za-z0-9\-_]//g;
+    my $uri = $cli_q ne '' ? "crm_tickets.pl?cliente=$cli_q&nuevo=1" : 'crm_tickets.pl';
+    print $q->redirect(-uri => $uri);
+    exit;
+}
 my $meta = $MODULOS_META{$mod};
 
 # Guardia RBAC Híbrida (5 parámetros)

@@ -114,9 +114,14 @@ Todas las tablas planas del nuevo CRM viven exclusivamente bajo **`dat/crm/`** (
     3. **Fail-open defensivo**: respeta `EXCEPCION_NO_BLOQUEAR = 1` y días de gracia vigentes en `dat/crm/crm_suscripciones.dat` para tenants no protegidos; solo reescribe `dat/negocios.dat` si `Activo` realmente cambió de `1` a `0`.
   - Interruptor reversible **`SYNC_ACCESO_NEGOCIOS`** (`0 = Shadow Mode` por defecto / `1 = Sync controlado solo para tenants no-satélite`) administrado en `views/crm_configuracion.pl` exclusivamente por `Administrador Global` y ejecutado por `utils/crm_access_controller.pm::_sincronizar_activo_negocios_dat()` con doble candado anti-mutación sobre `#723800`/`#965257`.
 
+## 9. Especificación Operativa — Fase 6 (Sub-Fase 6A: Mesa de Atención a Clientes y Tickets)
+- **Backend (`api/crm_tickets_api.pl`) y Vista (`views/crm_tickets.pl`, `js/crm_tickets.js`)**:
+  - Gestión integral de tickets en `dat/crm/crm_tickets.dat` (folio `TKT-`, cliente, suscripción opcional, **8 categorías**: *Acceso*, *Cobro*, *Renovación*, *Cambio de plan*, *Cancelación*, *Facturación*, *Reactivación*, *Consulta general*, prioridad, responsable y 5 estados) con hilo de seguimientos en `dat/crm/crm_ticket_seguimientos.dat` (`SEG-`) y auditoría inmutable.
+  - DataTable Server-Side `.crm-saas-table`, filtros por estado/prioridad/cliente, Portal Context Menu, **Drawer mandante plano** con hilo de seguimiento al final, modal de 3 columnas scrollable, borrado auditable (RBAC `D`) y enlace directo desde Expediente 360° y Clientes.
+
 ---
 
-## 9. Roadmap de Fases
+## 10. Roadmap de Fases
 | Fase | Alcance | Estado |
 | :--- | :--- | :--- |
 | **Fase 0** | Bóveda aislada `/dat/crm/`, `utils/crm_saas_core.pm`, RBAC, menú lateral `#c-ventas`, dock móvil, CSS responsivo y wireframe navegable (`views/crm_saas_hub.pl`) | **Completada** |
@@ -128,4 +133,5 @@ Todas las tablas planas del nuevo CRM viven exclusivamente bajo **`dat/crm/`** (
 | **Fase 5B (P0)** | Configuración CRM (`views/crm_configuracion.pl`, `api/crm_config_api.pl`) + Motor Cron Dry-Run idempotente (`api/cron_crm_saas_worker.pl`) con blindaje satélite `#723800`/`#965257` | **Completada** |
 | **Fase 5C (P0)** | Controlador de Acceso SaaS de 7 pasos en Modo Shadow (`utils/crm_access_controller.pm`, `api/crm_acceso_api.pl`, pestaña en `views/crm_configuracion.pl`) con preflight, bypass satélite `#723800`/`#965257` y `SYNC_ACCESO_NEGOCIOS=0` | **Completada** |
 | **Fase 5D (P0)** | Fix quirúrgico de cabecera 14→22 columnas en `utils/db_manager.pm::verificar_estado_negocio()` con bypass inmutable `#723800`/`#965257`, fail-open gracia/excepción e interruptor reversible `SYNC_ACCESO_NEGOCIOS` | **Completada** |
-| **Fase 6 (P1/P2)** | Atención a Clientes (`views/crm_tickets.pl`), 10 Reportes Gerenciales (`views/crm_reportes.pl`) y QA Multi-Rol | Pendiente |
+| **Fase 6A (P1)** | Mesa de Atención a Clientes y Tickets (`views/crm_tickets.pl`, `api/crm_tickets_api.pl`, `js/crm_tickets.js`) con 8 categorías, hilo de seguimiento y Drawer plano | **Completada** |
+| **Fase 6B–6C (P1/P2)** | 10 Reportes Gerenciales SaaS (`views/crm_reportes.pl`) y Auditoría QA Multi-Rol final | Pendiente |

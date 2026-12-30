@@ -471,7 +471,7 @@
             items.push({ divider: true });
             items.push({ label: 'Enviar correo', icon: 'bi-envelope-fill text-teal', href: 'crm_comunicaciones.pl?cliente=' + encodeURIComponent(cli.ID_CLIENTE) + '&nuevo=1' });
             items.push({ label: 'Historial / Actividad', icon: 'bi-clock-history text-secondary', href: urlExp + '#tab-actividad' });
-            items.push({ label: 'Crear ticket', icon: 'bi-life-preserver text-primary', href: 'crm_saas_hub.pl?mod=tickets&cliente=' + encodeURIComponent(cli.ID_CLIENTE) });
+            items.push({ label: 'Crear ticket', icon: 'bi-life-preserver text-primary', href: 'crm_tickets.pl?cliente=' + encodeURIComponent(cli.ID_CLIENTE) + '&nuevo=1' });
         }
         if (CAN_DELETE || (esElim && CAN_UPDATE)) {
             items.push({ divider: true });

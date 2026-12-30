@@ -362,7 +362,7 @@ print <<HTML;
                 <div class="card-body p-3">
                     <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
                         <h6 class="fw-bold text-navy mb-0"><i class="bi bi-life-preserver text-teal me-2"></i>Tickets de Atenci&oacute;n a Clientes</h6>
-                        <a href="crm_saas_hub.pl?mod=tickets&cliente=$id_esc" class="btn btn-sm btn-outline-primary rounded-pill px-3 fw-bold crm-mobile-touch-btn"><i class="bi bi-plus-circle me-1"></i>Nuevo Ticket</a>
+                        <a href="crm_tickets.pl?cliente=$id_esc&nuevo=1" class="btn btn-sm btn-outline-primary rounded-pill px-3 fw-bold crm-mobile-touch-btn"><i class="bi bi-plus-circle me-1"></i>Nuevo Ticket</a>
                     </div>
                     <div id="expTicketsWrap" class="small text-muted">Cargando tickets...</div>
                 </div>
