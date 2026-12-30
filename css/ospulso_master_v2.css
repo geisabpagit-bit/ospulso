@@ -5746,6 +5746,23 @@ body.agenda-page-layout .agenda-view-container.d-none {
     letter-spacing: -0.01em;
 }
 
+/* Esquinas redondeadas globales en cabecera 2-Tier (Patrón Diamond Finanzas-Compact v1.0) */
+.agenda-header.agenda-header-two-tier.crm-rep-header {
+    border-radius: 14px !important;
+    border: 1px solid rgba(10, 42, 102, 0.10);
+    overflow: visible !important;
+}
+
+.agenda-header.agenda-header-two-tier.crm-rep-header .agenda-toolbar-tier1 {
+    border-top-left-radius: 13px !important;
+    border-top-right-radius: 13px !important;
+}
+
+.agenda-header.agenda-header-two-tier.crm-rep-header .agenda-toolbar-tier2 {
+    border-bottom-left-radius: 13px !important;
+    border-bottom-right-radius: 13px !important;
+}
+
 /* Botones estandarizados en cabecera Tier-1 (misma altura 38px, sin negritas) */
 .crm-rep-header .btn-tier1-reservar,
 .crm-rep-header .btn-tier1-config {

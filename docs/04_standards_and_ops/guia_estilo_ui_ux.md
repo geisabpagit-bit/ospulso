@@ -670,6 +670,7 @@ Para que la plataforma se renderice en dispositivos móviles con la apariencia d
 
 ### Reglas Estructurales del Patrón
 1. **Cabecera 2-Tier Estandarizada (`.agenda-header-two-tier.crm-rep-header`):**
+   - Contenedor con esquinas redondeadas globales (`border-radius: 14px`; `13px` superiores en `.agenda-toolbar-tier1` e inferiores en `.agenda-toolbar-tier2`, `overflow: visible` para no recortar menús desplegables).
    - **Tier 1 (Navy `#0A2A66` + acento Teal `#19B7A5`)**: botones de altura uniforme (`38px` desktop / `44px` móvil) con peso `500` (sin negritas) y contraste WCAG AA (`>= 4.5:1`) en `default`/`hover`/`active`.
    - **Tier 2 (Bandeja blanca limpia)**: conmutador segmentado `.tier2-view-group` (`30px` alto), menú compacto `Exportar` (`.tier2-executive-select-btn` + `#...ExportSlot.d-none` en `initComplete` para ocultar los botones nativos de DataTables sin duplicación) y buscador completo `.tier2-search-pill` (`36px`, cápsula `#F8FAFC`, foco Teal).
 2. **Franja Única de 4 KPIs (`.crm-rep-kpi-grid`):**
