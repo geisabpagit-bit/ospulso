@@ -96,8 +96,8 @@ sub purgar_organizacion_integral {
     my (%args) = @_;
     my $id_org = $args{id_org} // '';
     $id_org =~ s/[^A-Za-z0-9_-]//g;
-    if ($id_org eq '' || $id_org eq '0') {
-        return { ok => 0, error => 'ID de organización inválido o protegido (no se puede eliminar la matriz 0).' };
+    if ($id_org eq '' || $id_org eq '0' || $id_org eq '723800' || $id_org eq '965257') {
+        return { ok => 0, error => "ID de organización inválido o protegido (#$id_org no puede purgarse: matriz 0 / tenant satélite de producción #723800-#965257)." };
     }
 
     my $usuario        = $args{usuario} // 'Administrador Global';
@@ -168,8 +168,17 @@ sub purgar_organizacion_integral {
         close($lpf);
     }
 
-    # 3. Recolectar usuarios de la org (staff + cuentas portal exclusivas de sus pacientes)
-    my %ids_usuarios = ();
+    # 3. Recolectar usuarios de la org separados por tipo (Staff del Tenant vs Pacientes)
+    #    BLINDAJE ANTI-COLISIÓN: Los IDs de pacientes (1, 2, 3...) pueden coincidir con el ID=1
+    #    del Administrador Global u otros usuarios. Por ello:
+    #    - Roles globales (Administrador Global / Ejecutivo Ventas) y matriz 0:0 son INTOCABLES.
+    #    - Pacientes se identifican por clave compuesta (ID + correo) y rol exacto 'Paciente'.
+    #    - Staff del tenant se identifica por clave compuesta (ID + org + suc + correo) y nunca entra a IDs compartidos si ID es '0' o vacío.
+    my %ids_staff_usuarios   = ();
+    my %staff_rows_borrar    = ();
+    my %paciente_rows_borrar = ();
+    my $total_usuarios_purge = 0;
+
     if (-e $usr_file && open(my $uf, '<:encoding(UTF-8)', $usr_file)) {
         <$uf>;
         while (my $ln = <$uf>) {
@@ -177,19 +186,32 @@ sub purgar_organizacion_integral {
             next if $ln =~ /^\s*$/;
             my @u = split(/!/, $ln, -1);
             next unless @u >= 7;
-            my $uid = $u[0] // '';
-            my $rol = $u[5] // '';
+            my $uid = $u[0] // ''; $uid =~ s/^\s+|\s+$//g;
+            my $cor = lc($u[2] // ''); $cor =~ s/^\s+|\s+$//g;
+            my $rol = $u[5] // ''; $rol =~ s/^\s+|\s+$//g;
             my ($u_org, $u_suc) = split(/:/, $u[6] // '');
-            if ($ids_org{$u_org // ''} || $ids_org{$u_suc // ''}) {
-                $ids_usuarios{$uid} = 1 if $uid ne '';
-            } elsif ($rol eq 'Paciente' && $ids_pacientes{$uid}) {
+            $u_org //= ''; $u_org =~ s/^\s+|\s+$//g;
+            $u_suc //= ''; $u_suc =~ s/^\s+|\s+$//g;
+
+            # Candado absoluto: jamás tocar cuentas globales de la plataforma
+            next if $rol =~ /^(Administrador Global|Ejecutivo Ventas)$/i;
+
+            if ($rol eq 'Paciente') {
+                next unless $uid ne '' && $ids_pacientes{$uid};
                 # Verificar en el índice si este correo pertenece a otra clínica distinta antes de borrar su cuenta portal
-                my $cor = lc($u[2] // '');
                 my $otras = 0;
                 for my $m (@{ buscar_tenants_por_correo($cor, $dat_dir) }) {
                     $otras++ unless $ids_org{$m->{id_org} // ''};
                 }
-                $ids_usuarios{$uid} = 1 if $otras == 0;
+                if ($otras == 0) {
+                    $paciente_rows_borrar{"${uid}|${cor}"} = 1;
+                    $total_usuarios_purge++;
+                }
+            } elsif (($u_org ne '' && $u_org ne '0' && $ids_org{$u_org})
+                  || ($u_suc ne '' && $u_suc ne '0' && $ids_org{$u_suc})) {
+                $staff_rows_borrar{"${uid}|${u_org}|${u_suc}|${cor}"} = 1;
+                $ids_staff_usuarios{$uid} = 1 if $uid ne '' && $uid ne '0' && $uid ne '1';
+                $total_usuarios_purge++;
             }
         }
         close($uf);
@@ -200,6 +222,8 @@ sub purgar_organizacion_integral {
     if ($crear_respaldo) {
         $backup_dir = File::Spec->catdir($dat_dir, 'backups', "offboarding_${id_org}_${stamp}");
         make_path($backup_dir);
+        copy($usr_file, File::Spec->catfile($backup_dir, 'usuarios.dat')) if -e $usr_file;
+        copy($neg_file, File::Spec->catfile($backup_dir, 'negocios.dat')) if -e $neg_file;
         for my $oid (keys %ids_org) {
             my $t_dir = File::Spec->catdir($dat_dir, 'tenants', $oid);
             _copiar_dir_recursivo($t_dir, File::Spec->catdir($backup_dir, 'tenants', $oid)) if -d $t_dir;
@@ -216,7 +240,7 @@ sub purgar_organizacion_integral {
             nombre_org      => $nombre_org,
             ids_org         => [ sort keys %ids_org ],
             total_pacientes => scalar(keys %ids_pacientes),
-            total_usuarios  => scalar(keys %ids_usuarios),
+            total_usuarios  => $total_usuarios_purge,
             clues_exclusivo => [ grep { !$clues_ajenos{$_} } sort keys %clues_objetivo ],
         };
         if (open(my $mf, '>:encoding(UTF-8)', File::Spec->catfile($backup_dir, 'manifest.json'))) {
@@ -259,7 +283,7 @@ sub purgar_organizacion_integral {
             }
         }
     }
-    for my $mid (keys %ids_usuarios) {
+    for my $mid (keys %ids_staff_usuarios) {
         my $fp = File::Spec->catfile($dat_dir, "agenda_config_medico_${mid}.dat");
         if (-e $fp && unlink($fp)) {
             $stats{archivos_org}++;
@@ -285,7 +309,21 @@ sub purgar_organizacion_integral {
     });
     $stats{usuarios} = _filtrar_tabla_atomica($usr_file, '!', sub {
         my $c = shift;
-        return $ids_usuarios{$c->[0] // ''} ? 1 : 0;
+        my $uid = $c->[0] // ''; $uid =~ s/^\s+|\s+$//g;
+        my $cor = lc($c->[2] // ''); $cor =~ s/^\s+|\s+$//g;
+        my $rol = $c->[5] // ''; $rol =~ s/^\s+|\s+$//g;
+        my ($u_org, $u_suc) = split(/:/, $c->[6] // '');
+        $u_org //= ''; $u_org =~ s/^\s+|\s+$//g;
+        $u_suc //= ''; $u_suc =~ s/^\s+|\s+$//g;
+
+        # Segunda barrera inmutable: jamás eliminar cuentas globales ni tenants fuera de %ids_org
+        return 0 if $rol =~ /^(Administrador Global|Ejecutivo Ventas)$/i;
+        if ($rol eq 'Paciente') {
+            return $paciente_rows_borrar{"${uid}|${cor}"} ? 1 : 0;
+        }
+        return 0 unless ($u_org ne '' && $u_org ne '0' && $ids_org{$u_org})
+                     || ($u_suc ne '' && $u_suc ne '0' && $ids_org{$u_suc});
+        return $staff_rows_borrar{"${uid}|${u_org}|${u_suc}|${cor}"} ? 1 : 0;
     });
 
     # Tablas legadas de pacientes (limpieza total si existieran residuos históricos)
@@ -293,19 +331,19 @@ sub purgar_organizacion_integral {
     _filtrar_tabla_atomica(File::Spec->catfile($dat_dir, 'pacientes_antecedentes.dat'), '|', sub { my $c = shift; return $ids_pacientes{$c->[0] // ''} ? 1 : 0; });
     _filtrar_tabla_atomica(File::Spec->catfile($dat_dir, 'pacientes_domicilio.dat'),    '|', sub { my $c = shift; return $ids_pacientes{$c->[0] // ''} ? 1 : 0; });
 
-    # Tablas clínicas y financieras compartidas
+    # Tablas clínicas y financieras compartidas (usa %ids_staff_usuarios para evitar colisión con ID=1)
     my @shared_specs = (
-        [ 'citas.dat',                   '|', sub { my $c = shift; ($ids_org{$c->[14] // ''} || $ids_pacientes{$c->[2] // ''} || $ids_usuarios{$c->[1] // ''}) ? 1 : 0 } ],
-        [ 'consultas_clinicas.dat',      '|', sub { my $c = shift; ($ids_pacientes{$c->[1] // ''} || $ids_usuarios{$c->[2] // ''}) ? 1 : 0 } ],
-        [ 'consulta_draft.dat',          '|', sub { my $c = shift; ($ids_pacientes{$c->[1] // ''} || $ids_usuarios{$c->[2] // ''}) ? 1 : 0 } ],
-        [ 'recetas.dat',                 '|', sub { my $c = shift; ($ids_pacientes{$c->[2] // ''} || $ids_usuarios{$c->[3] // ''}) ? 1 : 0 } ],
-        [ 'consentimientos.dat',         '|', sub { my $c = shift; ($ids_pacientes{$c->[2] // ''} || $ids_usuarios{$c->[3] // ''}) ? 1 : 0 } ],
+        [ 'citas.dat',                   '|', sub { my $c = shift; ($ids_org{$c->[14] // ''} || $ids_pacientes{$c->[2] // ''} || $ids_staff_usuarios{$c->[1] // ''}) ? 1 : 0 } ],
+        [ 'consultas_clinicas.dat',      '|', sub { my $c = shift; ($ids_pacientes{$c->[1] // ''} || $ids_staff_usuarios{$c->[2] // ''}) ? 1 : 0 } ],
+        [ 'consulta_draft.dat',          '|', sub { my $c = shift; ($ids_pacientes{$c->[1] // ''} || $ids_staff_usuarios{$c->[2] // ''}) ? 1 : 0 } ],
+        [ 'recetas.dat',                 '|', sub { my $c = shift; ($ids_pacientes{$c->[2] // ''} || $ids_staff_usuarios{$c->[3] // ''}) ? 1 : 0 } ],
+        [ 'consentimientos.dat',         '|', sub { my $c = shift; ($ids_pacientes{$c->[2] // ''} || $ids_staff_usuarios{$c->[3] // ''}) ? 1 : 0 } ],
         [ 'tratamientos.dat',            '|', sub { my $c = shift; $ids_pacientes{$c->[1] // ''} ? 1 : 0 } ],
         [ 'odontogramas.dat',            '|', sub { my $c = shift; $ids_pacientes{$c->[0] // ''} ? 1 : 0 } ],
         [ 'quirofano.dat',               '|', sub { my $c = shift; ($ids_org{$c->[1] // ''} || $ids_pacientes{$c->[2] // ''}) ? 1 : 0 } ],
         [ 'estudios.dat',                '|', sub { my $c = shift; $ids_pacientes{$c->[1] // ''} ? 1 : 0 } ],
         [ 'archivos_pacientes.dat',      '|', sub { my $c = shift; ($ids_org{$c->[2] // ''} || $ids_pacientes{$c->[1] // ''}) ? 1 : 0 } ],
-        [ 'estado_cuenta.dat',           '|', sub { my $c = shift; ($ids_pacientes{$c->[2] // ''} || $ids_usuarios{$c->[9] // ''}) ? 1 : 0 } ],
+        [ 'estado_cuenta.dat',           '|', sub { my $c = shift; ($ids_pacientes{$c->[2] // ''} || $ids_staff_usuarios{$c->[9] // ''}) ? 1 : 0 } ],
         [ 'cotizaciones.dat',            '|', sub { my $c = shift; $ids_pacientes{$c->[1] // ''} ? 1 : 0 } ],
         [ 'folios_recibos_privados.dat', '|', sub { my $c = shift; ($ids_org{$c->[2] // ''} || $ids_pacientes{$c->[5] // ''}) ? 1 : 0 } ],
         [ 'folios_recibos_publicos.dat', '|', sub { my $c = shift; ($ids_org{$c->[2] // ''} || $ids_pacientes{$c->[5] // ''}) ? 1 : 0 } ],

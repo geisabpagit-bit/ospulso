@@ -118,6 +118,10 @@ Todas las tablas planas del nuevo CRM viven exclusivamente bajo **`dat/crm/`** (
 - **Backend (`api/crm_tickets_api.pl`) y Vista (`views/crm_tickets.pl`, `js/crm_tickets.js`)**:
   - Gestión integral de tickets en `dat/crm/crm_tickets.dat` (folio `TKT-`, cliente, suscripción opcional, **8 categorías**: *Acceso*, *Cobro*, *Renovación*, *Cambio de plan*, *Cancelación*, *Facturación*, *Reactivación*, *Consulta general*, prioridad, responsable y 5 estados) con hilo de seguimientos en `dat/crm/crm_ticket_seguimientos.dat` (`SEG-`) y auditoría inmutable.
   - DataTable Server-Side `.crm-saas-table`, filtros por estado/prioridad/cliente, Portal Context Menu, **Drawer mandante plano** con hilo de seguimiento al final, modal de 3 columnas scrollable, borrado auditable (RBAC `D`) y enlace directo desde Expediente 360° y Clientes.
+- **Blindaje Anti-Colisión de Offboarding (`utils/org_offboarding_utils.pl`)**:
+  - Doble barrera inmutable que impide purgar matriz `0`, `#723800`, `#965257` y cuentas globales (`Administrador Global`, `Ejecutivo Ventas`).
+  - Separación estricta entre `Paciente` (clave compuesta `ID|correo`) y `Staff` del tenant (clave compuesta `ID|org|suc|correo`), erradicando la colisión de `ID=1` entre cuentas portal de pacientes y la cuenta `Administrador Global`.
+  - El respaldo de custodia NOM-004 (`dat/backups/offboarding_<id>_<stamp>/`) guarda ahora también copia preventiva de `usuarios.dat` y `negocios.dat`.
 
 ---
 
