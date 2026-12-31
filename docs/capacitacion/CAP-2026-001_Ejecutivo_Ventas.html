@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Operación Integral del CRM SaaS — Perfil Ejecutivo de Ventas — CAP-2026-001</title>
+<style>
+:root {
+    --cap-primary: #0f2542;
+    --cap-secondary: #1e3a5f;
+    --cap-accent: #0284c7;
+    --cap-border-accent: #2b6cb0;
+    --cap-surface-light: #f8fafc;
+    --cap-surface-muted: #f1f5f9;
+    --cap-text-main: #1e293b;
+    --cap-text-muted: #475569;
+}
+@page {
+    size: letter portrait;
+    margin: 26mm 18mm 22mm 18mm;
+    @top-left {
+        content: "GEISABPA PLATAFORMAS DIGITALES DE MÉXICO | FOLIO: CAP-2026-001";
+        font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
+        font-size: 7.8pt;
+        font-weight: 600;
+        color: #1e3a5f;
+        border-bottom: 0.75pt solid #2b6cb0;
+        padding-bottom: 4pt;
+        margin-bottom: 8pt;
+        vertical-align: bottom;
+        width: 100%;
+    }
+    @bottom-center {
+        content: "Sierra Madre Oriental #163, Col. La Pradera, GAM, CDMX | israel.garay@gmail.com | pdigitalesm.com | Página " counter(page) " de " counter(pages) "";
+        font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
+        font-size: 7.2pt;
+        color: #475569;
+        border-top: 0.5pt solid #cbd5e1;
+        padding-top: 4pt;
+        margin-top: 6pt;
+        vertical-align: top;
+    }
+}
+@page :first {
+    @top-left { content: none; border-bottom: none; }
+    @top-center { content: none; border-bottom: none; }
+    @top-right { content: none; border-bottom: none; }
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body {
+    margin: 0;
+    padding: 0;
+    background: var(--cap-surface-muted);
+    color: var(--cap-text-main);
+    font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
+    font-size: 10.5pt;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+}
+.cap-topbar {
+    position: sticky;
+    top: 0;
+    z-index: 50;
+    background: var(--cap-primary);
+    color: #ffffff;
+    padding: 10px 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    border-bottom: 3px solid var(--cap-accent);
+    box-shadow: 0 2px 10px rgba(15, 37, 66, 0.18);
+}
+.cap-topbar-meta {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    font-size: 12px;
+}
+.cap-topbar-badge {
+    background: rgba(255, 255, 255, 0.14);
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    padding: 2px 10px;
+    border-radius: 999px;
+    font-size: 11px;
+    letter-spacing: 0.4px;
+}
+.cap-topbar-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.cap-btn {
+    appearance: none;
+    border: 1px solid rgba(255, 255, 255, 0.35);
+    background: rgba(255, 255, 255, 0.12);
+    color: #ffffff;
+    padding: 6px 14px;
+    border-radius: 999px;
+    font-size: 12px;
+    cursor: pointer;
+    text-decoration: none;
+}
+.cap-btn:hover { background: var(--cap-accent); border-color: var(--cap-accent); }
+.cap-btn-accent { background: var(--cap-accent); border-color: var(--cap-accent); }
+.cap-sheet {
+    max-width: 215.9mm;
+    margin: 22px auto 34px auto;
+    background: #ffffff;
+    padding: 18mm 18mm 16mm 18mm;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    box-shadow: 0 10px 30px rgba(15, 37, 66, 0.08);
+}
+.cap-doc-banner {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    padding-bottom: 10px;
+    margin-bottom: 16px;
+    border-bottom: 2.5px solid var(--cap-primary);
+    gap: 12px;
+    flex-wrap: wrap;
+}
+.cap-doc-org {
+    font-size: 9.5pt;
+    letter-spacing: 0.8px;
+    color: var(--cap-secondary);
+    text-transform: uppercase;
+}
+.cap-doc-folio {
+    font-size: 9pt;
+    color: var(--cap-accent);
+    background: var(--cap-surface-light);
+    border: 1px solid #bae6fd;
+    padding: 2px 10px;
+    border-radius: 4px;
+}
+.cap-h1 {
+    font-size: 19pt;
+    line-height: 1.22;
+    color: var(--cap-primary);
+    margin: 0 0 6px 0;
+    font-weight: 700;
+}
+.cap-subtitle-lead {
+    font-size: 11pt;
+    color: var(--cap-secondary);
+    margin: 0 0 16px 0;
+    text-align: left;
+}
+.cap-h2 {
+    font-size: 13.5pt;
+    color: var(--cap-primary);
+    margin: 22px 0 8px 0;
+    padding-bottom: 4px;
+    border-bottom: 1.5px solid var(--cap-border-accent);
+    page-break-after: avoid;
+    break-after: avoid;
+}
+.cap-h3 {
+    font-size: 11.2pt;
+    color: var(--cap-secondary);
+    margin: 15px 0 6px 0;
+    page-break-after: avoid;
+    break-after: avoid;
+}
+.cap-p {
+    margin: 0 0 10px 0;
+    text-align: justify;
+}
+.cap-ul, .cap-ol {
+    margin: 4px 0 12px 0;
+    padding-left: 20px;
+    text-align: justify;
+}
+.cap-ul li, .cap-ol li { margin-bottom: 5px; }
+.cap-ul-sub {
+    margin: 4px 0 4px 0;
+    padding-left: 18px;
+    list-style-type: circle;
+}
+.cap-callout {
+    margin: 12px 0 14px 0;
+    padding: 10px 14px;
+    background: var(--cap-surface-light);
+    border-left: 4px solid var(--cap-accent);
+    border-radius: 0 6px 6px 0;
+    color: var(--cap-text-main);
+    text-align: justify;
+    font-size: 9.8pt;
+    page-break-inside: avoid;
+    break-inside: avoid;
+}
+.cap-table-wrap {
+    width: 100%;
+    overflow-x: auto;
+    margin: 10px 0 14px 0;
+}
+.cap-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 9.2pt;
+    line-height: 1.42;
+}
+.cap-table thead th {
+    background: var(--cap-primary);
+    color: #ffffff;
+    font-weight: 600;
+    padding: 7px 9px;
+    border: 1px solid var(--cap-primary);
+}
+.cap-table tbody td {
+    padding: 6.5px 9px;
+    border: 1px solid #cbd5e1;
+    vertical-align: top;
+}
+.cap-table tbody tr:nth-child(even) {
+    background: var(--cap-surface-light);
+}
+.cap-table tbody tr {
+    page-break-inside: avoid;
+    break-inside: avoid;
+}
+code {
+    background: var(--cap-surface-muted);
+    color: var(--cap-primary);
+    padding: 1px 5px;
+    border-radius: 3px;
+    font-family: Consolas, 'Courier New', monospace;
+    font-size: 8.8pt;
+}
+a { color: var(--cap-accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+.cap-hr {
+    border: 0;
+    border-top: 1px solid #cbd5e1;
+    margin: 16px 0;
+}
+.cap-spacer { height: 14px; }
+.cap-doc-footer-screen {
+    margin-top: 24px;
+    padding-top: 10px;
+    border-top: 1px solid #cbd5e1;
+    font-size: 8.2pt;
+    color: var(--cap-text-muted);
+    display: flex;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+@media print {
+    body { background: #ffffff; }
+    .no-print { display: none !important; }
+    .cap-sheet {
+        max-width: none;
+        margin: 0;
+        padding: 0;
+        border: none;
+        border-radius: 0;
+        box-shadow: none;
+    }
+    .cap-doc-footer-screen { display: none; }
+}
+@media (max-width: 768px) {
+    .cap-sheet {
+        margin: 10px;
+        padding: 16px;
+    }
+}
+</style>
+</head>
+<body>
+<div class="cap-topbar no-print">
+    <div class="cap-topbar-meta">
+        <strong>GEISABPA PLATAFORMAS DIGITALES DE MÉXICO | FOLIO: CAP-2026-001</strong>
+        <span class="cap-topbar-badge">Perfil: Ejecutivo Ventas</span>
+        <span class="cap-topbar-badge">v1.0 &bull; 31/12/2026</span>
+    </div>
+    <div class="cap-topbar-actions">
+        <button type="button" class="cap-btn cap-btn-accent" onclick="window.print()">Imprimir / Guardar PDF</button>
+    </div>
+</div>
+<main class="cap-sheet" id="capDocSheet">
+    <div class="cap-doc-banner">
+        <div class="cap-doc-org">Manual de Capacitación — GEISABPA Plataformas Digitales de México</div>
+        <div class="cap-doc-folio">FOLIO: CAP-2026-001 &bull; v1.0</div>
+    </div>
+    <h1 id="operación-integral-del-crm-saas-perfil-ejecutivo-de-ventas" class="cap-h1">Operación Integral del CRM SaaS — Perfil Ejecutivo de Ventas</h1>
+<p class="cap-subtitle-lead"><strong>Programa Oficial de Habilitación Comercial, Onboarding Multi-Tenant y Seguimiento Posventa en OSpulso</strong></p>
+<div class="cap-table-wrap"><table class="cap-table"><thead><tr><th style="text-align:left;">Campo</th><th style="text-align:left;">Detalle</th></tr></thead><tbody><tr><td style="text-align:left;"><strong>Código / Folio</strong></td><td style="text-align:left;"><code>CAP-2026-001</code></td></tr><tr><td style="text-align:left;"><strong>Fecha de emisión</strong></td><td style="text-align:left;"><code>31 de diciembre de 2026</code></td></tr><tr><td style="text-align:left;"><strong>Modalidad / Duración</strong></td><td style="text-align:left;"><code>Presencial / En línea / Híbrida — 3 horas</code></td></tr><tr><td style="text-align:left;"><strong>Audiencia objetivo</strong></td><td style="text-align:left;"><code>Ejecutivos de Ventas y Fuerza Comercial OSpulso</code></td></tr><tr><td style="text-align:left;"><strong>Versión</strong></td><td style="text-align:left;"><code>1.0</code></td></tr></tbody></table></div>
+<blockquote class="cap-callout"><strong>Propósito del manual:</strong> Establecer la fuente única de verdad operativa para el perfil <strong>Ejecutivo de Ventas</strong> en OSpulso SaaS, detallando el flujo oficial desde el alta técnica de una nueva organización y la sincronización desacoplada hacia el CRM hasta la administración completa de suscripciones, cobranza, comunicaciones, tickets posventa con adjuntos y reportes gerenciales dentro de sus fronteras RBAC.</blockquote>
+<hr class="cap-hr">
+<h2 id="índice" class="cap-h2">Índice</h2>
+<ol class="cap-ol"><li><a href="#1-introducción-y-objetivos-del-curso">1. Introducción y objetivos del curso</a></li><li><a href="#2-módulo-1-alta-de-organizaciones-blindaje-satélite-y-sincronización-al-crm">2. Módulo 1: Alta de Organizaciones, Blindaje Satélite y Sincronización al CRM</a></li><li><a href="#3-módulo-2-operación-de-los-7-módulos-crm-saas-y-matriz-de-acciones-del-perfil">3. Módulo 2: Operación de los 7 Módulos CRM SaaS y Matriz de Acciones del Perfil</a></li><li><a href="#4-evaluación-práctica-y-cierre">4. Evaluación, práctica y cierre</a></li></ol>
+<hr class="cap-hr">
+<h2 id="1-introducción-y-objetivos-del-curso" class="cap-h2">1. Introducción y objetivos del curso</h2>
+<p class="cap-p">El CRM SaaS de OSpulso opera sobre una arquitectura desacoplada (<code>/dat/crm/</code>) diseñada para proteger la continuidad clínica de las organizaciones en producción mientras dota a la Fuerza de Ventas de trazabilidad comercial 360°, control de cartera, cobranza independiente, comunicación auditable y mesa de soporte bidireccional. Este manual constituye la guía oficial de consulta rápida y entrenamiento para todo <strong>Ejecutivo de Ventas</strong> autorizado en la plataforma.</p>
+<ul class="cap-ul"><li><strong>Objetivo general:</strong> Capacitar al Ejecutivo de Ventas para ejecutar de principio a fin el ciclo comercial y posventa de cada cliente en OSpulso —desde su aprovisionamiento multi-tenant hasta la cobranza, soporte y análisis gerencial— respetando los blindajes de producción y las fronteras de permisos RBAC.</li><li><strong>Competencias a desarrollar:</strong><ul class="cap-ul-sub"><li>Ejecutar correctamente el flujo de 5 pasos: respeto al Tenant Satélite protegido (<code>#723800</code> / <code>#965257</code>), alta en el Configurador SaaS (<code>crm_ventas.pl</code>), habilitación de acceso en <code>login.html</code>, sincronización desacoplada (<code>Sincronizar Tenants</code>) y operación de cartera en el CRM.</li><li>Administrar de manera autónoma suscripciones 1:N, cobranza SaaS aislada, plantillas de comunicación, tickets bidireccionales con adjuntos (imágenes/PDF) y los 10 reportes gerenciales de su cartera.</li><li>Distinguir con precisión qué acciones están permitidas para el rol <strong>Ejecutivo Ventas</strong> y qué operaciones críticas permanecen reservadas exclusivamente al <strong>Administrador Global</strong>.</li></ul></li></ul>
+<hr class="cap-hr">
+<h2 id="2-módulo-1-alta-de-organizaciones-blindaje-satélite-y-sincronización-al-crm" class="cap-h2">2. Módulo 1: Alta de Organizaciones, Blindaje Satélite y Sincronización al CRM</h2>
+<p class="cap-p">Antes de operar cualquier suscripción, cargo o ticket, el Ejecutivo de Ventas debe dominar la frontera entre el núcleo clínico-operativo de las organizaciones (<code>dat/negocios.dat</code>) y la bóveda comercial del CRM (<code>/dat/crm/</code>). Este desacoplamiento garantiza que el trabajo comercial jamás interrumpa la operación clínica diaria de un consultorio o clínica activa.</p>
+<h3 id="21-regla-de-oro-tenant-protegido-de-producción-723800-y-sucursal-965257" class="cap-h3">2.1 Regla de Oro: Tenant Protegido de Producción (<code>#723800</code> y sucursal <code>#965257</code>)</h3>
+<p class="cap-p">En producción existe un cliente estratégico cuya operación clínica se mantiene en <strong>Modo Satélite / Híbrido</strong> para garantizar cero interrupciones. Todo ejecutivo debe conocer y respetar este blindaje inmutable.</p>
+<div class="cap-table-wrap"><table class="cap-table"><thead><tr><th style="text-align:left;">Entidad Protegida</th><th style="text-align:left;">Identificador</th><th style="text-align:left;">Regla Operativa en el CRM</th></tr></thead><tbody><tr><td style="text-align:left;"><strong>Organización Matriz Productiva</strong></td><td style="text-align:left;"><code>#723800</code></td><td style="text-align:left;">«Intocable por Cron, Control de Acceso y Hard Delete. Se gestiona de forma satélite en el CRM.»</td></tr><tr><td style="text-align:left;"><strong>Sucursal Hija Vinculada</strong></td><td style="text-align:left;"><code>#965257</code></td><td style="text-align:left;">«Resuelve automáticamente hacia su matriz <code>#723800</code> en soporte y reportes. Protegida al mismo nivel.»</td></tr><tr><td style="text-align:left;"><strong>Matriz Global de Plataforma</strong></td><td style="text-align:left;"><code>#0</code></td><td style="text-align:left;">«Uso exclusivo interno de plataforma. Prohibida cualquier baja o alteración.»</td></tr></tbody></table></div>
+<blockquote class="cap-callout"><strong>Observación práctica:</strong> El Ejecutivo de Ventas SÍ puede registrar suscripciones, cobranza, comunicaciones y atender tickets de soporte del cliente satélite en <code>/dat/crm/</code>, pero el sistema bloqueará automáticamente cualquier intento de bloqueo de acceso o eliminación destructiva sobre <code>#723800</code> y <code>#965257</code>.</blockquote>
+<h3 id="22-flujo-oficial-de-5-pasos-para-incorporar-un-cliente-nuevo" class="cap-h3">2.2 Flujo Oficial de 5 Pasos para Incorporar un Cliente Nuevo</h3>
+<ol class="cap-ol"><li><strong>Verificar si es Prospecto o Venta Cerrada:</strong> Si el médico o clínica aún está en etapa de prospección y todavía no ingresará a OSpulso, regístralo como <strong>Prospecto</strong> en <strong>Ventas → Clientes y Prospectos</strong> (<code>crm_clientes.pl</code>) para no crear organizaciones vacías en producción. Si ya cerró venta o requiere acceso operativo, pasa directamente al paso 2.</li><li><strong>Registrar la organización en el Configurador SaaS (<code>crm_ventas.pl</code>):</strong> Ingresa a <strong>Ventas → CRM Ventas</strong> (<code>views/crm_ventas.pl</code>), abre el formulario <strong>«Configurador SaaS — Nueva Organización»</strong> y captura datos generales, padrón CLUES/domicilio, naturaleza jurídica, capacidades habilitadas y cuenta de <strong>Administrador Organización</strong> (correo y contraseña inicial).</li><li><strong>Validación de acceso del cliente en <code>login.html</code>:</strong> Al concluir el registro en <code>crm_ventas.pl</code>, la organización queda aprovisionada en <code>dat/negocios.dat</code> y su usuario administrador en <code>dat/usuarios.dat</code>. Previa entrega o validación de correo y credenciales, el cliente ya puede iniciar sesión desde <code>login.html</code> y contará de inmediato con la opción <strong>Soporte / Tickets</strong> en su menú lateral.</li><li><strong>Ejecutar «Sincronizar Tenants» en el CRM (<code>crm_clientes.pl</code>):</strong> Ingresa a <strong>Ventas → Clientes y Prospectos</strong> (<code>views/crm_clientes.pl</code>) y haz clic en el botón <strong>«Sincronizar Tenants»</strong>. El motor lee <code>dat/negocios.dat</code> en modo solo-lectura (<code>IMPORT_READONLY</code>) y copia de forma desacoplada a tus organizaciones nuevas hacia <code>dat/crm/crm_clientes.dat</code> y <code>crm_clientes_perfil.dat</code>, sin duplicar clientes previos ni escribir en <code>dat/negocios.dat</code>.</li><li><strong>Iniciar la operación comercial en los 7 módulos del CRM:</strong> En cuanto el cliente aparece visible en la tabla de <strong>Clientes y Prospectos</strong> con su folio <code>CLI-XXXX</code>, ya está habilitado su <strong>Expediente 360°</strong> y puede gestionarse íntegramente en los módulos de Planes, Suscripciones, Cobranza, Comunicaciones, Atención a Clientes y Reportes.</li></ol>
+<ul class="cap-ul"><li><strong>Buena práctica de prospección:</strong> Complementa tu acercamiento comercial generando presentaciones personalizadas desde <strong>Ventas → Deck Comercial</strong> (<code>crm_ventas.pl?seccion=deck_comercial</code>), que genera paquetes HTML5, PDF y guiones de correo/WhatsApp listos para enviar.</li></ul>
+<hr class="cap-hr">
+<h2 id="3-módulo-2-operación-de-los-7-módulos-crm-saas-y-matriz-de-acciones-del-perfil" class="cap-h2">3. Módulo 2: Operación de los 7 Módulos CRM SaaS y Matriz de Acciones del Perfil</h2>
+<p class="cap-p">Una vez sincronizado el cliente en <strong>Clientes y Prospectos</strong>, el Ejecutivo de Ventas dispone de un ecosistema completo en su menú lateral (<strong>Dashboard CRM</strong> en la raíz + acordeón <strong>Ventas → CRM SaaS</strong>), siempre acotado automáticamente a su propia cartera comercial.</p>
+<h3 id="31-secuencia-operativa-de-los-7-módulos-tablero-diario" class="cap-h3">3.1 Secuencia Operativa de los 7 Módulos + Tablero Diario</h3>
+<div class="cap-table-wrap"><table class="cap-table"><thead><tr><th style="text-align:left;">#</th><th style="text-align:left;">Módulo en Menú</th><th style="text-align:left;">Acción Operativa Principal del Ejecutivo</th><th style="text-align:left;">Evidencia / Resultado Esperado</th></tr></thead><tbody><tr><td style="text-align:left;"><strong>0</strong></td><td style="text-align:left;"><strong>Dashboard CRM</strong></td><td style="text-align:left;">Revisar al inicio del día KPIs de cartera, MRR/ARR y 6 alertas accionables (por vencer, vencidas, cobranza atrasada, tickets abiertos).</td><td style="text-align:left;">«Priorización inmediata de renovaciones y tickets críticos»</td></tr><tr><td style="text-align:left;"><strong>1</strong></td><td style="text-align:left;"><strong>Productos y Planes</strong></td><td style="text-align:left;">Consultar o mantener el catálogo de productos SaaS, periodicidades (Mensual/Trimestral/Anual), precios base y días de gracia predeterminados.</td><td style="text-align:left;">«Folio <code>PRD-XXXX</code> / <code>PLN-XXXX</code> listo para contratar»</td></tr><tr><td style="text-align:left;"><strong>2</strong></td><td style="text-align:left;"><strong>Suscripciones</strong></td><td style="text-align:left;">Contratar 1 o múltiples planes independientes para un cliente (<code>Nueva Suscripción SaaS</code>), renovar, cambiar plan, ajustar gracia/excepción de no-bloqueo, desbloquear acceso SaaS o eliminar una suscripción capturada por error.</td><td style="text-align:left;">«Folio <code>SUB-XXXX</code> con cálculo automático de MRR y estado efectivo»</td></tr><tr><td style="text-align:left;"><strong>3</strong></td><td style="text-align:left;"><strong>Cobranza y Fact.</strong></td><td style="text-align:left;">Emitir cargos manuales o por suscripción, eliminar cargos creados por error, registrar pagos totales o parciales, aplicar saldos a favor, imprimir <strong>Comprobante PDF WYSIWYG</strong> y registrar facturas documentales (UUID/PDF/XML).</td><td style="text-align:left;">«Folio <code>CRG-XXXX</code> / <code>PAG-XXXX</code> conciliado al centavo en <code>/dat/crm/</code>»</td></tr><tr><td style="text-align:left;"><strong>4</strong></td><td style="text-align:left;"><strong>Comunicaciones</strong></td><td style="text-align:left;">Redactar y enviar correos desde las 11 plantillas base (bienvenida, avisos de vencimiento, atraso, confirmación de pago, reactivación) con vista previa WYSIWYG y bitácora aislada.</td><td style="text-align:left;">«Registro <code>COM-XXXX</code> en <code>crm_comunicaciones_log.dat</code>»</td></tr><tr><td style="text-align:left;"><strong>5</strong></td><td style="text-align:left;"><strong>Atención Clientes</strong></td><td style="text-align:left;">Atender tickets internos o levantados por el cliente desde su portal (<strong>Soporte / Tickets</strong>), responder con notificación automática por correo, registrar <strong>Notas internas</strong> (invisibles al cliente) y adjuntar/descargar evidencias (imágenes o PDF, hasta 3 archivos × 5 MB por envío).</td><td style="text-align:left;">«Folio <code>TKT-XXXX</code> con trazabilidad completa y borrado en cascada de adjuntos»</td></tr><tr><td style="text-align:left;"><strong>6</strong></td><td style="text-align:left;"><strong>Reportes Gerenciales</strong></td><td style="text-align:left;">Generar y exportar (Copiar, Excel <code>.xlsx</code>, CSV, PDF o Imprimir) los 10 reportes gerenciales filtrados a su cartera comercial.</td><td style="text-align:left;">«Control exacto de MRR, ARR, Aging, Churn y SLA de tickets»</td></tr><tr><td style="text-align:left;"><strong>7</strong></td><td style="text-align:left;"><strong>Capacitación</strong></td><td style="text-align:left;">Consultar este manual en HTML5 o PDF y ejecutar el botón <strong>Actualizar</strong> para recompilarlo desde su fuente de verdad cada vez que existan mejoras en la plataforma.</td><td style="text-align:left;">«Manual <code>CAP-2026-001</code> siempre vigente y descargable»</td></tr></tbody></table></div>
+<blockquote class="cap-callout"><strong>Observación práctica sobre Tickets y Adjuntos:</strong> Cuando un usuario de una organización levanta un ticket desde su opción lateral <strong>Soporte / Tickets</strong>, el sistema notifica automáticamente por correo y alerta visual tanto al <strong>Administrador Global</strong> como al <strong>Ejecutivo de Ventas asignado</strong>. Las <strong>Notas internas</strong> (y cualquier imagen o PDF adjunto dentro de ellas) jamás se exponen al cliente. Al eliminar un ticket creado por error, el sistema purga automáticamente sus archivos físicos del árbol de la organización (<code>dat/tenants/&lt;ID_ORG&gt;/tickets_adjuntos/&lt;ID_TICKET&gt;/</code>).</blockquote>
+<h3 id="32-matriz-oficial-de-acciones-del-perfil-ejecutivo-ventas-fronteras-rbac" class="cap-h3">3.2 Matriz Oficial de Acciones del Perfil <code>Ejecutivo Ventas</code> (Fronteras RBAC)</h3>
+<div class="cap-table-wrap"><table class="cap-table"><thead><tr><th style="text-align:left;">Capacidad / Operación</th><th style="text-align:center;">Ejecutivo Ventas</th><th style="text-align:center;">Administrador Global</th><th style="text-align:left;">Observación de Seguridad</th></tr></thead><tbody><tr><td style="text-align:left;">Alta de organización en <code>crm_ventas.pl</code> y <code>Sincronizar Tenants</code></td><td style="text-align:center;"><strong>SÍ (Cartera propia)</strong></td><td style="text-align:center;"><strong>SÍ (Global)</strong></td><td style="text-align:left;">Aislamiento estricto por <code>ID_EJECUTIVO</code></td></tr><tr><td style="text-align:left;">Ver <strong>Expediente 360°</strong>, editar cliente y aplicar <strong>Soft Delete</strong> (archivar/restaurar)</td><td style="text-align:center;"><strong>SÍ (Cartera propia)</strong></td><td style="text-align:center;"><strong>SÍ (Global)</strong></td><td style="text-align:left;">Soft Delete nunca borra archivos clínicos</td></tr><tr><td style="text-align:left;">Ejecutar <strong>Hard Delete</strong> definitivo de una organización</td><td style="text-align:center;"><strong>NO</strong></td><td style="text-align:center;"><strong>SÍ (excepto <code>#723800</code>/<code>#965257</code>)</strong></td><td style="text-align:left;">Bloqueado <code>403</code> en API para Ejecutivos</td></tr><tr><td style="text-align:left;">Crear/Renovar/Cambiar Plan/Desbloquear/Eliminar Suscripción (por error)</td><td style="text-align:center;"><strong>SÍ (Cartera propia)</strong></td><td style="text-align:center;"><strong>SÍ (Global)</strong></td><td style="text-align:left;">Toda eliminación exige motivo auditable</td></tr><tr><td style="text-align:left;">Emitir/Eliminar Cargo (por error), registrar Pagos y Comprobante PDF</td><td style="text-align:center;"><strong>SÍ (Cartera propia)</strong></td><td style="text-align:center;"><strong>SÍ (Global)</strong></td><td style="text-align:left;">Cero mezcla con finanzas clínicas CLUE</td></tr><tr><td style="text-align:left;">Atender Tickets, subir adjuntos (3 × 5 MB/envío) y eliminar tickets por error</td><td style="text-align:center;"><strong>SÍ (Cartera propia)</strong></td><td style="text-align:center;"><strong>SÍ (Global)</strong></td><td style="text-align:left;">Purga física automática de adjuntos</td></tr><tr><td style="text-align:left;">Cambiar <code>SYNC_ACCESO_NEGOCIOS</code>, ejecutar Cron real o gestionar Ejecutivos</td><td style="text-align:center;"><strong>NO</strong></td><td style="text-align:center;"><strong>SÍ</strong></td><td style="text-align:left;">Gobernanza exclusiva de plataforma</td></tr></tbody></table></div>
+<hr class="cap-hr">
+<h2 id="4-evaluación-práctica-y-cierre" class="cap-h2">4. Evaluación, práctica y cierre</h2>
+<p class="cap-p">Para validar el dominio operativo del CRM SaaS antes de gestionar clientes productivos, cada Ejecutivo de Ventas deberá completar el siguiente ejercicio guiado en ambiente de pruebas y cumplir los criterios de acreditación.</p>
+<ol class="cap-ol"><li><strong>Ejercicio guiado — Alta y Sincronización:</strong> Registra una clínica de prueba en <code>views/crm_ventas.pl</code> («Configurador SaaS — Nueva Organización»), valida su ingreso en <code>login.html</code> y presiona <strong>«Sincronizar Tenants»</strong> en <code>views/crm_clientes.pl</code> comprobando la asignación de folio <code>CLI-XXXX</code>.</li><li><strong>Ejercicio guiado — Ciclo Comercial Completo:</strong> Asigna una suscripción en <code>views/crm_suscripciones.pl</code>, genera su cargo y registra un pago con emisión de comprobante PDF en <code>views/crm_cobranza.pl</code>, envía un correo de bienvenida desde <code>views/crm_comunicaciones.pl</code> y exporta el reporte <strong>3. Ingresos Cobrados Reales</strong> en <code>views/crm_reportes.pl</code>.</li><li><strong>Ejercicio guiado — Soporte Bidireccional y Anti-Fuga:</strong> Con el usuario de prueba de la clínica, levanta un ticket desde <strong>Soporte / Tickets</strong> adjuntando una imagen o PDF; atiénde el caso desde <code>views/crm_tickets.pl</code> agregando una <strong>Nota interna</strong> y una <strong>Respuesta pública</strong>, y verifica que el cliente solo vea la respuesta pública.</li></ol>
+<ul class="cap-ul"><li><strong>Criterios de acreditación:</strong> Ejecución exitosa al 100% de los 3 ejercicios guiados, comprobación de conciliación en cobranza (saldo <code>$0.00</code> tras pago) y reconocimiento verbal/escrito de las restricciones sobre el Tenant Satélite <code>#723800</code> / <code>#965257</code>.</li><li><strong>Recursos complementarios:</strong> Biblioteca <strong>Deck Comercial</strong> (<code>crm_ventas.pl?seccion=deck_comercial</code>), sección <strong>Capacitación</strong> en el menú lateral (<code>crm_capacitacion.pl</code>) y documentación técnica del producto en <code>docs/03_modules_and_workflows/crm_saas_ventas.md</code>.</li></ul>
+<blockquote class="cap-callout"><strong>Observación operativa:</strong> Este manual es un documento vivo. Cada vez que se incorporen nuevas funcionalidades al CRM SaaS o se habiliten nuevos perfiles de capacitación, utiliza el ícono de acción <strong>Actualizar</strong> dentro de <strong>Ventas → Capacitación</strong> para recompilar al instante las versiones HTML5 y PDF oficiales.</blockquote>
+<div class="cap-spacer"></div>
+<hr class="cap-hr">
+<p class="cap-p">Operación Integral del CRM SaaS — Perfil Ejecutivo de Ventas<br>GEISABPA Plataformas Digitales de México</p>
+    <div class="cap-doc-footer-screen">
+        <span>Sierra Madre Oriental #163, Col. La Pradera, GAM, CDMX | israel.garay@gmail.com | pdigitalesm.com | Página 1 de 1</span>
+        <span>Compilado: 2026-12-31 16:22:16</span>
+    </div>
+</main>
+</body>
+</html>

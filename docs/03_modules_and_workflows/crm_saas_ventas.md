@@ -142,6 +142,13 @@ Todas las tablas planas del nuevo CRM viven exclusivamente bajo **`dat/crm/`** (
     - **Borrado en cascada**: `eliminar_adjuntos_ticket_crm()` purga archivos físicos, subcarpeta `<ID_TICKET>/` y filas índice automáticamente al eliminar un ticket (`api/crm_tickets_api.pl?action=delete`) o al ejecutar Hard Delete de cliente (`api/crm_clientes_api.pl`).
   - Vista construida nativamente bajo el estándar **`Patrón Diamond Finanzas-Compact v1.0`** (`.crm-rep-*`, cabecera 2-Tier redondeada, 4 KPIs, tabla compacta 6 columnas, Drawer plano con respuesta/reapertura inline y modal 3 columnas).
 
+- **Sub-Fase 6E — Biblioteca de Capacitación por Perfil (`views/crm_capacitacion.pl`, `api/capacitacion_api.pl`, `js/crm_capacitacion.js`, `utils/capacitacion_compiler.pm`)**:
+  - Nuevo enlace **Capacitación** en el menú lateral izquierdo bajo **Ventas → CRM SaaS** (`utils/sub_sidebar.pl`, permiso RBAC `crm_capacitacion` para `Ejecutivo Ventas` y `Administrador Global`, bloqueado `403` al resto de roles).
+  - Fuente única de verdad en `docs/capacitacion/` (protegida con `.htaccess` y servida únicamente por proxy autenticado) bajo el estándar editorial **GEISABPA** (YAML Frontmatter + Markdown compilado 1:1 a **HTML5** y **PDF Hoja Carta**, encabezado corriente omitido en portada `first_page_header: false` y pie `Página X de Y`).
+  - Manual inicial publicado: **`CAP-2026-001` — Operación Integral del CRM SaaS — Perfil Ejecutivo de Ventas** (`docs/capacitacion/CAP-2026-001_Ejecutivo_Ventas.{md,html,pdf}`) con flujo completo de 5 pasos, blindaje del Tenant Satélite `#723800`/`#965257`, operación de los 7 módulos CRM y Matriz de Acciones Permitidas vs Restringidas.
+  - **Actualización bajo demanda**: ícono de acción **Actualizar** (`bi-arrow-repeat`) en cada fila que recompila en vivo el HTML5 desde `.md` en el servidor (`action=rebuild`) y regenera/persiste el PDF 1:1 (`action=save_pdf`) con trazabilidad en `crm_auditoria.dat`.
+  - Gobernado por la nueva skill local `.agents/skills/capacitacion-manuales-ospulso/` con plantilla GEISABPA y catálogo progresivo para futuros perfiles (`CAP-2026-001` a `CAP-2026-008`).
+
 ---
 
 ## 10. Roadmap de Fases

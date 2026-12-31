@@ -29,6 +29,7 @@ Antes de editar código o datos, activar el skill técnico correspondiente en `.
 | Ventas SaaS Nivel Básico (SMB Pequeñas) | `venta-ospulso-basico` | Prospección, copy, WhatsApp, correos Anti-SPAM, guiones SPIN, demos y funnels para consultorios dentales o médicos individuales (1 persona) en México |
 | Ventas SaaS Nivel Intermedio (SMB Medianas) | `venta-ospulso-intermedio` | Ventas consultivas B2B, copy, guiones SPIN, demos multi-rol, propuestas y decks para clínicas de 2+ personas (policlínicas, dentales, diagnóstico) en México |
 | Ventas SaaS Nivel Avanzado (Enterprise) | `venta-ospulso-avanzado` | Ventas Enterprise B2B SaaS (OSpulso Diamond), copy C-Level, SPIN multi-stakeholder, propuestas, RFP y demos para hospitales, cadenas y entidades con CLUES |
+| Capacitación y Manuales por Perfil | `capacitacion-manuales-ospulso` | Creación, actualización y compilación HTML5/PDF 1:1 de manuales de capacitación por rol (formato GEISABPA) en `docs/capacitacion/` y módulo `views/crm_capacitacion.pl` |
 
 ## 4. Salvaguardas Base Innegociables
 - Todo script `.pl` editado debe pasar `perl -c <script.pl>` sin errores antes del commit.

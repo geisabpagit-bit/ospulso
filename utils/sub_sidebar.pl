@@ -809,7 +809,7 @@ HTML
     if (( ($is_allowed{crm_ventas} && $role eq 'Ejecutivo Ventas') || ($is_allowed{admin_global} && $role eq 'Administrador Global') ) && !$mostrar_menu_paciente) {
         my %crm_saas_pages = map { $_ => 1 } qw(
             crm_clientes crm_planes crm_suscripciones
-            crm_cobranza crm_comunicaciones crm_tickets crm_reportes crm_config
+            crm_cobranza crm_comunicaciones crm_tickets crm_reportes crm_config crm_capacitacion
         );
         $crm_saas_pages{crm_dashboard} = 1 if $role eq 'Administrador Global';
 
@@ -869,6 +869,7 @@ HTML
             { key => 'crm_comunicaciones', href => 'crm_comunicaciones.pl',            icon => 'bi-envelope-check-fill text-teal',   label => 'Comunicaciones',        badge => '' },
             { key => 'crm_tickets',        href => 'crm_tickets.pl',                     icon => 'bi-life-preserver text-primary',     label => 'Atenci&oacute;n Clientes', badge => $badge_tkts },
             { key => 'crm_reportes',       href => 'crm_reportes.pl',                    icon => 'bi-graph-up-arrow text-secondary',   label => 'Reportes Gerenciales',  badge => '' },
+            { key => 'crm_capacitacion',   href => 'crm_capacitacion.pl',                icon => 'bi-mortarboard-fill text-teal',      label => 'Capacitaci&oacute;n',   badge => '' },
             { key => 'crm_config',         href => 'crm_configuracion.pl',               icon => 'bi-sliders2 text-teal',              label => 'Config. &amp; Cron',    badge => '' },
         );
 

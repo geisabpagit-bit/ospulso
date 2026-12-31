@@ -316,7 +316,7 @@ sub tiene_permiso_modulo {
     }
 
     # Fallback SaaS para Ejecutivo Ventas en crm_ventas y submódulos crm_* cuando exista matriz personalizada local sin fila comercial
-    if ($role eq 'Ejecutivo Ventas' && ($modulo eq 'crm_ventas' || $modulo =~ /^crm_(dashboard|clientes|planes|suscripciones|cobranza|comunicaciones|tickets|reportes|config|acceso)$/)) {
+    if ($role eq 'Ejecutivo Ventas' && ($modulo eq 'crm_ventas' || $modulo =~ /^crm_(dashboard|clientes|planes|suscripciones|cobranza|comunicaciones|tickets|reportes|config|acceso|capacitacion)$/)) {
         if (exists $matriz->{$role} && exists $matriz->{$role}{'crm_ventas'}) {
             return int($matriz->{$role}{'crm_ventas'}{$accion} // 1);
         }
