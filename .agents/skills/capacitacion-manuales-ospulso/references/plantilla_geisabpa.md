@@ -82,6 +82,8 @@ Al finalizar el curso, el participante será capaz de [verbo de acción observab
 * **[Subtema B]:** [Explicación breve + tabla, checklist o flujo.]
 * **Recursos en plataforma asociados:** [Módulo/vista real en OSpulso y tiempo estimado.]
 
+![Descripción clara de la pantalla clave con datos ficticios de demostración](assets/CAP-2026-XXX/01_pantalla_ejemplo.jpg)
+
 ### 3.4 Actividades de aprendizaje
 | Actividad | Modalidad | Instrucciones breves | Entregable / Formato | Tiempo est. |
 | :--- | :--- | :--- | :--- | :---: |

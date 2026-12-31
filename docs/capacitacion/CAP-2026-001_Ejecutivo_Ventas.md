@@ -2,7 +2,7 @@
 title: "Operación Integral del CRM SaaS (Ejecutivo de Ventas) — Manual del Participante"
 subtitle: "Manual de Capacitación — GEISABPA Plataformas Digitales de México"
 folio: "CAP-2026-001"
-version: "2.0"
+version: "2.1"
 date: "31/12/2026"
 perfil: "Ejecutivo Ventas"
 orientation: portrait
@@ -26,7 +26,7 @@ footer_running: "Sierra Madre Oriental #163, Col. La Pradera, GAM, CDMX | israel
 
 # Operación Integral del CRM SaaS (Ejecutivo de Ventas) — Manual del Participante
 **Marca:** OSpulso | **Modalidad:** Formación en línea (Híbrida / Práctica en entorno OSpulso) | **Duración estimada:** 3 horas  
-**Versión:** v2.0 | **Fecha de actualización:** 31/12/2026 | **Alineación de referencia:** Estructura EC0366 (CONOCER)
+**Versión:** v2.1 | **Fecha de actualización:** 31/12/2026 | **Alineación de referencia:** Estructura EC0366 (CONOCER)
 
 ---
 
@@ -91,6 +91,10 @@ Al finalizar el curso, el participante será capaz de ejecutar el ciclo completo
 * `[Tip en campo]` Utiliza **Ventas → Deck Comercial** (`crm_ventas.pl?seccion=deck_comercial`) antes del cierre para entregar presentaciones HTML5/PDF y guiones de correo o WhatsApp sin improvisar precios ni alcances.
 * **Recursos en plataforma asociados:** `views/crm_ventas.pl` (Configurador SaaS y Deck Comercial) y `views/crm_clientes.pl` (Sincronizar Tenants y Expediente 360°) — 20 min.
 
+![Menú lateral de Ventas (CRM Ventas, Deck Comercial y Capacitación) y pantalla principal de CRM Ventas Corporativo para el alta de nuevas organizaciones](assets/CAP-2026-001/01_alta_configurador_saas.jpg)
+
+![Directorio de Clientes y Prospectos CRM mostrando el botón Sincronizar Tenants, KPIs de cartera y tabla unificada](assets/CAP-2026-001/02_clientes_sincronizar_tenants.jpg)
+
 ### 3.4 Actividades de aprendizaje
 
 | Actividad | Modalidad | Instrucciones breves | Entregable / Formato | Tiempo est. |
@@ -135,6 +139,10 @@ Al finalizar el curso, el participante será capaz de ejecutar el ciclo completo
 
 * `[Tip en campo]` Usa el botón **Ir al Expediente 360°** desde cualquier Drawer de Suscripciones o Cobranza para validar en una sola pantalla las pestañas *Suscripciones*, *Cobranza*, *Comunicaciones* y *Atención* antes de llamar al cliente.
 * **Recursos en plataforma asociados:** `views/crm_planes.pl`, `views/crm_suscripciones.pl`, `views/crm_cobranza.pl` y `views/crm_comunicaciones.pl` — 25 min.
+
+![Gestor de Suscripciones SaaS 1:N con cálculo automático de MRR, estados dinámicos y control de acceso desacoplado](assets/CAP-2026-001/03_suscripciones_ciclo_vida.jpg)
+
+![Módulo de Cobranza y Facturación SaaS aislado en /dat/crm/ con conciliación de cargos, pagos y comprobantes PDF](assets/CAP-2026-001/04_cobranza_conciliacion.jpg)
 
 ### 4.4 Actividades de aprendizaje
 
@@ -185,6 +193,8 @@ Al finalizar el curso, el participante será capaz de ejecutar el ciclo completo
 
 * `[Tip en campo]` Al usar **Atención Clientes**, desmarca el interruptor *«Notificar esta respuesta por correo»* solo si ya confirmaste por teléfono con el cliente; al seleccionar **Nota interna**, el interruptor se oculta y desactiva automáticamente.
 * **Recursos en plataforma asociados:** `views/crm_tickets.pl`, `views/soporte_tickets.pl` (sesión de prueba cliente), `views/crm_reportes.pl` y `views/crm_dashboard.pl` — 20 min.
+
+![Mesa de Atención a Clientes (Tickets) mostrando origen Portal, indicador de archivos adjuntos y seguimiento auditable](assets/CAP-2026-001/05_tickets_adjuntos_soporte.jpg)
 
 ### 5.4 Actividades de aprendizaje
 

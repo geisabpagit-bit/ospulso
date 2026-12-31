@@ -164,6 +164,9 @@ if ($action eq 'rebuild') {
     my $res = compilar_manual_html($base);
     _json_out({ status => 'error', message => $res->{error} }, '404 Not Found') unless $res->{ok};
 
+    my $n_inc = $res->{imagenes_incrustadas} // 0;
+    my $n_pur = scalar(@{$res->{imagenes_purgadas} || []});
+
     registrar_auditoria_crm(
         usuario    => $usuario,
         rol        => $role,
@@ -172,18 +175,23 @@ if ($action eq 'rebuild') {
         accion     => 'REBUILD_HTML5',
         motivo     => "Recompilación bajo demanda del manual $base desde fuente Markdown",
         detalle    => {
-            base_name => $base,
-            version   => ($res->{meta}{version} || '1.0'),
-            perfil    => ($res->{meta}{perfil}  || 'General'),
+            base_name            => $base,
+            version              => ($res->{meta}{version} || '1.0'),
+            perfil               => ($res->{meta}{perfil}  || 'General'),
+            imagenes_incrustadas => $n_inc,
+            imagenes_purgadas    => ($res->{imagenes_purgadas} || []),
         },
     );
 
+    my $extra_gc = $n_pur > 0 ? " ($n_pur imagen(es) huérfana(s) sanitizada(s))" : '';
     _json_out({
-        status    => 'success',
-        base_name => $base,
-        meta      => $res->{meta},
-        html      => $res->{html},
-        message   => "Manual HTML5 ($base) recompilado desde su fuente de verdad.",
+        status               => 'success',
+        base_name            => $base,
+        meta                 => $res->{meta},
+        html                 => $res->{html},
+        imagenes_incrustadas => $n_inc,
+        imagenes_purgadas    => ($res->{imagenes_purgadas} || []),
+        message              => "Manual HTML5 ($base) recompilado desde su fuente de verdad$extra_gc.",
     });
 }
 

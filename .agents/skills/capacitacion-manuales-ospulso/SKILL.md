@@ -48,6 +48,21 @@ Respetar íntegramente el Frontmatter YAML institucional y la arquitectura instr
 2. **Trazabilidad EC0366 Real:** Cada actividad del manual debe tener su espejo exacto en OSpulso (mismo nombre de módulo, botón, folio/formato de entrega y criterio de verificación), sin contradicciones entre HTML5, PDF y la plataforma operativa.
 3. **Separación Estricta de Roles Documentales:** Prohibido mezclar claves de respuesta, rúbricas privadas de calificación, tiempos de moderación del tutor ni bitácoras de corrección técnica dentro del **Manual del Participante** (`CAP-2026-XXX`). Si el proyecto requiere guía de evaluación para supervisores/instructores, crear un archivo separado (`GUI-2026-XXX_<Perfil>.md`) de acceso exclusivo a `Administrador Global`.
 
+## 3.5 Estándar Visual de Capturas de Pantalla y Sanitización Cero Basura
+
+1. **Ubicación y Sintaxis Canónica:**
+   - Todas las capturas de un manual se almacenan en `docs/capacitacion/assets/<FOLIO>/` (protegidas por `docs/capacitacion/.htaccess`) usando nombres semánticos numerados (`01_panel_ventas.jpg`, `02_configurador_saas.jpg`, etc.).
+   - Se incrustan en el `.md` en su propia línea con sintaxis Markdown estándar:
+     `![Descripción operativa de la pantalla](assets/CAP-2026-XXX/01_nombre.jpg)`
+   - Al compilar (`utils/capacitacion_compiler.pm`), cada imagen se **incrusta automáticamente en Data URI Base64** dentro del HTML5 (garantizando portabilidad 100% por proxy, offline y en regeneración PDF sin errores de `.htaccess` ni *tainted canvas*) con numeración automática (`Figura 1.`, `Figura 2.`...) y `break-inside: avoid`.
+2. **Criterios de Peso y Calidad Editorial:**
+   - Usar capturas **selectivas** (4 a 8 capturas de alto valor operativo por manual; evitar capturas redundantes).
+   - Resolución normalizada: ancho máximo **`1280 px`**, peso objetivo **`<= 250 KB`** por archivo (JPEG/WEBP/PNG optimizado) para mantener el HTML5 y PDF ágiles (`< 3 MB`).
+3. **Privacidad y Cumplimiento NOM-004 (Cero Datos Reales):**
+   - **Prohibido** capturar datos reales de pacientes, correos/teléfonos privados reales, RFCs reales o información del Tenant Satélite productivo (`#723800` / `#965257`). Toda captura debe generarse sobre **datos ficticios de demostración/QA** o anonimizada antes de guardarse en `docs/capacitacion/assets/<FOLIO>/`.
+4. **Sanitización Automática de Imágenes Huérfanas (Cero Basura):**
+   - Cuando una captura salga de contexto, se renombre o se elimine su referencia en el `.md`, `utils::capacitacion_compiler::compilar_manual_html()` ejecuta automáticamente `sanitizar_assets_manual()` y **elimina físicamente de `docs/capacitacion/assets/<FOLIO>/`** todo archivo de imagen no referenciado en el Markdown vigente, registrando el conteo en `crm_auditoria.dat`.
+
 ## 4. Protocolo de Actualización Bajo Demanda
 
 Cuando el usuario solicite actualizar un manual existente o crear el de un nuevo perfil (ver catálogo en [matriz_perfiles.md](./references/matriz_perfiles.md)):

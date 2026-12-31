@@ -8,6 +8,7 @@ use File::Spec;
 use File::Basename qw(dirname);
 use Cwd qw(abs_path);
 use POSIX qw(strftime);
+use MIME::Base64 qw(encode_base64);
 use Exporter 'import';
 
 our @EXPORT_OK = qw(
@@ -15,6 +16,7 @@ our @EXPORT_OK = qw(
     parsear_manual_md
     renderizar_manual_html5
     compilar_manual_html
+    sanitizar_assets_manual
     listar_manuales_capacitacion
 );
 
@@ -133,18 +135,78 @@ sub _inline_md {
     return $txt;
 }
 
+my %IMG_MIME_MAP = (
+    png  => 'image/png',
+    jpg  => 'image/jpeg',
+    jpeg => 'image/jpeg',
+    webp => 'image/webp',
+);
+
+sub _resolver_y_embeber_figura {
+    my ($alt, $rel_path, $fig_num, $stats) = @_;
+    $alt      //= '';
+    $rel_path //= '';
+    $rel_path =~ s/^\s+|\s+$//g;
+    $rel_path =~ s{\\}{/}g;
+
+    # Validar estrictamente que viva dentro de assets/<FOLIO>/<archivo>.(png|jpg|jpeg|webp)
+    if ($rel_path !~ m{^assets/([A-Za-z0-9._-]+)/([A-Za-z0-9._-]+\.(?:png|jpe?g|webp))$}i) {
+        return '<div class="cap-figure-missing"><strong>Figura ' . $fig_num . '.</strong> Ruta de imagen no permitida: ' . _esc_html($rel_path) . '</div>';
+    }
+    my ($folio_dir, $fname) = ($1, $2);
+    my ($ext) = ($fname =~ /\.([A-Za-z0-9]+)$/);
+    $ext = lc($ext // '');
+    my $mime = $IMG_MIME_MAP{$ext} || 'image/png';
+
+    $stats->{referenciadas}{"$folio_dir/$fname"} = 1 if $stats;
+
+    my $cap_dir  = resolver_capacitacion_dir();
+    my $img_path = File::Spec->catfile($cap_dir, 'assets', $folio_dir, $fname);
+
+    my $fh;
+    unless (-f $img_path && open($fh, '<:raw', $img_path)) {
+        push @{$stats->{faltantes}}, "$folio_dir/$fname" if $stats;
+        return '<figure class="cap-figure cap-figure-missing">'
+            . '<div class="cap-missing-box">Captura pendiente de cargar: <code>' . _esc_html($rel_path) . '</code></div>'
+            . '<figcaption class="cap-figcaption"><strong>Figura ' . $fig_num . '.</strong> ' . _inline_md($alt) . '</figcaption>'
+            . '</figure>';
+    }
+
+    local $/;
+    my $bin = <$fh>;
+    close($fh);
+
+    my $b64 = encode_base64($bin, '');
+    $stats->{incrustadas}++ if $stats;
+
+    my $alt_esc = _esc_html($alt);
+    return '<figure class="cap-figure">'
+        . '<img class="cap-figure-img" src="data:' . $mime . ';base64,' . $b64 . '" alt="' . $alt_esc . '">'
+        . '<figcaption class="cap-figcaption"><strong>Figura ' . $fig_num . '.</strong> ' . _inline_md($alt) . '</figcaption>'
+        . '</figure>';
+}
+
 sub _markdown_a_html {
-    my ($body) = @_;
+    my ($body, $img_stats) = @_;
     my @lines = split /\n/, ($body // '');
     my @html  = ();
     my $i     = 0;
     my $n     = scalar(@lines);
+    my $fig_n = 0;
 
     while ($i < $n) {
         my $ln = $lines[$i];
 
         # Líneas vacías
         if ($ln =~ /^\s*$/) {
+            $i++;
+            next;
+        }
+
+        # Bloque de figura Markdown: ![Pie de figura](assets/CAP-2026-XXX/01_archivo.jpg)
+        if ($ln =~ /^\s*!\[([^\]]*)\]\(([^)]+)\)\s*$/) {
+            $fig_n++;
+            push @html, _resolver_y_embeber_figura($1, $2, $fig_n, $img_stats);
             $i++;
             next;
         }
@@ -280,6 +342,7 @@ sub _markdown_a_html {
                && $lines[$i] !~ /^\s*---+\s*$/
                && $lines[$i] !~ /^\|.*\|$/
                && $lines[$i] !~ /^\s*(?:\d+\.|[*-])\s+/
+               && $lines[$i] !~ /^\s*!\[[^\]]*\]\([^)]+\)\s*$/
                && $lines[$i] !~ /^\s*(?:<br\s*\/?>\s*)+$/i) {
             my $pl = $lines[$i];
             my $hard_br = ($pl =~ s/\s{2,}$//) ? 1 : 0;
@@ -322,7 +385,7 @@ sub parsear_manual_md {
 }
 
 sub renderizar_manual_html5 {
-    my ($parsed) = @_;
+    my ($parsed, $img_stats) = @_;
     return '' unless $parsed && ref($parsed) eq 'HASH';
 
     my $m = $parsed->{meta} || {};
@@ -362,7 +425,7 @@ sub renderizar_manual_html5 {
         : "\@page :first {\n    \@top-left { content: none; border-bottom: none; }\n    \@top-center { content: none; border-bottom: none; }\n    \@top-right { content: none; border-bottom: none; }\n}";
 
     my $built_at      = strftime('%Y-%m-%d %H:%M:%S', localtime());
-    my $body_html     = _markdown_a_html($parsed->{body});
+    my $body_html     = _markdown_a_html($parsed->{body}, $img_stats);
 
     return <<HTML;
 <!DOCTYPE html>
@@ -632,6 +695,45 @@ code {
     line-height: 1.25;
     flex-shrink: 0;
 }
+.cap-figure {
+    margin: 12px 0 16px 0;
+    padding: 8px;
+    background: var(--cap-surface-light);
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    text-align: center;
+    page-break-inside: avoid;
+    break-inside: avoid;
+}
+.cap-figure-img {
+    display: block;
+    margin: 0 auto;
+    max-width: 100%;
+    max-height: 118mm;
+    width: auto;
+    height: auto;
+    border: 1px solid #e2e8f0;
+    border-radius: 4px;
+    box-shadow: 0 2px 8px rgba(15, 37, 66, 0.08);
+}
+.cap-figcaption {
+    margin-top: 7px;
+    font-size: 8.4pt;
+    color: var(--cap-text-muted);
+    text-align: center;
+    line-height: 1.35;
+}
+.cap-figure-missing {
+    border-style: dashed;
+    border-color: #94a3b8;
+}
+.cap-missing-box {
+    padding: 18px 12px;
+    font-size: 8.8pt;
+    color: var(--cap-text-muted);
+    background: var(--cap-surface-muted);
+    border-radius: 4px;
+}
 a { color: var(--cap-accent); text-decoration: none; }
 a:hover { text-decoration: underline; }
 .cap-hr {
@@ -699,12 +801,57 @@ a:hover { text-decoration: underline; }
 HTML
 }
 
+# ------------------------------------------------------------------------------
+# Sanitización Cero Basura: elimina imágenes huérfanas dentro de assets/<FOLIO>/
+# que ya no estén referenciadas en el Markdown vigente del manual.
+# ------------------------------------------------------------------------------
+sub sanitizar_assets_manual {
+    my ($folio, $referenciadas_ref) = @_;
+    $folio //= '';
+    $folio =~ s/[^A-Za-z0-9._-]//g;
+    return [] if $folio eq '';
+
+    my $cap_dir    = resolver_capacitacion_dir();
+    my $assets_abs = abs_path(File::Spec->catdir($cap_dir, 'assets'));
+    my $folio_dir  = File::Spec->catdir($cap_dir, 'assets', $folio);
+    return [] unless $assets_abs && -d $folio_dir;
+
+    my $folio_abs = abs_path($folio_dir) // '';
+    return [] unless $folio_abs ne '' && index($folio_abs, $assets_abs) == 0;
+
+    my %refs = (ref($referenciadas_ref) eq 'HASH') ? %$referenciadas_ref : ();
+    my @purgadas = ();
+
+    if (opendir(my $dh, $folio_abs)) {
+        while (my $entry = readdir($dh)) {
+            next if $entry =~ /^\./;
+            next unless $entry =~ /\.(?:png|jpe?g|webp)$/i;
+            my $rel_key = "$folio/$entry";
+            next if $refs{$rel_key};
+            my $fp = File::Spec->catfile($folio_abs, $entry);
+            if (-f $fp && !-l $fp && unlink($fp)) {
+                push @purgadas, $rel_key;
+            }
+        }
+        closedir($dh);
+    }
+
+    return \@purgadas;
+}
+
 sub compilar_manual_html {
-    my ($base_name) = @_;
+    my ($base_name, %opts) = @_;
     my $parsed = parsear_manual_md($base_name);
     return { ok => 0, error => "No se encontró el archivo fuente ${base_name}.md" } unless $parsed;
 
-    my $html      = renderizar_manual_html5($parsed);
+    my $limpiar = exists $opts{limpiar_huerfanas} ? $opts{limpiar_huerfanas} : 1;
+    my %img_stats = (
+        incrustadas   => 0,
+        faltantes     => [],
+        referenciadas => {},
+    );
+
+    my $html      = renderizar_manual_html5($parsed, \%img_stats);
     my $html_path = File::Spec->catfile(resolver_capacitacion_dir(), "${base_name}.html");
 
     open(my $fh, '>:encoding(UTF-8)', $html_path)
@@ -714,12 +861,20 @@ sub compilar_manual_html {
     flock($fh, LOCK_UN);
     close($fh);
 
+    my $purgadas = [];
+    if ($limpiar && ($parsed->{meta}{folio} // '') ne '') {
+        $purgadas = sanitizar_assets_manual($parsed->{meta}{folio}, $img_stats{referenciadas});
+    }
+
     return {
-        ok        => 1,
-        base_name => $base_name,
-        html_path => $html_path,
-        html      => $html,
-        meta      => $parsed->{meta},
+        ok                  => 1,
+        base_name           => $base_name,
+        html_path           => $html_path,
+        html                => $html,
+        meta                => $parsed->{meta},
+        imagenes_incrustadas => $img_stats{incrustadas},
+        imagenes_faltantes   => $img_stats{faltantes},
+        imagenes_purgadas    => $purgadas,
     };
 }
 
