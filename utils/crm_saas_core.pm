@@ -6,7 +6,7 @@ use utf8;
 use Fcntl qw(:flock);
 use File::Spec;
 use File::Basename qw(dirname);
-use File::Path qw(make_path);
+use File::Path qw(make_path remove_tree);
 use Cwd qw(abs_path);
 use Time::Local qw(timelocal);
 use POSIX qw(strftime);
@@ -44,6 +44,13 @@ our @EXPORT_OK = qw(
     contar_tickets_activos_tenant
     obtener_correo_usuario_readonly
     notificar_ticket_crm
+    resolver_dir_adjuntos_ticket
+    validar_adjuntos_ticket_crm
+    persistir_adjuntos_ticket_crm
+    guardar_adjuntos_ticket_crm
+    listar_adjuntos_ticket_crm
+    resolver_archivo_adjunto_ticket
+    eliminar_adjuntos_ticket_crm
 );
 
 # ==============================================================================
@@ -71,6 +78,7 @@ my %ESQUEMA_TABLAS = (
     'crm_comunicaciones_log.dat'  => [qw(ID_LOG ID_CLIENTE ID_SUSCRIPCION CLAVE_PLANTILLA DESTINATARIO ASUNTO CANAL ESTADO_ENVIO PROVEEDOR_ID ERROR_DETALLE USUARIO_PROCESO FECHA_HORA)],
     'crm_tickets.dat'             => [qw(ID_TICKET ID_CLIENTE ID_SUSCRIPCION CATEGORIA PRIORIDAD RESPONSABLE ESTADO ASUNTO DESCRIPCION FECHA_APERTURA FECHA_CIERRE ULTIMA_ACTUALIZACION ORIGEN REPORTADO_POR_ID REPORTADO_POR_NOMBRE REPORTADO_POR_CORREO)],
     'crm_ticket_seguimientos.dat' => [qw(ID_SEG ID_TICKET TIPO MENSAJE USUARIO FECHA_HORA)],
+    'crm_ticket_adjuntos.dat'     => [qw(ID_ADJUNTO ID_TICKET ID_SEGUIMIENTO ID_CLIENTE ID_ORG_MATRIZ NOMBRE_ORIGINAL NOMBRE_FISICO MIME_TYPE TAMANO_BYTES ES_INTERNO SUBIDO_POR_ROL SUBIDO_POR_NOMBRE FECHA_SUBIDA)],
     'crm_auditoria.dat'           => [qw(ID_AUDIT FECHA_HORA USUARIO ROL ENTIDAD ID_ENTIDAD ACCION MOTIVO DETALLE_JSON)],
     'crm_config.dat'              => [qw(CLAVE VALOR DESCRIPCION ACTUALIZADO_POR FECHA_ACTUALIZACION)],
     'crm_access_log.dat'          => [qw(ID_ACCESO ID_SUSCRIPCION ID_CLIENTE ID_ORG_SAAS OPERACION MOTIVO ESTADO_EJECUCION RESULTADO_TECNICO USUARIO FECHA_SOLICITUD FECHA_CONFIRMACION)],
@@ -1106,6 +1114,323 @@ sub notificar_ticket_crm {
     return {
         total_notificados => scalar(@resultados),
         destinatarios     => \@resultados,
+    };
+}
+
+# ------------------------------------------------------------------------------
+# Adjuntos de Tickets de Soporte (Imágenes JPG/PNG/WEBP y PDF, máx. 3 x 5 MB)
+# Almacenamiento físico en dat/tenants/<ID_ORG_MATRIZ>/tickets_adjuntos/<ID_TICKET>/
+# ------------------------------------------------------------------------------
+my %ADJ_ALLOWED_MIME = (
+    jpg  => 'image/jpeg',
+    jpeg => 'image/jpeg',
+    png  => 'image/png',
+    webp => 'image/webp',
+    pdf  => 'application/pdf',
+);
+
+sub _asegurar_htaccess_privado {
+    my ($dir) = @_;
+    return unless defined $dir && -d $dir;
+    my $hta = File::Spec->catfile($dir, '.htaccess');
+    return if -e $hta;
+    if (open(my $fh, '>:encoding(UTF-8)', $hta)) {
+        print $fh "Order deny,allow\nDeny from all\n<IfModule mod_authz_core.c>\nRequire all denied\n</IfModule>\n";
+        close($fh);
+    }
+}
+
+sub _validar_magic_bytes_adjunto {
+    my ($ext, $bytes) = @_;
+    return 0 unless defined $bytes && length($bytes) >= 4;
+    return (substr($bytes, 0, 5) eq '%PDF-') ? 1 : 0 if $ext eq 'pdf';
+    return (length($bytes) >= 8 && substr($bytes, 0, 8) eq "\x89PNG\r\n\x1a\n") ? 1 : 0 if $ext eq 'png';
+    return (substr($bytes, 0, 3) eq "\xFF\xD8\xFF") ? 1 : 0 if $ext eq 'jpg' || $ext eq 'jpeg';
+    return (length($bytes) >= 12 && substr($bytes, 0, 4) eq 'RIFF' && substr($bytes, 8, 4) eq 'WEBP') ? 1 : 0 if $ext eq 'webp';
+    return 0;
+}
+
+sub resolver_dir_adjuntos_ticket {
+    my ($id_org_matriz, $id_cliente, $id_ticket, $crear) = @_;
+    $id_org_matriz //= ''; $id_org_matriz =~ s/[^A-Za-z0-9_-]//g;
+    $id_cliente    //= ''; $id_cliente    =~ s/[^A-Za-z0-9_-]//g;
+    $id_ticket     //= ''; $id_ticket     =~ s/[^A-Za-z0-9_-]//g;
+    return '' if $id_ticket eq '';
+
+    my $dat_dir = File::Spec->catdir(_root_dir(), 'dat');
+    my ($base_priv, $target_dir);
+
+    if ($id_org_matriz ne '' && $id_org_matriz ne '0') {
+        my $tenants_root = File::Spec->catdir($dat_dir, 'tenants');
+        $base_priv       = File::Spec->catdir($tenants_root, $id_org_matriz, 'tickets_adjuntos');
+        $target_dir      = File::Spec->catdir($base_priv, $id_ticket);
+        if ($crear) {
+            make_path($tenants_root) unless -d $tenants_root;
+            _asegurar_htaccess_privado($tenants_root);
+            make_path($target_dir) unless -d $target_dir;
+            _asegurar_htaccess_privado($base_priv);
+        }
+    } else {
+        my $cli_seg = $id_cliente ne '' ? $id_cliente : 'SIN_CLIENTE';
+        $base_priv  = File::Spec->catdir(resolver_crm_dat_dir(), 'adjuntos', 'tickets', $cli_seg);
+        $target_dir = File::Spec->catdir($base_priv, $id_ticket);
+        if ($crear) {
+            make_path($target_dir) unless -d $target_dir;
+            _asegurar_htaccess_privado(File::Spec->catdir(resolver_crm_dat_dir(), 'adjuntos'));
+        }
+    }
+
+    return $target_dir;
+}
+
+sub validar_adjuntos_ticket_crm {
+    my (%args) = @_;
+    my $q            = $args{q};
+    my $max_archivos = $args{max_archivos} || 3;
+    my $max_bytes    = $args{max_bytes}    || (5 * 1024 * 1024);
+    my $field_names  = $args{field_names}  || [ 'adjuntos', 'adjuntos[]', 'archivos', 'archivos[]' ];
+
+    return { ok => 1, preparados => [], total => 0 } unless $q;
+
+    my @handles     = ();
+    my @nombres_raw = ();
+    my %seen_fh     = ();
+    for my $fld (@$field_names) {
+        my @f_names   = $q->multi_param($fld);
+        my @f_handles = $q->upload($fld);
+        next unless @f_handles;
+        for my $i (0 .. $#f_handles) {
+            my $fh = $f_handles[$i];
+            next unless defined $fh;
+            my $key = "$fh";
+            next if $seen_fh{$key};
+            $seen_fh{$key} = 1;
+            push @handles, $fh;
+            push @nombres_raw, (defined $f_names[$i] ? "$f_names[$i]" : 'adjunto');
+        }
+    }
+
+    return { ok => 1, preparados => [], total => 0 } unless @handles;
+
+    if (scalar(@handles) > $max_archivos) {
+        return {
+            ok    => 0,
+            error => "Solo se permiten hasta $max_archivos archivos por envío (recibidos: " . scalar(@handles) . ").",
+        };
+    }
+
+    my @preparados = ();
+    for my $idx (0 .. $#handles) {
+        my $fh_up = $handles[$idx];
+        my $orig  = $nombres_raw[$idx] // 'archivo';
+        $orig =~ s{^.*[/\\]}{}g;
+        $orig =~ s/[\r\n\|<>:"\*\?]+/ /g;
+        $orig =~ s/^\s+|\s+$//g;
+        $orig ||= 'archivo';
+
+        my ($ext) = ($orig =~ /\.([A-Za-z0-9]+)$/);
+        $ext = lc($ext // '');
+        unless ($ext ne '' && exists $ADJ_ALLOWED_MIME{$ext}) {
+            return {
+                ok    => 0,
+                error => "Archivo '$orig' no permitido. Solo se aceptan imágenes (JPG, PNG, WEBP) y PDF.",
+            };
+        }
+
+        my $bytes_data = '';
+        my $chunk;
+        my $total_len = 0;
+        eval { binmode $fh_up, ':raw'; };
+        while (my $n = read($fh_up, $chunk, 65536)) {
+            $total_len += $n;
+            if ($total_len > $max_bytes) {
+                my $mb = sprintf('%.0f', $max_bytes / (1024 * 1024));
+                return {
+                    ok    => 0,
+                    error => "El archivo '$orig' excede el tamaño máximo permitido de ${mb} MB.",
+                };
+            }
+            $bytes_data .= $chunk;
+        }
+
+        if ($total_len == 0) {
+            return { ok => 0, error => "El archivo '$orig' está vacío (0 bytes)." };
+        }
+        unless (_validar_magic_bytes_adjunto($ext, $bytes_data)) {
+            return {
+                ok    => 0,
+                error => "El contenido binario de '$orig' no corresponde a un archivo $ext válido.",
+            };
+        }
+
+        push @preparados, {
+            orig  => $orig,
+            ext   => $ext,
+            mime  => $ADJ_ALLOWED_MIME{$ext},
+            size  => $total_len,
+            bytes => $bytes_data,
+        };
+    }
+
+    return { ok => 1, preparados => \@preparados, total => scalar(@preparados) };
+}
+
+sub persistir_adjuntos_ticket_crm {
+    my (%args) = @_;
+    asegurar_repositorio_crm();
+
+    my $preparados    = $args{preparados} || [];
+    return { ok => 1, guardados => [], total => 0 } unless ref($preparados) eq 'ARRAY' && @$preparados;
+
+    my $id_ticket     = $args{id_ticket} // '';
+    my $id_seg        = $args{id_seguimiento} // '';
+    my $id_cliente    = $args{id_cliente} // '';
+    my $id_org_matriz = $args{id_org_matriz} // '';
+    my $es_interno    = $args{es_interno} ? 1 : 0;
+    my $subido_rol    = $args{subido_por_rol} // '';
+    my $subido_nombre = $args{subido_por_nombre} // 'Usuario';
+
+    my $dest_dir = resolver_dir_adjuntos_ticket($id_org_matriz, $id_cliente, $id_ticket, 1);
+    return { ok => 0, error => 'No fue posible resolver el directorio de adjuntos de la organización.' }
+        unless $dest_dir ne '' && -d $dest_dir;
+
+    my $ahora     = _ahora_iso();
+    my @guardados = ();
+    for my $item (@$preparados) {
+        my $id_adj  = siguiente_folio_crm('ADJ', 5);
+        my $fisico  = "${id_adj}.$item->{ext}";
+        my $dest_fp = File::Spec->catfile($dest_dir, $fisico);
+
+        open(my $out, '>:raw', $dest_fp) or return {
+            ok    => 0,
+            error => "No se pudo escribir el archivo '$item->{orig}' en disco.",
+        };
+        flock($out, LOCK_EX);
+        print $out $item->{bytes};
+        flock($out, LOCK_UN);
+        close($out);
+
+        guardar_crm_fila('crm_ticket_adjuntos.dat', [
+            $id_adj,
+            $id_ticket,
+            $id_seg,
+            $id_cliente,
+            $id_org_matriz,
+            $item->{orig},
+            $fisico,
+            $item->{mime},
+            $item->{size},
+            $es_interno,
+            $subido_rol,
+            $subido_nombre,
+            $ahora,
+        ]);
+
+        push @guardados, {
+            ID_ADJUNTO      => $id_adj,
+            ID_SEGUIMIENTO  => $id_seg,
+            NOMBRE_ORIGINAL => $item->{orig},
+            MIME_TYPE       => $item->{mime},
+            TAMANO_BYTES    => $item->{size},
+            ES_INTERNO      => $es_interno,
+            FECHA_SUBIDA    => $ahora,
+        };
+    }
+
+    return { ok => 1, guardados => \@guardados, total => scalar(@guardados) };
+}
+
+sub guardar_adjuntos_ticket_crm {
+    my (%args) = @_;
+    my $val = validar_adjuntos_ticket_crm(%args);
+    return $val unless $val->{ok};
+    return persistir_adjuntos_ticket_crm(%args, preparados => $val->{preparados});
+}
+
+sub listar_adjuntos_ticket_crm {
+    my ($id_ticket, $incluir_internos) = @_;
+    $id_ticket //= '';
+    return [] if $id_ticket eq '';
+    my $all = leer_crm_tabla_hashes('crm_ticket_adjuntos.dat');
+    my @out = ();
+    for my $a (@$all) {
+        next unless ($a->{ID_TICKET} // '') eq $id_ticket;
+        next if !$incluir_internos && ($a->{ES_INTERNO} // '0') eq '1';
+        push @out, $a;
+    }
+    return \@out;
+}
+
+sub resolver_archivo_adjunto_ticket {
+    my ($adj) = @_;
+    return '' unless $adj && ref($adj) eq 'HASH';
+    my $fisico = $adj->{NOMBRE_FISICO} // '';
+    $fisico =~ s{[^A-Za-z0-9._\-]}{}g;
+    return '' if $fisico eq '' || $fisico =~ /^\./;
+
+    my $dir = resolver_dir_adjuntos_ticket(
+        $adj->{ID_ORG_MATRIZ} // '',
+        $adj->{ID_CLIENTE}    // '',
+        $adj->{ID_TICKET}     // '',
+        0
+    );
+    return '' if $dir eq '';
+    my $fp = File::Spec->catfile($dir, $fisico);
+    return (-f $fp) ? $fp : '';
+}
+
+sub eliminar_adjuntos_ticket_crm {
+    my ($id_ticket) = @_;
+    $id_ticket //= '';
+    $id_ticket =~ s/[^A-Za-z0-9_-]//g;
+    return { archivos_eliminados => 0, carpetas_eliminadas => 0 } if $id_ticket eq '';
+
+    my $rows = leer_crm_tabla('crm_ticket_adjuntos.dat');
+    my @kept = ();
+    my %dirs_a_limpiar = ();
+    my $archivos_del   = 0;
+    my $carpetas_del   = 0;
+
+    for my $r (@$rows) {
+        if (($r->[1] // '') eq $id_ticket) {
+            my $id_cli = $r->[3] // '';
+            my $id_org = $r->[4] // '';
+            my $fisico = $r->[6] // '';
+            $fisico =~ s{[^A-Za-z0-9._\-]}{}g;
+
+            my $dir = resolver_dir_adjuntos_ticket($id_org, $id_cli, $id_ticket, 0);
+            if ($dir ne '') {
+                $dirs_a_limpiar{$dir} = 1;
+                if ($fisico ne '') {
+                    my $fp = File::Spec->catfile($dir, $fisico);
+                    if (-f $fp && unlink($fp)) {
+                        $archivos_del++;
+                    }
+                }
+            }
+            next;
+        }
+        push @kept, $r;
+    }
+
+    if (scalar(@kept) != scalar(@$rows)) {
+        reescribir_crm_tabla('crm_ticket_adjuntos.dat', \@kept);
+    }
+
+    # También limpiar carpeta del ticket aunque hubiera quedado vacía o con residuos
+    my $dat_root = abs_path(File::Spec->catdir(_root_dir(), 'dat'));
+    for my $dir (keys %dirs_a_limpiar) {
+        next unless -d $dir;
+        my $abs_d = abs_path($dir) // '';
+        next unless $dat_root && $abs_d ne '' && index($abs_d, $dat_root) == 0;
+        next unless $abs_d =~ m{[/\\](?:tickets_adjuntos|adjuntos[/\\]tickets)[/\\]}i;
+        my $removed = remove_tree($abs_d);
+        $carpetas_del++ if $removed && !-d $abs_d;
+    }
+
+    return {
+        archivos_eliminados => $archivos_del,
+        carpetas_eliminadas => $carpetas_del,
     };
 }
 

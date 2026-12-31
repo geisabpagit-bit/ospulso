@@ -22,6 +22,11 @@
     var rowsCache     = [];
     var currentTkt    = null;
     var meta          = { categorias: [], clientes: [], suscripciones: [], usuario_actual: '' };
+    var tktNewFiles   = [];
+    var fuFiles       = [];
+    var MAX_FILES     = 3;
+    var MAX_BYTES     = 5 * 1024 * 1024;
+    var ALLOWED_EXT   = { jpg: 1, jpeg: 1, png: 1, webp: 1, pdf: 1 };
 
     function esc(v) {
         return String(v == null ? '' : v)
@@ -30,6 +35,94 @@
             .replace(/>/g, '&gt;')
             .replace(/"/g, '&quot;')
             .replace(/'/g, '&#39;');
+    }
+
+    function fmtBytes(b) {
+        var n = Number(b || 0);
+        if (n >= 1024 * 1024) return (n / (1024 * 1024)).toFixed(2) + ' MB';
+        if (n >= 1024) return Math.round(n / 1024) + ' KB';
+        return n + ' B';
+    }
+
+    function extOf(name) {
+        var m = String(name || '').toLowerCase().match(/\.([a-z0-9]+)$/);
+        return m ? m[1] : '';
+    }
+
+    function addFilesToQueue(queue, fileList) {
+        var errs = [];
+        Array.prototype.forEach.call(fileList || [], function (f) {
+            if (!f) return;
+            if (queue.length >= MAX_FILES) {
+                errs.push('Límite máximo de ' + MAX_FILES + ' archivos por envío.');
+                return;
+            }
+            var ext = extOf(f.name);
+            if (!ALLOWED_EXT[ext]) {
+                errs.push(f.name + ': formato no permitido (solo JPG, PNG, WEBP o PDF).');
+                return;
+            }
+            if (f.size <= 0) {
+                errs.push(f.name + ': archivo vacío.');
+                return;
+            }
+            if (f.size > MAX_BYTES) {
+                errs.push(f.name + ': excede el máximo de 5 MB (' + fmtBytes(f.size) + ').');
+                return;
+            }
+            queue.push(f);
+        });
+        if (errs.length) {
+            Swal.fire('Validación de archivos', errs.join('\n'), 'warning');
+        }
+    }
+
+    function renderFileQueue(queue, previewEl, countEl, removeCls) {
+        if (countEl) countEl.textContent = queue.length + ' / ' + MAX_FILES;
+        if (!previewEl) return;
+        if (!queue.length) {
+            previewEl.innerHTML = '';
+            previewEl.classList.add('d-none');
+            return;
+        }
+        previewEl.classList.remove('d-none');
+        previewEl.innerHTML = queue.map(function (f, i) {
+            var isPdf = extOf(f.name) === 'pdf';
+            var ico = isPdf ? 'bi-file-earmark-pdf text-danger' : 'bi-file-earmark-image text-teal';
+            return '<div class="crm-adj-chip">'
+                + '<div class="crm-adj-chip-info">'
+                + '  <i class="bi ' + ico + '"></i>'
+                + '  <span class="crm-adj-chip-name" title="' + esc(f.name) + '">' + esc(f.name) + '</span>'
+                + '  <span class="crm-adj-chip-size">' + esc(fmtBytes(f.size)) + '</span>'
+                + '</div>'
+                + '<div class="crm-adj-chip-actions">'
+                + '  <button type="button" class="crm-adj-icon-btn is-danger ' + removeCls + '" data-idx="' + i + '" title="Quitar"><i class="bi bi-x-lg"></i></button>'
+                + '</div>'
+                + '</div>';
+        }).join('');
+    }
+
+    function renderAdjuntosGuardados(list) {
+        if (!list || !list.length) return '';
+        return '<div class="crm-adj-list">' + list.map(function (a) {
+            var isPdf = String(a.MIME_TYPE || '').indexOf('pdf') !== -1;
+            var ico   = isPdf ? 'bi-file-earmark-pdf text-danger' : 'bi-file-earmark-image text-teal';
+            var tagI  = String(a.ES_INTERNO || '0') === '1' ? ' <span class="crm-rep-badge crm-rep-badge-warn">Interno</span>' : '';
+            var urlV  = API_URL + '?action=view_attachment&id_adjunto=' + encodeURIComponent(a.ID_ADJUNTO);
+            var urlD  = urlV + '&download=1';
+            return '<div class="crm-adj-chip">'
+                + '<div class="crm-adj-chip-info">'
+                + '  <i class="bi ' + ico + '"></i>'
+                + '  <span class="crm-adj-chip-name" title="' + esc(a.NOMBRE_ORIGINAL) + '">' + esc(a.NOMBRE_ORIGINAL) + '</span>'
+                + tagI
+                + '  <span class="crm-adj-chip-size">' + esc(fmtBytes(a.TAMANO_BYTES)) + '</span>'
+                + '</div>'
+                + '<div class="crm-adj-chip-actions">'
+                + '  <a href="' + urlV + '" target="_blank" rel="noopener" class="crm-adj-icon-btn is-teal" title="Ver archivo"><i class="bi bi-eye"></i></a>'
+                + '  <a href="' + urlD + '" class="crm-adj-icon-btn" title="Descargar"><i class="bi bi-download"></i></a>'
+                + '</div>'
+                + '</div>';
+        }).join('') + '</div>';
     }
 
     function badgeHtml(b, fallback) {
@@ -92,6 +185,10 @@
         }
         var form = document.getElementById('formCrmTicket');
         form.reset();
+        tktNewFiles = [];
+        renderFileQueue(tktNewFiles, document.getElementById('tkt_adj_preview'), document.getElementById('tkt_adj_count'), 'js-rm-tkt-new-file');
+        var adjWrap = document.getElementById('tkt_adj_wrap');
+        if (adjWrap) adjWrap.classList.toggle('d-none', !!tkt);
         document.getElementById('tkt_id').value = tkt ? tkt.ID_TICKET : '';
         document.getElementById('modalTktTitulo').textContent = tkt ? ('Editar Ticket ' + tkt.ID_TICKET) : 'Nuevo Ticket de Atención';
 
@@ -126,6 +223,8 @@
         if (!CAN_UPDATE || !tkt) return;
         var form = document.getElementById('formTicketFollowup');
         form.reset();
+        fuFiles = [];
+        renderFileQueue(fuFiles, document.getElementById('fu_adj_preview'), document.getElementById('fu_adj_count'), 'js-rm-fu-file');
         document.getElementById('fu_id_ticket').value = tkt.ID_TICKET;
         document.getElementById('fu_subtitle').textContent = tkt.ID_TICKET + ' • ' + tkt.ASUNTO;
         syncFollowupNotifyToggle();
@@ -163,8 +262,13 @@
     }
 
     function eliminarTicket(tkt) {
+        var nAdj = Number(tkt.ADJUNTO_COUNT || 0);
+        var txtAdj = nAdj > 0
+            ? ('Se eliminarán permanentemente el ticket, su hilo y ' + nAdj + ' archivo(s) adjunto(s) físicos de la organización.')
+            : 'Se eliminarán permanentemente el ticket y su hilo de seguimiento.';
         Swal.fire({
             title: '¿Eliminar ticket ' + tkt.ID_TICKET + '?',
+            text: txtAdj,
             input: 'text',
             inputLabel: 'Motivo obligatorio de eliminación (Auditable) *',
             inputPlaceholder: 'Ej: Ticket duplicado o creado por error',
@@ -254,19 +358,37 @@
                     btns += '<button type="button" class="crm-drw-btn crm-drw-btn-danger crm-drw-btn-full js-drw-del"><i class="bi bi-trash3"></i><span>Eliminar Ticket</span></button>';
                 }
 
+                var adjList  = res.adjuntos || [];
+                var adjBySeg = {};
+                adjList.forEach(function (a) {
+                    var k = a.ID_SEGUIMIENTO || '__NONE__';
+                    if (!adjBySeg[k]) adjBySeg[k] = [];
+                    adjBySeg[k].push(a);
+                });
+                t.ADJUNTO_COUNT = adjList.length;
+
                 var segHtml = (res.seguimientos && res.seguimientos.length)
                     ? '<div class="crm-timeline">' + res.seguimientos.map(function (s) {
                         var esInt = String(s.TIPO || '').toLowerCase() === 'nota interna';
                         var tagInt = esInt ? ' <span class="crm-rep-badge crm-rep-badge-warn">Interna</span>' : '';
+                        var segAdjs = adjBySeg[s.ID_SEG] || [];
                         return '<div class="crm-timeline-item">'
                             + '<div class="d-flex justify-content-between align-items-baseline gap-2 small">'
                             + '  <span class="text-navy fw-medium">' + esc(s.TIPO) + tagInt + '</span>'
                             + '  <span class="text-muted font-monospace">' + esc(s.FECHA_HORA) + '</span>'
                             + '</div>'
                             + '<div class="small text-secondary mt-1">' + esc(s.MENSAJE) + '</div>'
+                            + renderAdjuntosGuardados(segAdjs)
                             + '<div class="small text-muted mt-1">' + esc(s.USUARIO) + '</div></div>';
                     }).join('') + '</div>'
                     : '<div class="small text-muted">Sin seguimientos registrados.</div>';
+
+                var adjResumenCard = adjList.length
+                    ? '<div class="crm-drawer-card">'
+                        + '<div class="crm-drawer-section-title"><i class="bi bi-paperclip text-teal"></i><span>Archivos Adjuntos (' + adjList.length + ')</span></div>'
+                        + renderAdjuntosGuardados(adjList)
+                        + '</div>'
+                    : '';
 
                 var esPortal = String(t.ORIGEN || '') === 'PORTAL_CLIENTE';
                 var repInfo  = t.REPORTADO_POR_NOMBRE
@@ -290,6 +412,7 @@
                     + '  </div>'
                     + '  <div class="mt-2 pt-2 border-top small text-secondary">' + esc(t.DESCRIPCION) + '</div>'
                     + '</div>'
+                    + adjResumenCard
                     + '<div class="crm-drawer-card">'
                     + '  <div class="crm-drawer-section-title"><i class="bi bi-sliders text-teal"></i><span>Acciones del Ticket</span></div>'
                     + '  <div class="crm-drawer-actions-grid">' + btns + '</div>'
@@ -365,7 +488,10 @@
                         if (String(row.ORIGEN || '') === 'PORTAL_CLIENTE') {
                             sub += ' &bull; Portal' + (row.REPORTADO_POR_NOMBRE ? ' (' + esc(row.REPORTADO_POR_NOMBRE) + ')' : '');
                         }
-                        return '<div class="crm-rep-stack"><span class="crm-rep-primary">' + esc(d) + '</span><span class="crm-rep-secondary">' + sub + '</span></div>';
+                        var clip = (Number(row.ADJUNTO_COUNT || 0) > 0)
+                            ? ' <span class="crm-adj-clip-pill" title="Archivos adjuntos"><i class="bi bi-paperclip"></i>' + Number(row.ADJUNTO_COUNT) + '</span>'
+                            : '';
+                        return '<div class="crm-rep-stack"><span class="crm-rep-primary">' + esc(d) + clip + '</span><span class="crm-rep-secondary">' + sub + '</span></div>';
                     }
                 },
                 {
@@ -438,13 +564,44 @@
         document.getElementById('tkt_cliente')?.addEventListener('change', function () { populateSubs(this.value, ''); });
         document.getElementById('fu_tipo')?.addEventListener('change', syncFollowupNotifyToggle);
 
+        document.getElementById('tkt_adjuntos')?.addEventListener('change', function () {
+            addFilesToQueue(tktNewFiles, this.files);
+            this.value = '';
+            renderFileQueue(tktNewFiles, document.getElementById('tkt_adj_preview'), document.getElementById('tkt_adj_count'), 'js-rm-tkt-new-file');
+        });
+        document.getElementById('tkt_adj_preview')?.addEventListener('click', function (ev) {
+            var rm = ev.target.closest('.js-rm-tkt-new-file');
+            if (!rm) return;
+            var idx = parseInt(rm.getAttribute('data-idx'), 10);
+            if (!isNaN(idx)) tktNewFiles.splice(idx, 1);
+            renderFileQueue(tktNewFiles, document.getElementById('tkt_adj_preview'), document.getElementById('tkt_adj_count'), 'js-rm-tkt-new-file');
+        });
+
+        document.getElementById('fu_adjuntos')?.addEventListener('change', function () {
+            addFilesToQueue(fuFiles, this.files);
+            this.value = '';
+            renderFileQueue(fuFiles, document.getElementById('fu_adj_preview'), document.getElementById('fu_adj_count'), 'js-rm-fu-file');
+        });
+        document.getElementById('fu_adj_preview')?.addEventListener('click', function (ev) {
+            var rm = ev.target.closest('.js-rm-fu-file');
+            if (!rm) return;
+            var idx = parseInt(rm.getAttribute('data-idx'), 10);
+            if (!isNaN(idx)) fuFiles.splice(idx, 1);
+            renderFileQueue(fuFiles, document.getElementById('fu_adj_preview'), document.getElementById('fu_adj_count'), 'js-rm-fu-file');
+        });
+
         document.getElementById('formCrmTicket')?.addEventListener('submit', function (ev) {
             ev.preventDefault();
             var fd = new FormData(this);
+            if (!document.getElementById('tkt_id').value) {
+                tktNewFiles.forEach(function (f) { fd.append('adjuntos', f, f.name); });
+            }
             fetch(API_URL, { method: 'POST', body: fd, credentials: 'same-origin' })
                 .then(function (r) { return r.json(); })
                 .then(function (d) {
                     if (d.status === 'success') {
+                        tktNewFiles = [];
+                        renderFileQueue(tktNewFiles, document.getElementById('tkt_adj_preview'), document.getElementById('tkt_adj_count'), 'js-rm-tkt-new-file');
                         bootstrap.Modal.getOrCreateInstance(document.getElementById('modalCrmTicket')).hide();
                         Swal.fire({ icon: 'success', title: d.message, timer: 1400, showConfirmButton: false });
                         if (dtTickets) dtTickets.ajax.reload(null, false);
@@ -459,10 +616,13 @@
             var fd = new FormData(this);
             var chk = document.getElementById('fu_notificar_cli');
             fd.set('notificar_cliente', (chk && chk.checked) ? '1' : '0');
+            fuFiles.forEach(function (f) { fd.append('adjuntos', f, f.name); });
             fetch(API_URL, { method: 'POST', body: fd, credentials: 'same-origin' })
                 .then(function (r) { return r.json(); })
                 .then(function (d) {
                     if (d.status === 'success') {
+                        fuFiles = [];
+                        renderFileQueue(fuFiles, document.getElementById('fu_adj_preview'), document.getElementById('fu_adj_count'), 'js-rm-fu-file');
                         bootstrap.Modal.getOrCreateInstance(document.getElementById('modalTicketFollowup')).hide();
                         Swal.fire({ icon: 'success', title: d.message, timer: 1300, showConfirmButton: false });
                         if (dtTickets) dtTickets.ajax.reload(null, false);

@@ -244,7 +244,7 @@ print <<HTML;
 <!-- MODAL 1: NUEVO / EDITAR TICKET (GRID 3 COLUMNAS + FOOTER VISIBLE) -->
 <div class="modal fade modal-diamond crm-modal-diamond" id="modalCrmTicket" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
-        <form id="formCrmTicket" class="modal-content">
+        <form id="formCrmTicket" class="modal-content" enctype="multipart/form-data">
             <input type="hidden" name="action" value="save">
             <input type="hidden" name="id_ticket" id="tkt_id" value="">
             <div class="modal-header">
@@ -304,6 +304,17 @@ print <<HTML;
                         <label class="form-label-compact" for="tkt_desc">Descripci&oacute;n detallada *</label>
                         <textarea class="form-control" id="tkt_desc" name="descripcion" rows="4" required placeholder="Detalle del requerimiento, evidencia o solicitud del cliente..."></textarea>
                     </div>
+                    <div class="col-12" id="tkt_adj_wrap">
+                        <label class="form-label-compact" for="tkt_adjuntos">Archivos adjuntos (Opcional &bull; Im&aacute;genes o PDF)</label>
+                        <div class="crm-adj-box">
+                            <div class="crm-adj-meta mb-2">
+                                <span><i class="bi bi-paperclip text-teal me-1"></i>Hasta 3 archivos por env&iacute;o &bull; M&aacute;x. 5 MB c/u (JPG, PNG, WEBP, PDF)</span>
+                                <span id="tkt_adj_count" class="crm-rep-badge crm-rep-badge-neu">0 / 3</span>
+                            </div>
+                            <input type="file" class="form-control form-control-sm" id="tkt_adjuntos" accept=".jpg,.jpeg,.png,.webp,.pdf,image/jpeg,image/png,image/webp,application/pdf" multiple>
+                            <div id="tkt_adj_preview" class="crm-adj-list d-none"></div>
+                        </div>
+                    </div>
                 </div>
             </div>
             <div class="modal-footer">
@@ -317,7 +328,7 @@ print <<HTML;
 <!-- MODAL 2: AGREGAR SEGUIMIENTO / COMENTARIO -->
 <div class="modal fade modal-diamond crm-modal-diamond" id="modalTicketFollowup" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
-        <form id="formTicketFollowup" class="modal-content">
+        <form id="formTicketFollowup" class="modal-content" enctype="multipart/form-data">
             <input type="hidden" name="action" value="add_followup">
             <input type="hidden" name="id_ticket" id="fu_id_ticket" value="">
             <div class="modal-header">
@@ -355,6 +366,17 @@ print <<HTML;
                 <div>
                     <label class="form-label-compact" for="fu_mensaje">Mensaje / Detalle *</label>
                     <textarea class="form-control" id="fu_mensaje" name="mensaje" rows="4" required minlength="3" placeholder="Describa la acci&oacute;n realizada o la respuesta al cliente..."></textarea>
+                </div>
+                <div>
+                    <label class="form-label-compact" for="fu_adjuntos">Adjuntar archivos (Opcional &bull; Im&aacute;genes o PDF)</label>
+                    <div class="crm-adj-box">
+                        <div class="crm-adj-meta mb-1">
+                            <span><i class="bi bi-paperclip text-teal me-1"></i>Hasta 3 archivos &times; 5 MB (JPG, PNG, WEBP, PDF)</span>
+                            <span id="fu_adj_count" class="crm-rep-badge crm-rep-badge-neu">0 / 3</span>
+                        </div>
+                        <input type="file" class="form-control form-control-sm" id="fu_adjuntos" accept=".jpg,.jpeg,.png,.webp,.pdf,image/jpeg,image/png,image/webp,application/pdf" multiple>
+                        <div id="fu_adj_preview" class="crm-adj-list d-none"></div>
+                    </div>
                 </div>
                 <div id="fu_notificar_wrap" class="form-check form-switch mt-1">
                     <input class="form-check-input" type="checkbox" id="fu_notificar_cli" name="notificar_cliente" value="1" checked>

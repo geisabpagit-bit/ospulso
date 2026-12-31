@@ -14,6 +14,11 @@
     var dtSoporte    = null;
     var estadoFiltro = 'ALL';
     var currentTkt   = null;
+    var newFiles     = [];
+    var replyFiles   = [];
+    var MAX_FILES    = 3;
+    var MAX_BYTES    = 5 * 1024 * 1024;
+    var ALLOWED_EXT  = { jpg: 1, jpeg: 1, png: 1, webp: 1, pdf: 1 };
 
     function esc(v) {
         return String(v == null ? '' : v)
@@ -22,6 +27,92 @@
             .replace(/>/g, '&gt;')
             .replace(/"/g, '&quot;')
             .replace(/'/g, '&#39;');
+    }
+
+    function fmtBytes(b) {
+        var n = Number(b || 0);
+        if (n >= 1024 * 1024) return (n / (1024 * 1024)).toFixed(2) + ' MB';
+        if (n >= 1024) return Math.round(n / 1024) + ' KB';
+        return n + ' B';
+    }
+
+    function extOf(name) {
+        var m = String(name || '').toLowerCase().match(/\.([a-z0-9]+)$/);
+        return m ? m[1] : '';
+    }
+
+    function addFilesToQueue(queue, fileList) {
+        var errs = [];
+        Array.prototype.forEach.call(fileList || [], function (f) {
+            if (!f) return;
+            if (queue.length >= MAX_FILES) {
+                errs.push('Límite máximo de ' + MAX_FILES + ' archivos por envío.');
+                return;
+            }
+            var ext = extOf(f.name);
+            if (!ALLOWED_EXT[ext]) {
+                errs.push(f.name + ': formato no permitido (solo JPG, PNG, WEBP o PDF).');
+                return;
+            }
+            if (f.size <= 0) {
+                errs.push(f.name + ': archivo vacío.');
+                return;
+            }
+            if (f.size > MAX_BYTES) {
+                errs.push(f.name + ': excede el máximo de 5 MB (' + fmtBytes(f.size) + ').');
+                return;
+            }
+            queue.push(f);
+        });
+        if (errs.length) {
+            Swal.fire('Validación de archivos', errs.join('\n'), 'warning');
+        }
+    }
+
+    function renderFileQueue(queue, previewEl, countEl, removeCls) {
+        if (countEl) countEl.textContent = queue.length + ' / ' + MAX_FILES;
+        if (!previewEl) return;
+        if (!queue.length) {
+            previewEl.innerHTML = '';
+            previewEl.classList.add('d-none');
+            return;
+        }
+        previewEl.classList.remove('d-none');
+        previewEl.innerHTML = queue.map(function (f, i) {
+            var isPdf = extOf(f.name) === 'pdf';
+            var ico = isPdf ? 'bi-file-earmark-pdf text-danger' : 'bi-file-earmark-image text-teal';
+            return '<div class="crm-adj-chip">'
+                + '<div class="crm-adj-chip-info">'
+                + '  <i class="bi ' + ico + '"></i>'
+                + '  <span class="crm-adj-chip-name" title="' + esc(f.name) + '">' + esc(f.name) + '</span>'
+                + '  <span class="crm-adj-chip-size">' + esc(fmtBytes(f.size)) + '</span>'
+                + '</div>'
+                + '<div class="crm-adj-chip-actions">'
+                + '  <button type="button" class="crm-adj-icon-btn is-danger ' + removeCls + '" data-idx="' + i + '" title="Quitar archivo"><i class="bi bi-x-lg"></i></button>'
+                + '</div>'
+                + '</div>';
+        }).join('');
+    }
+
+    function renderAdjuntosGuardados(list) {
+        if (!list || !list.length) return '';
+        return '<div class="crm-adj-list">' + list.map(function (a) {
+            var isPdf = String(a.MIME_TYPE || '').indexOf('pdf') !== -1;
+            var ico   = isPdf ? 'bi-file-earmark-pdf text-danger' : 'bi-file-earmark-image text-teal';
+            var urlV  = API_URL + '?action=view_attachment&id_adjunto=' + encodeURIComponent(a.ID_ADJUNTO);
+            var urlD  = urlV + '&download=1';
+            return '<div class="crm-adj-chip">'
+                + '<div class="crm-adj-chip-info">'
+                + '  <i class="bi ' + ico + '"></i>'
+                + '  <span class="crm-adj-chip-name" title="' + esc(a.NOMBRE_ORIGINAL) + '">' + esc(a.NOMBRE_ORIGINAL) + '</span>'
+                + '  <span class="crm-adj-chip-size">' + esc(fmtBytes(a.TAMANO_BYTES)) + '</span>'
+                + '</div>'
+                + '<div class="crm-adj-chip-actions">'
+                + '  <a href="' + urlV + '" target="_blank" rel="noopener" class="crm-adj-icon-btn is-teal" title="Ver archivo"><i class="bi bi-eye"></i></a>'
+                + '  <a href="' + urlD + '" class="crm-adj-icon-btn" title="Descargar"><i class="bi bi-download"></i></a>'
+                + '</div>'
+                + '</div>';
+        }).join('') + '</div>';
     }
 
     function badgeHtml(b, fallback) {
@@ -55,6 +146,8 @@
     function openNuevoModal() {
         var form = document.getElementById('formNuevoSoporteTicket');
         if (form) form.reset();
+        newFiles = [];
+        renderFileQueue(newFiles, document.getElementById('sop_adj_preview'), document.getElementById('sop_adj_count'), 'js-rm-sop-new-file');
         bootstrap.Modal.getOrCreateInstance(document.getElementById('modalNuevoSoporteTicket')).show();
     }
 
@@ -75,15 +168,24 @@
                 }
                 var t = res.ticket;
                 currentTkt = t;
+                replyFiles = [];
                 document.getElementById('sopDrawerTitle').textContent = t.ID_TICKET + ' • ' + t.CATEGORIA;
                 document.getElementById('sopDrawerSub').textContent   = 'Atendido por: ' + (t.RESPONSABLE || 'Equipo OSpulso');
+
+                var adjList   = res.adjuntos || [];
+                var adjBySeg  = {};
+                adjList.forEach(function (a) {
+                    var k = a.ID_SEGUIMIENTO || '__NONE__';
+                    if (!adjBySeg[k]) adjBySeg[k] = [];
+                    adjBySeg[k].push(a);
+                });
 
                 var cerrado = (t.ESTADO === 'Resuelto' || t.ESTADO === 'Cerrado');
 
                 var replyBox = ''
                     + '<div class="crm-drawer-card">'
                     + '  <div class="crm-drawer-section-title"><i class="bi bi-chat-left-dots text-teal"></i><span>' + (cerrado ? 'Reabrir o agregar comentario' : 'Responder al Equipo de Soporte') + '</span></div>'
-                    + '  <form id="formSoporteReply" class="d-flex flex-column gap-2">'
+                    + '  <form id="formSoporteReply" class="d-flex flex-column gap-2" enctype="multipart/form-data">'
                     + '    <input type="hidden" name="action" value="reply">'
                     + '    <input type="hidden" name="id_ticket" value="' + esc(t.ID_TICKET) + '">'
                     + '    <input type="hidden" name="reabrir" value="' + (cerrado ? '1' : '0') + '">'
@@ -91,6 +193,14 @@
                         ? '<div class="small text-muted">Este ticket se encuentra en estado <strong>' + esc(t.ESTADO) + '</strong>. Si el tema contin&uacute;a, env&iacute;a un mensaje para reabrirlo autom&aacute;ticamente.</div>'
                         : '')
                     + '    <textarea class="form-control form-control-sm" name="mensaje" id="sop_reply_msg" rows="3" required minlength="3" placeholder="Escribe tu respuesta o informaci&oacute;n adicional..."></textarea>'
+                    + '    <div class="crm-adj-box">'
+                    + '      <div class="crm-adj-meta mb-1">'
+                    + '        <span><i class="bi bi-paperclip text-teal me-1"></i>Adjuntar (m&aacute;x. 3 &times; 5 MB &bull; JPG/PNG/WEBP/PDF)</span>'
+                    + '        <span id="sop_reply_adj_count" class="crm-rep-badge crm-rep-badge-neu">0 / 3</span>'
+                    + '      </div>'
+                    + '      <input type="file" class="form-control form-control-sm" id="sop_reply_adjuntos" accept=".jpg,.jpeg,.png,.webp,.pdf,image/jpeg,image/png,image/webp,application/pdf" multiple>'
+                    + '      <div id="sop_reply_adj_preview" class="crm-adj-list d-none"></div>'
+                    + '    </div>'
                     + '    <div class="d-flex justify-content-end">'
                     + '      <button type="submit" class="crm-drw-btn crm-drw-btn-primary" id="btnEnviarSoporteReply">'
                     + '        <i class="bi ' + (cerrado ? 'bi-arrow-counterclockwise' : 'bi-send') + '"></i>'
@@ -104,16 +214,25 @@
                     ? '<div class="crm-timeline">' + res.seguimientos.map(function (s) {
                         var isClient = String(s.TIPO || '').toLowerCase().indexOf('cliente') !== -1 || String(s.TIPO || '') === 'Apertura';
                         var toneCls  = isClient ? 'text-primary' : 'text-teal';
+                        var segAdjs  = adjBySeg[s.ID_SEG] || [];
                         return '<div class="crm-timeline-item">'
                             + '<div class="d-flex justify-content-between align-items-baseline gap-2 small">'
                             + '  <span class="' + toneCls + '">' + esc(s.TIPO) + '</span>'
                             + '  <span class="text-muted font-monospace">' + esc(s.FECHA_HORA) + '</span>'
                             + '</div>'
                             + '<div class="small text-secondary mt-1">' + esc(s.MENSAJE) + '</div>'
+                            + renderAdjuntosGuardados(segAdjs)
                             + '<div class="small text-muted mt-1">' + esc(s.USUARIO) + '</div>'
                             + '</div>';
                     }).join('') + '</div>'
                     : '<div class="small text-muted">A&uacute;n sin respuestas registradas.</div>';
+
+                var adjResumenCard = adjList.length
+                    ? '<div class="crm-drawer-card">'
+                        + '<div class="crm-drawer-section-title"><i class="bi bi-paperclip text-teal"></i><span>Archivos Adjuntos (' + adjList.length + ')</span></div>'
+                        + renderAdjuntosGuardados(adjList)
+                        + '</div>'
+                    : '';
 
                 bodyEl.innerHTML = ''
                     + '<div class="crm-drawer-card">'
@@ -131,6 +250,7 @@
                     + '  </div>'
                     + '  <div class="mt-2 pt-2 border-top small text-secondary">' + esc(t.DESCRIPCION) + '</div>'
                     + '</div>'
+                    + adjResumenCard
                     + replyBox
                     + '<div class="crm-drawer-card">'
                     + '  <div class="crm-drawer-section-title"><i class="bi bi-clock-history text-teal"></i><span>Hilo de Atenci&oacute;n</span></div>'
@@ -190,7 +310,10 @@
                     orderable: false,
                     createdCell: function (td) { td.setAttribute('data-label', 'Asunto / Categoría'); },
                     render: function (d, t, row) {
-                        return '<div class="crm-rep-stack"><span class="crm-rep-primary">' + esc(d) + '</span><span class="crm-rep-secondary">' + esc(row.CATEGORIA) + '</span></div>';
+                        var clip = (Number(row.ADJUNTO_COUNT || 0) > 0)
+                            ? ' <span class="crm-adj-clip-pill" title="Archivos adjuntos"><i class="bi bi-paperclip"></i>' + Number(row.ADJUNTO_COUNT) + '</span>'
+                            : '';
+                        return '<div class="crm-rep-stack"><span class="crm-rep-primary">' + esc(d) + clip + '</span><span class="crm-rep-secondary">' + esc(row.CATEGORIA) + '</span></div>';
                     }
                 },
                 {
@@ -265,16 +388,33 @@
             sTimer = setTimeout(function () { if (dtSoporte) dtSoporte.search(q).draw(); }, 250);
         });
 
+        document.getElementById('sop_adjuntos')?.addEventListener('change', function () {
+            addFilesToQueue(newFiles, this.files);
+            this.value = '';
+            renderFileQueue(newFiles, document.getElementById('sop_adj_preview'), document.getElementById('sop_adj_count'), 'js-rm-sop-new-file');
+        });
+
+        document.getElementById('sop_adj_preview')?.addEventListener('click', function (ev) {
+            var rm = ev.target.closest('.js-rm-sop-new-file');
+            if (!rm) return;
+            var idx = parseInt(rm.getAttribute('data-idx'), 10);
+            if (!isNaN(idx)) newFiles.splice(idx, 1);
+            renderFileQueue(newFiles, document.getElementById('sop_adj_preview'), document.getElementById('sop_adj_count'), 'js-rm-sop-new-file');
+        });
+
         document.getElementById('formNuevoSoporteTicket')?.addEventListener('submit', function (ev) {
             ev.preventDefault();
             var btn = document.getElementById('btnGuardarSoporteTicket');
             if (btn) btn.disabled = true;
             var fd = new FormData(this);
+            newFiles.forEach(function (f) { fd.append('adjuntos', f, f.name); });
             fetch(API_URL, { method: 'POST', body: fd, credentials: 'same-origin' })
                 .then(function (r) { return r.json(); })
                 .then(function (d) {
                     if (btn) btn.disabled = false;
                     if (d.status === 'success') {
+                        newFiles = [];
+                        renderFileQueue(newFiles, document.getElementById('sop_adj_preview'), document.getElementById('sop_adj_count'), 'js-rm-sop-new-file');
                         bootstrap.Modal.getOrCreateInstance(document.getElementById('modalNuevoSoporteTicket')).hide();
                         Swal.fire({
                             icon: 'success',
@@ -301,6 +441,22 @@
             }
         });
 
+        document.getElementById('sopDrawerBody')?.addEventListener('change', function (ev) {
+            if (ev.target && ev.target.id === 'sop_reply_adjuntos') {
+                addFilesToQueue(replyFiles, ev.target.files);
+                ev.target.value = '';
+                renderFileQueue(replyFiles, document.getElementById('sop_reply_adj_preview'), document.getElementById('sop_reply_adj_count'), 'js-rm-sop-reply-file');
+            }
+        });
+
+        document.getElementById('sopDrawerBody')?.addEventListener('click', function (ev) {
+            var rm = ev.target.closest('.js-rm-sop-reply-file');
+            if (!rm) return;
+            var idx = parseInt(rm.getAttribute('data-idx'), 10);
+            if (!isNaN(idx)) replyFiles.splice(idx, 1);
+            renderFileQueue(replyFiles, document.getElementById('sop_reply_adj_preview'), document.getElementById('sop_reply_adj_count'), 'js-rm-sop-reply-file');
+        });
+
         document.getElementById('sopDrawerBody')?.addEventListener('submit', function (ev) {
             var frm = ev.target.closest('#formSoporteReply');
             if (!frm) return;
@@ -308,11 +464,13 @@
             var btn = frm.querySelector('#btnEnviarSoporteReply');
             if (btn) btn.disabled = true;
             var fd = new FormData(frm);
+            replyFiles.forEach(function (f) { fd.append('adjuntos', f, f.name); });
             fetch(API_URL, { method: 'POST', body: fd, credentials: 'same-origin' })
                 .then(function (r) { return r.json(); })
                 .then(function (d) {
                     if (btn) btn.disabled = false;
                     if (d.status === 'success') {
+                        replyFiles = [];
                         Swal.fire({ icon: 'success', title: d.message, timer: 1400, showConfirmButton: false });
                         if (dtSoporte) dtSoporte.ajax.reload(null, false);
                         if (currentTkt && currentTkt.ID_TICKET) {

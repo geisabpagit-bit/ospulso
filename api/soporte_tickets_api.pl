@@ -24,10 +24,30 @@ use utils::crm_saas_core qw(
     resolver_cliente_por_tenant
     obtener_correo_usuario_readonly
     notificar_ticket_crm
+    validar_adjuntos_ticket_crm
+    persistir_adjuntos_ticket_crm
+    listar_adjuntos_ticket_crm
+    resolver_archivo_adjunto_ticket
 );
 
-my $sd = check_session();
-my $q  = $sd->{q};
+# Modo binario seguro para cargas multipart en Windows/XAMPP y Linux cPanel
+binmode STDIN,  ':raw';
+binmode STDOUT, ':raw';
+$CGI::POST_MAX = 18 * 1024 * 1024; # 3 archivos x 5 MB + cabeceras multipart
+
+my $q_in = CGI->new;
+if ($q_in->cgi_error) {
+    print $q_in->header(-type => 'application/json', -charset => 'UTF-8', -status => '413 Payload Too Large');
+    print JSON::PP->new->utf8(1)->encode({
+        status  => 'error',
+        code    => 413,
+        message => 'El envío excede el tamaño máximo permitido (máx. 3 archivos de 5 MB cada uno).'
+    });
+    exit;
+}
+
+my $sd = check_session($q_in);
+my $q  = $sd->{q} || $q_in;
 
 sub _p {
     my ($name, $default) = @_;
@@ -209,6 +229,53 @@ if ($action eq 'metadata') {
 }
 
 # ==============================================================================
+# 1B. PROXY AUTENTICADO DE ADJUNTOS (VER / DESCARGAR — ANTI-FUGA NOTA INTERNA)
+# ==============================================================================
+if ($action eq 'view_attachment') {
+    my $id_adj   = _p('id_adjunto', '');
+    my $download = _p('download', '0') eq '1' ? 1 : 0;
+    $id_adj =~ s/[^A-Za-z0-9_-]//g;
+    _json_out({ status => 'error', code => 400, message => 'ID de adjunto requerido.' }) unless $id_adj ne '';
+
+    my $adjs = leer_crm_tabla_hashes('crm_ticket_adjuntos.dat');
+    my ($adj) = grep { ($_->{ID_ADJUNTO} // '') eq $id_adj } @$adjs;
+    _json_out({ status => 'error', code => 404, message => 'Archivo adjunto no encontrado.' }) unless $adj;
+
+    # Anti-fuga estricta: jamás exponer adjuntos internos al portal cliente
+    if (($adj->{ES_INTERNO} // '0') eq '1') {
+        _json_out({ status => 'error', code => 403, message => 'No tienes permiso para acceder a este archivo.' });
+    }
+
+    my $tkts = leer_crm_tabla_hashes('crm_tickets.dat');
+    my ($t)  = grep { ($_->{ID_TICKET} // '') eq ($adj->{ID_TICKET} // '') } @$tkts;
+    _json_out({ status => 'error', code => 403, message => 'No tienes permiso para consultar este archivo.' })
+        unless $t && _puede_ver_ticket($t);
+
+    my $ruta = resolver_archivo_adjunto_ticket($adj);
+    _json_out({ status => 'error', code => 404, message => 'El archivo físico ya no está disponible en disco.' })
+        unless $ruta ne '' && -f $ruta;
+
+    my $mime = $adj->{MIME_TYPE} || 'application/octet-stream';
+    my $disp = $download ? 'attachment' : 'inline';
+    my $safe = $adj->{NOMBRE_ORIGINAL} || $adj->{NOMBRE_FISICO} || 'adjunto';
+    $safe =~ s/["\r\n\\\/]//g;
+
+    if (open(my $fh_bin, '<:raw', $ruta)) {
+        print "Content-Type: $mime\r\n";
+        print "X-Content-Type-Options: nosniff\r\n";
+        print "Cache-Control: private, no-store, max-age=0\r\n";
+        print "Content-Disposition: $disp; filename=\"$safe\"\r\n\r\n";
+        my $buf;
+        while (read($fh_bin, $buf, 65536)) {
+            print $buf;
+        }
+        close($fh_bin);
+        exit;
+    }
+    _json_out({ status => 'error', code => 500, message => 'No fue posible leer el archivo adjunto.' });
+}
+
+# ==============================================================================
 # 2. DETALLE DEL TICKET + HILO PÚBLICO (ANTI-FUGA: SIN NOTAS INTERNAS)
 # ==============================================================================
 if ($action eq 'get') {
@@ -225,6 +292,19 @@ if ($action eq 'get') {
         (($_->{ID_TICKET} // '') eq $id_tkt)
         && (lc($_->{TIPO} // '') ne 'nota interna')
     } @$segs_all;
+
+    my $adjs_raw = listar_adjuntos_ticket_crm($id_tkt, 0);
+    my @adjs_pub = map {
+        {
+            ID_ADJUNTO        => $_->{ID_ADJUNTO},
+            ID_SEGUIMIENTO    => $_->{ID_SEGUIMIENTO},
+            NOMBRE_ORIGINAL   => $_->{NOMBRE_ORIGINAL},
+            MIME_TYPE         => $_->{MIME_TYPE},
+            TAMANO_BYTES      => int($_->{TAMANO_BYTES} || 0),
+            SUBIDO_POR_NOMBRE => $_->{SUBIDO_POR_NOMBRE},
+            FECHA_SUBIDA      => $_->{FECHA_SUBIDA},
+        }
+    } @$adjs_raw;
 
     my %tkt_pub = (
         ID_TICKET            => $t->{ID_TICKET},
@@ -249,6 +329,7 @@ if ($action eq 'get') {
         status       => 'success',
         ticket       => \%tkt_pub,
         seguimientos => \@segs_pub,
+        adjuntos     => \@adjs_pub,
     });
 }
 
@@ -266,6 +347,10 @@ if ($action eq 'create') {
         unless length($asunto) >= 4;
     _json_out({ status => 'error', message => 'La descripción debe tener al menos 8 caracteres.' })
         unless length($desc) >= 8;
+
+    # Validar adjuntos ANTES de persistir el ticket (máx. 3 por envío, 5 MB c/u, JPG/PNG/WEBP/PDF)
+    my $val_adj = validar_adjuntos_ticket_crm(q => $q, max_archivos => 3, max_bytes => 5 * 1024 * 1024);
+    _json_out({ status => 'error', message => $val_adj->{error} }) unless $val_adj->{ok};
 
     $prio = 'Crítica' if lc($prio) =~ /^urg|^cr/;
     $prio = 'Media'   unless grep { $_ eq $prio } @PRIORIDADES_PORTAL;
@@ -310,6 +395,17 @@ if ($action eq 'create') {
         $ahora,
     ]);
 
+    my $pers_adj = persistir_adjuntos_ticket_crm(
+        preparados        => $val_adj->{preparados},
+        id_ticket         => $nid,
+        id_seguimiento    => $sid_seg,
+        id_cliente        => $id_cliente,
+        id_org_matriz     => $tenant_ctx->{id_org_matriz},
+        es_interno        => 0,
+        subido_por_rol    => $role,
+        subido_por_nombre => $usuario,
+    );
+
     registrar_auditoria_crm(
         usuario    => $usuario,
         rol        => $role,
@@ -325,6 +421,7 @@ if ($action eq 'create') {
             categoria      => $cat_crm,
             prioridad      => $prio,
             reporta_id     => $id_usuario,
+            adjuntos       => $pers_adj->{total} // 0,
         },
     );
 
@@ -345,12 +442,14 @@ if ($action eq 'create') {
         usuario_proceso => $usuario,
     );
 
+    my $adj_txt = ($pers_adj->{total} // 0) > 0 ? " con $pers_adj->{total} archivo(s) adjunto(s)" : '';
     _json_out({
         status        => 'success',
         id_ticket     => $nid,
+        adjuntos      => $pers_adj->{guardados} // [],
         notificados   => $notif->{total_notificados} // 0,
         destinatarios => $notif->{destinatarios} // [],
-        message       => "Ticket $nid registrado correctamente. Se notificó al equipo de soporte y ejecutivo asignado.",
+        message       => "Ticket $nid registrado correctamente$adj_txt. Se notificó al equipo de soporte y ejecutivo asignado.",
     });
 }
 
@@ -378,6 +477,10 @@ if ($action eq 'reply') {
             message => "El ticket $id_tkt se encuentra '$est_actual'. Usa la opción 'Reabrir y responder' si el incidente persiste."
         });
     }
+
+    # Validar adjuntos de la respuesta ANTES de mutar el ticket (máx. 3 por envío, 5 MB c/u)
+    my $val_adj = validar_adjuntos_ticket_crm(q => $q, max_archivos => 3, max_bytes => 5 * 1024 * 1024);
+    _json_out({ status => 'error', message => $val_adj->{error} }) unless $val_adj->{ok};
 
     my $nuevo_est = $est_actual;
     if (($est_actual eq 'Cerrado' || $est_actual eq 'Resuelto') && $reabrir) {
@@ -408,6 +511,17 @@ if ($action eq 'reply') {
         $ahora,
     ]);
 
+    my $pers_adj = persistir_adjuntos_ticket_crm(
+        preparados        => $val_adj->{preparados},
+        id_ticket         => $id_tkt,
+        id_seguimiento    => $sid_seg,
+        id_cliente        => $id_cliente,
+        id_org_matriz     => $tenant_ctx->{id_org_matriz},
+        es_interno        => 0,
+        subido_por_rol    => $role,
+        subido_por_nombre => $usuario,
+    );
+
     registrar_auditoria_crm(
         usuario    => $usuario,
         rol        => $role,
@@ -415,7 +529,13 @@ if ($action eq 'reply') {
         id_entidad => $id_tkt,
         accion     => ($reabrir ? 'REOPEN_TICKET_PORTAL' : 'CLIENT_REPLY_PORTAL'),
         motivo     => ($reabrir ? "Ticket reabierto por cliente ($est_actual -> $nuevo_est)" : 'Respuesta del cliente desde portal'),
-        detalle    => { id_seg => $sid_seg, id_cliente => $id_cliente, estado_anterior => $est_actual, estado_nuevo => $nuevo_est },
+        detalle    => {
+            id_seg          => $sid_seg,
+            id_cliente      => $id_cliente,
+            estado_anterior => $est_actual,
+            estado_nuevo    => $nuevo_est,
+            adjuntos        => $pers_adj->{total} // 0,
+        },
     );
 
     my $notif = notificar_ticket_crm(
@@ -439,6 +559,7 @@ if ($action eq 'reply') {
         status      => 'success',
         id_seg      => $sid_seg,
         estado      => $nuevo_est,
+        adjuntos    => $pers_adj->{guardados} // [],
         notificados => $notif->{total_notificados} // 0,
         message     => ($reabrir ? "Ticket $id_tkt reabierto y respuesta enviada al equipo de soporte." : 'Tu respuesta fue agregada al hilo del ticket.'),
     });
@@ -448,6 +569,12 @@ if ($action eq 'reply') {
 # 5. LISTADO SERVER-SIDE DE TICKETS DEL TENANT
 # ==============================================================================
 my $tkts     = leer_crm_tabla_hashes('crm_tickets.dat');
+my $adjs_all = leer_crm_tabla_hashes('crm_ticket_adjuntos.dat');
+my %adj_cnt  = ();
+for my $a (@$adjs_all) {
+    next if ($a->{ES_INTERNO} // '0') eq '1';
+    $adj_cnt{$a->{ID_TICKET} // ''}++;
+}
 my $f_estado = _p('estado', 'ALL');
 my $f_prio   = _p('prioridad', 'ALL');
 my $search   = lc(_p('search[value]', _p('q', '')));
@@ -485,6 +612,7 @@ for my $t (reverse @$tkts) {
         ULTIMA_ACTUALIZACION => $t->{ULTIMA_ACTUALIZACION},
         ORIGEN               => $t->{ORIGEN} || 'CRM_INTERNO',
         REPORTADO_POR_NOMBRE => $t->{REPORTADO_POR_NOMBRE} || $tenant_ctx->{nombre_org},
+        ADJUNTO_COUNT        => $adj_cnt{$t->{ID_TICKET} // ''} || 0,
         BADGE                => _badge_estado_tkt($est),
         BADGE_PRIO           => _badge_prio($t->{PRIORIDAD}),
     };

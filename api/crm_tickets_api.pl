@@ -23,10 +23,32 @@ use utils::crm_saas_core qw(
     obtener_badge_estado_crm
     registrar_auditoria_crm
     notificar_ticket_crm
+    resolver_cliente_por_tenant
+    validar_adjuntos_ticket_crm
+    persistir_adjuntos_ticket_crm
+    listar_adjuntos_ticket_crm
+    resolver_archivo_adjunto_ticket
+    eliminar_adjuntos_ticket_crm
 );
 
-my $sd = check_session();
-my $q  = $sd->{q};
+# Modo binario seguro para cargas multipart en Windows/XAMPP y Linux cPanel
+binmode STDIN,  ':raw';
+binmode STDOUT, ':raw';
+$CGI::POST_MAX = 18 * 1024 * 1024; # 3 archivos x 5 MB + cabeceras multipart
+
+my $q_in = CGI->new;
+if ($q_in->cgi_error) {
+    print $q_in->header(-type => 'application/json', -charset => 'UTF-8', -status => '413 Payload Too Large');
+    print JSON::PP->new->utf8(1)->encode({
+        status  => 'error',
+        code    => 413,
+        message => 'El envío excede el tamaño máximo permitido (máx. 3 archivos de 5 MB cada uno).'
+    });
+    exit;
+}
+
+my $sd = check_session($q_in);
+my $q  = $sd->{q} || $q_in;
 
 sub _p {
     my ($name, $default) = @_;
@@ -170,6 +192,58 @@ if ($action eq 'metadata') {
     });
 }
 
+sub _org_matriz_de_cliente {
+    my ($cli) = @_;
+    return '' unless $cli && ref($cli) eq 'HASH';
+    my $oid = $cli->{ID_ORG_SAAS} // '';
+    $oid =~ s/[^A-Za-z0-9_-]//g;
+    return '' if $oid eq '' || $oid eq '0';
+    my $ctx = resolver_cliente_por_tenant($oid);
+    return ($ctx && $ctx->{id_org_matriz}) ? $ctx->{id_org_matriz} : $oid;
+}
+
+# ==============================================================================
+# 1B. PROXY AUTENTICADO DE ADJUNTOS CRM (VER / DESCARGAR)
+# ==============================================================================
+if ($action eq 'view_attachment') {
+    my $id_adj   = _p('id_adjunto', '');
+    my $download = _p('download', '0') eq '1' ? 1 : 0;
+    $id_adj =~ s/[^A-Za-z0-9_-]//g;
+    _json_out({ status => 'error', code => 400, message => 'ID de adjunto requerido.' }) unless $id_adj ne '';
+
+    my $adjs = leer_crm_tabla_hashes('crm_ticket_adjuntos.dat');
+    my ($adj) = grep { ($_->{ID_ADJUNTO} // '') eq $id_adj } @$adjs;
+    _json_out({ status => 'error', code => 404, message => 'Archivo adjunto no encontrado.' }) unless $adj;
+
+    my ($cli_map) = _clientes_scope();
+    my $cid = $adj->{ID_CLIENTE} // '';
+    _json_out({ status => 'error', code => 403, message => 'Sin permiso sobre este adjunto.' })
+        unless $is_global || exists $cli_map->{$cid};
+
+    my $ruta = resolver_archivo_adjunto_ticket($adj);
+    _json_out({ status => 'error', code => 404, message => 'El archivo físico ya no está disponible en disco.' })
+        unless $ruta ne '' && -f $ruta;
+
+    my $mime = $adj->{MIME_TYPE} || 'application/octet-stream';
+    my $disp = $download ? 'attachment' : 'inline';
+    my $safe = $adj->{NOMBRE_ORIGINAL} || $adj->{NOMBRE_FISICO} || 'adjunto';
+    $safe =~ s/["\r\n\\\/]//g;
+
+    if (open(my $fh_bin, '<:raw', $ruta)) {
+        print "Content-Type: $mime\r\n";
+        print "X-Content-Type-Options: nosniff\r\n";
+        print "Cache-Control: private, no-store, max-age=0\r\n";
+        print "Content-Disposition: $disp; filename=\"$safe\"\r\n\r\n";
+        my $buf;
+        while (read($fh_bin, $buf, 65536)) {
+            print $buf;
+        }
+        close($fh_bin);
+        exit;
+    }
+    _json_out({ status => 'error', code => 500, message => 'No fue posible leer el archivo adjunto.' });
+}
+
 # ==============================================================================
 # 2. OBTENER DETALLE DEL TICKET + HILO DE SEGUIMIENTO + AUDITORÍA
 # ==============================================================================
@@ -186,6 +260,8 @@ if ($action eq 'get') {
     my $segs_all = leer_crm_tabla_hashes('crm_ticket_seguimientos.dat');
     my @segs     = grep { ($_->{ID_TICKET} // '') eq $id_tkt } @$segs_all;
 
+    my $adjs_all = listar_adjuntos_ticket_crm($id_tkt, 1);
+
     my $aud_all  = leer_crm_tabla_hashes('crm_auditoria.dat');
     my @aud      = reverse grep { (($_->{ID_ENTIDAD} // '') eq $id_tkt) } @$aud_all;
     @aud = @aud[0..7] if @aud > 8;
@@ -198,6 +274,7 @@ if ($action eq 'get') {
         status       => 'success',
         ticket       => $t,
         seguimientos => \@segs,
+        adjuntos     => $adjs_all,
         auditoria    => \@aud,
     });
 }
@@ -254,6 +331,9 @@ if ($action eq 'save') {
         );
         _json_out({ status => 'success', id_ticket => $id_tkt, message => "Ticket $id_tkt actualizado." });
     } else {
+        my $val_adj = validar_adjuntos_ticket_crm(q => $q, max_archivos => 3, max_bytes => 5 * 1024 * 1024);
+        _json_out({ status => 'error', message => $val_adj->{error} }) unless $val_adj->{ok};
+
         my $nid = siguiente_folio_crm('TKT', 4);
         guardar_crm_fila('crm_tickets.dat', [
             $nid, $id_cli, $id_sub, $cat, $prio, $resp, $est, $asunto, $desc, $ahora, $f_cierre, $ahora,
@@ -264,12 +344,26 @@ if ($action eq 'save') {
         guardar_crm_fila('crm_ticket_seguimientos.dat', [
             $sid_seg, $nid, 'Apertura', "Ticket creado ($cat / Prioridad $prio): $desc", $usuario, $ahora
         ]);
+
+        my $id_org_m = _org_matriz_de_cliente($cli_map->{$id_cli});
+        my $pers_adj = persistir_adjuntos_ticket_crm(
+            preparados        => $val_adj->{preparados},
+            id_ticket         => $nid,
+            id_seguimiento    => $sid_seg,
+            id_cliente        => $id_cli,
+            id_org_matriz     => $id_org_m,
+            es_interno        => 0,
+            subido_por_rol    => $role,
+            subido_por_nombre => $usuario,
+        );
+
         registrar_auditoria_crm(
             usuario => $usuario, rol => $role, entidad => 'TICKET',
             id_entidad => $nid, accion => 'CREATE_TICKET', motivo => "Alta de ticket: $asunto",
-            detalle => { id_cliente => $id_cli, id_suscripcion => $id_sub, categoria => $cat, prioridad => $prio }
+            detalle => { id_cliente => $id_cli, id_suscripcion => $id_sub, categoria => $cat, prioridad => $prio, adjuntos => ($pers_adj->{total} // 0) }
         );
-        _json_out({ status => 'success', id_ticket => $nid, message => "Ticket $nid creado correctamente." });
+        my $adj_txt = ($pers_adj->{total} // 0) > 0 ? " ($pers_adj->{total} adjunto(s))" : '';
+        _json_out({ status => 'success', id_ticket => $nid, adjuntos => ($pers_adj->{guardados} // []), message => "Ticket $nid creado correctamente$adj_txt." });
     }
 }
 
@@ -285,6 +379,9 @@ if ($action eq 'add_followup') {
 
     _json_out({ status => 'error', message => 'Ticket y mensaje de seguimiento son obligatorios.' })
         unless $id_tkt ne '' && length($msg) >= 3;
+
+    my $val_adj = validar_adjuntos_ticket_crm(q => $q, max_archivos => 3, max_bytes => 5 * 1024 * 1024);
+    _json_out({ status => 'error', message => $val_adj->{error} }) unless $val_adj->{ok};
 
     my ($cli_map) = _clientes_scope();
     my $rows  = leer_crm_tabla('crm_tickets.dat');
@@ -319,8 +416,21 @@ if ($action eq 'add_followup') {
         $sid_seg, $id_tkt, $tipo, $msg, $usuario, $ahora
     ]);
 
+    my $es_interno = (lc($tipo) eq 'nota interna') ? 1 : 0;
+    my $id_org_m   = _org_matriz_de_cliente($cli_map->{$id_cli});
+    my $pers_adj   = persistir_adjuntos_ticket_crm(
+        preparados        => $val_adj->{preparados},
+        id_ticket         => $id_tkt,
+        id_seguimiento    => $sid_seg,
+        id_cliente        => $id_cli,
+        id_org_matriz     => $id_org_m,
+        es_interno        => $es_interno,
+        subido_por_rol    => $role,
+        subido_por_nombre => $usuario,
+    );
+
     my $notificados = 0;
-    if ($notif_ok && lc($tipo) ne 'nota interna' && $tipo eq 'Respuesta') {
+    if ($notif_ok && !$es_interno && $tipo eq 'Respuesta') {
         my $cli = $cli_map->{$id_cli};
         my $res_n = notificar_ticket_crm(
             evento          => 'respuesta_soporte',
@@ -344,11 +454,12 @@ if ($action eq 'add_followup') {
     registrar_auditoria_crm(
         usuario => $usuario, rol => $role, entidad => 'TICKET',
         id_entidad => $id_tkt, accion => 'ADD_FOLLOWUP', motivo => "[$tipo] Seguimiento registrado",
-        detalle => { id_seg => $sid_seg, id_cliente => $id_cli, nuevo_estado => $n_est, notificados => $notificados }
+        detalle => { id_seg => $sid_seg, id_cliente => $id_cli, nuevo_estado => $n_est, notificados => $notificados, adjuntos => ($pers_adj->{total} // 0) }
     );
     _json_out({
         status      => 'success',
         id_seg      => $sid_seg,
+        adjuntos    => $pers_adj->{guardados} // [],
         notificados => $notificados,
         message     => ($notificados > 0 ? 'Seguimiento guardado y notificado al solicitante.' : 'Seguimiento guardado en el hilo del ticket.'),
     });
@@ -427,12 +538,28 @@ if ($action eq 'delete') {
     my @skept = grep { ($_->[1] // '') ne $id_tkt } @$srows;
     reescribir_crm_tabla('crm_ticket_seguimientos.dat', \@skept);
 
+    # Borrado en cascada de archivos adjuntos físicos y subcarpeta del ticket
+    my $del_adj = eliminar_adjuntos_ticket_crm($id_tkt);
+    my $n_arch  = $del_adj->{archivos_eliminados} // 0;
+    my $n_carp  = $del_adj->{carpetas_eliminadas} // 0;
+
     registrar_auditoria_crm(
         usuario => $usuario, rol => $role, entidad => 'TICKET',
         id_entidad => $id_tkt, accion => 'DELETE_TICKET', motivo => $motivo,
-        detalle => { id_cliente => $id_cli, asunto => $asunto }
+        detalle => {
+            id_cliente          => $id_cli,
+            asunto              => $asunto,
+            archivos_eliminados => $n_arch,
+            carpetas_eliminadas => $n_carp,
+        }
     );
-    _json_out({ status => 'success', message => "Ticket $id_tkt eliminado." });
+    my $adj_msg = $n_arch > 0 ? " y $n_arch archivo(s) adjunto(s) físico(s)" : '';
+    _json_out({
+        status              => 'success',
+        archivos_eliminados => $n_arch,
+        carpetas_eliminadas => $n_carp,
+        message             => "Ticket $id_tkt eliminado$adj_msg.",
+    });
 }
 
 # ==============================================================================
@@ -440,6 +567,9 @@ if ($action eq 'delete') {
 # ==============================================================================
 my ($cli_map) = _clientes_scope();
 my $tkts      = leer_crm_tabla_hashes('crm_tickets.dat');
+my $adjs_list = leer_crm_tabla_hashes('crm_ticket_adjuntos.dat');
+my %adj_cnt   = ();
+$adj_cnt{$_->{ID_TICKET} // ''}++ for @$adjs_list;
 my $f_estado  = _p('estado', 'ALL');
 my $f_prio    = _p('prioridad', 'ALL');
 my $f_cliente = _p('id_cliente', '');
@@ -471,6 +601,7 @@ for my $t (reverse @$tkts) {
     my $item = {
         %$t,
         CLIENTE_NOMBRE => $cli ? $cli->{NOMBRE_COMERCIAL} : ($cid || '—'),
+        ADJUNTO_COUNT  => $adj_cnt{$t->{ID_TICKET} // ''} || 0,
         BADGE          => _badge_estado_tkt($est),
         BADGE_PRIO     => _badge_prio($t->{PRIORIDAD}),
     };

@@ -244,7 +244,7 @@ print <<HTML;
 <!-- MODAL: LEVANTAR NUEVO TICKET (GRID 3 COLUMNAS + FOOTER VISIBLE) -->
 <div class="modal fade modal-diamond crm-modal-diamond" id="modalNuevoSoporteTicket" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
-        <form id="formNuevoSoporteTicket" class="modal-content">
+        <form id="formNuevoSoporteTicket" class="modal-content" enctype="multipart/form-data">
             <input type="hidden" name="action" value="create">
             <div class="modal-header">
                 <div class="d-flex align-items-center gap-2">
@@ -285,6 +285,17 @@ print <<HTML;
                     <div class="col-12">
                         <label class="form-label-compact" for="sop_desc">Descripci&oacute;n detallada *</label>
                         <textarea class="form-control" id="sop_desc" name="descripcion" rows="4" required minlength="8" placeholder="Describe qu&eacute; sucedi&oacute;, en qu&eacute; m&oacute;dulo o qu&eacute; apoyo necesitas..."></textarea>
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label-compact" for="sop_adjuntos">Archivos adjuntos (Opcional &bull; Im&aacute;genes o PDF)</label>
+                        <div class="crm-adj-box">
+                            <div class="crm-adj-meta mb-2">
+                                <span><i class="bi bi-paperclip text-teal me-1"></i>Hasta 3 archivos por env&iacute;o &bull; M&aacute;x. 5 MB c/u (JPG, PNG, WEBP, PDF)</span>
+                                <span id="sop_adj_count" class="crm-rep-badge crm-rep-badge-neu">0 / 3</span>
+                            </div>
+                            <input type="file" class="form-control form-control-sm" id="sop_adjuntos" accept=".jpg,.jpeg,.png,.webp,.pdf,image/jpeg,image/png,image/webp,application/pdf" multiple>
+                            <div id="sop_adj_preview" class="crm-adj-list d-none"></div>
+                        </div>
                     </div>
                     <div class="col-12">
                         <div class="alert alert-light border rounded-3 py-2 px-3 mb-0 small text-secondary d-flex align-items-center gap-2">

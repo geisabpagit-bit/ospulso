@@ -6560,3 +6560,131 @@ table.crm-rep-table tbody td.crm-rep-folio {
         min-width: 0;
     }
 }
+
+/* ============================================================================
+   ADJUNTOS DE TICKETS SOPORTE & CRM (IMÁGENES / PDF — FINANZAS-COMPACT v1.0)
+   ============================================================================ */
+.crm-adj-box {
+    background: #F8FBFF;
+    border: 1px dashed #CBD5E1;
+    border-radius: 10px;
+    padding: 0.55rem 0.7rem;
+    transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.crm-adj-box:hover {
+    border-color: #19B7A5;
+    background: #F0FDFA;
+}
+
+.crm-adj-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+    font-size: 0.72rem;
+    color: #486581;
+}
+
+.crm-adj-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    margin-top: 0.45rem;
+}
+
+.crm-adj-chip {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.32rem 0.5rem;
+    background: #FFFFFF;
+    border: 1px solid #D9E2EC;
+    border-radius: 8px;
+    font-size: 0.74rem;
+    color: #102A43;
+}
+
+.crm-adj-chip-info {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    min-width: 0;
+    flex: 1 1 auto;
+}
+
+.crm-adj-chip-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: #0A2A66;
+}
+
+.crm-adj-chip-size {
+    flex-shrink: 0;
+    font-size: 0.68rem;
+    color: #627D98;
+}
+
+.crm-adj-chip-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    flex-shrink: 0;
+}
+
+.crm-adj-icon-btn {
+    width: 26px;
+    height: 26px;
+    border-radius: 6px;
+    border: 1px solid #D9E2EC;
+    background: #F8FAFC;
+    color: #0A2A66;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    text-decoration: none;
+    font-size: 0.76rem;
+    padding: 0;
+    cursor: pointer;
+    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.crm-adj-icon-btn:hover {
+    background: #0A2A66;
+    border-color: #0A2A66;
+    color: #FFFFFF;
+}
+
+.crm-adj-icon-btn.is-teal:hover {
+    background: #19B7A5;
+    border-color: #19B7A5;
+    color: #FFFFFF;
+}
+
+.crm-adj-icon-btn.is-danger {
+    color: #B91C1C;
+    border-color: #FECACA;
+    background: #FEF2F2;
+}
+
+.crm-adj-icon-btn.is-danger:hover {
+    background: #B91C1C;
+    border-color: #B91C1C;
+    color: #FFFFFF;
+}
+
+.crm-adj-clip-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.2rem;
+    padding: 0.05rem 0.35rem;
+    border-radius: 999px;
+    background: #EFF6FF;
+    color: #1D4ED8;
+    border: 1px solid #BFDBFE;
+    font-size: 0.67rem;
+    vertical-align: middle;
+}

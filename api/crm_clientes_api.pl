@@ -30,6 +30,7 @@ use utils::crm_saas_core qw(
     leer_config_organizacion_readonly
     obtener_cliente_unificado
     es_tenant_protegido_satelite
+    eliminar_adjuntos_ticket_crm
 );
 
 my $sd = check_session();
@@ -1141,6 +1142,9 @@ if ($action eq 'hard_delete') {
     for my $t (@{ leer_crm_tabla_hashes('crm_tickets.dat') }) {
         push @tkt_ids_del, $t->{ID_TICKET} if ($t->{ID_CLIENTE} // '') eq $id_cli;
     }
+    for my $tid (@tkt_ids_del) {
+        eliminar_adjuntos_ticket_crm($tid);
+    }
     my %pag_set = map { $_ => 1 } @pag_ids_del;
     my %tkt_set = map { $_ => 1 } @tkt_ids_del;
 
@@ -1156,6 +1160,7 @@ if ($action eq 'hard_delete') {
         [ 'crm_comunicaciones_log.dat',  1, sub { ($_[0]->[1] // '') eq $id_cli } ],
         [ 'crm_tickets.dat',             1, sub { ($_[0]->[1] // '') eq $id_cli } ],
         [ 'crm_ticket_seguimientos.dat', 1, sub { $tkt_set{$_[0]->[1] // ''} ? 1 : 0 } ],
+        [ 'crm_ticket_adjuntos.dat',     3, sub { ($_[0]->[3] // '') eq $id_cli || $tkt_set{$_[0]->[1] // ''} } ],
         [ 'crm_access_log.dat',          2, sub { ($_[0]->[2] // '') eq $id_cli } ],
     );
 
