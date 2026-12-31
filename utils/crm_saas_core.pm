@@ -11,6 +11,8 @@ use Cwd qw(abs_path);
 use Time::Local qw(timelocal);
 use POSIX qw(strftime);
 use JSON::PP qw(encode_json decode_json);
+use Encode qw(encode_utf8);
+use MIME::Base64 qw(encode_base64);
 use Exporter 'import';
 
 our @EXPORT_OK = qw(
@@ -38,6 +40,10 @@ our @EXPORT_OK = qw(
     estado_repositorio_crm
     es_tenant_protegido_satelite
     listar_tenants_protegidos_satelite
+    resolver_cliente_por_tenant
+    contar_tickets_activos_tenant
+    obtener_correo_usuario_readonly
+    notificar_ticket_crm
 );
 
 # ==============================================================================
@@ -63,7 +69,7 @@ my %ESQUEMA_TABLAS = (
     'crm_comprobantes.dat'        => [qw(ID_COMPROBANTE TIPO_DOC FOLIO ID_CLIENTE ID_PAGO ID_CARGO UUID_FISCAL ESTATUS_FISCAL IMPORTE ARCHIVO_PDF ARCHIVO_XML NOTAS FECHA_EMISION USUARIO)],
     'crm_plantillas.dat'          => [qw(ID_PLANTILLA CLAVE NOMBRE DISPARADOR ASUNTO CUERPO_HTML ACTIVA FECHA_ACTUALIZACION)],
     'crm_comunicaciones_log.dat'  => [qw(ID_LOG ID_CLIENTE ID_SUSCRIPCION CLAVE_PLANTILLA DESTINATARIO ASUNTO CANAL ESTADO_ENVIO PROVEEDOR_ID ERROR_DETALLE USUARIO_PROCESO FECHA_HORA)],
-    'crm_tickets.dat'             => [qw(ID_TICKET ID_CLIENTE ID_SUSCRIPCION CATEGORIA PRIORIDAD RESPONSABLE ESTADO ASUNTO DESCRIPCION FECHA_APERTURA FECHA_CIERRE ULTIMA_ACTUALIZACION)],
+    'crm_tickets.dat'             => [qw(ID_TICKET ID_CLIENTE ID_SUSCRIPCION CATEGORIA PRIORIDAD RESPONSABLE ESTADO ASUNTO DESCRIPCION FECHA_APERTURA FECHA_CIERRE ULTIMA_ACTUALIZACION ORIGEN REPORTADO_POR_ID REPORTADO_POR_NOMBRE REPORTADO_POR_CORREO)],
     'crm_ticket_seguimientos.dat' => [qw(ID_SEG ID_TICKET TIPO MENSAJE USUARIO FECHA_HORA)],
     'crm_auditoria.dat'           => [qw(ID_AUDIT FECHA_HORA USUARIO ROL ENTIDAD ID_ENTIDAD ACCION MOTIVO DETALLE_JSON)],
     'crm_config.dat'              => [qw(CLAVE VALOR DESCRIPCION ACTUALIZADO_POR FECHA_ACTUALIZACION)],
@@ -726,6 +732,381 @@ sub es_tenant_protegido_satelite {
         return 1 if $p eq $id_org;
     }
     return 0;
+}
+
+# ------------------------------------------------------------------------------
+# Portal de Soporte Tenant-Scoped: Resolución Tenant -> Cliente CRM (Read-Only)
+# y Motor Dual de Notificaciones de Tickets (In-App + Correo MIME::Lite + Log CRM)
+# ------------------------------------------------------------------------------
+sub obtener_correo_usuario_readonly {
+    my ($id_usuario, $usuario_nombre) = @_;
+    $id_usuario     //= '';
+    $usuario_nombre //= '';
+    my $ufile = File::Spec->catfile(_root_dir(), 'dat', 'usuarios.dat');
+    return '' unless -e $ufile && open(my $fh, '<:encoding(UTF-8)', $ufile);
+    my $correo = '';
+    while (my $ln = <$fh>) {
+        chomp($ln);
+        $ln =~ s/\r$//;
+        next if $ln =~ /^#|^\s*$/ || $ln =~ /^id!nombre!/i;
+        my @f = split(/!/, $ln, -1);
+        next if @f < 6;
+        if (($id_usuario ne '' && ($f[0] // '') eq $id_usuario)
+            || ($usuario_nombre ne '' && lc($f[1] // '') eq lc($usuario_nombre))) {
+            $correo = $f[2] // '';
+            last;
+        }
+    }
+    close($fh);
+    $correo =~ s/^\s+|\s+$//g;
+    return $correo;
+}
+
+sub resolver_cliente_por_tenant {
+    my ($id_empresa) = @_;
+    $id_empresa //= '';
+    $id_empresa =~ s/^\s+|\s+$//g;
+    return undef if $id_empresa eq '' || $id_empresa eq '0';
+
+    my $nfile = File::Spec->catfile(_root_dir(), 'dat', 'negocios.dat');
+    my %orgs  = ();
+    if (-e $nfile && open(my $fh, '<:encoding(UTF-8)', $nfile)) {
+        while (my $ln = <$fh>) {
+            chomp($ln);
+            $ln =~ s/\r$//;
+            next if $ln =~ /^#|^\s*$/ || $ln =~ /^ID\|/i;
+            my @f = split(/\|/, $ln, -1);
+            next if @f < 3 || ($f[0] // '') eq '';
+            $orgs{$f[0]} = {
+                id        => $f[0],
+                nombre    => $f[1] // '',
+                id_matriz => $f[2] // '0',
+                activo    => $f[3] // '1',
+                clue      => $f[18] // '',
+            };
+        }
+        close($fh);
+    }
+
+    my $org_actual = $orgs{$id_empresa};
+    my $id_matriz  = ($org_actual && ($org_actual->{id_matriz} // '') ne '' && $org_actual->{id_matriz} ne '0')
+        ? $org_actual->{id_matriz}
+        : $id_empresa;
+    my $org_matriz = $orgs{$id_matriz} || $org_actual;
+
+    my $clis = leer_crm_tabla_hashes('crm_clientes.dat');
+    my ($cli) = grep {
+        (($_->{ESTADO_COMERCIAL} // '') ne 'Eliminado')
+        && (($_->{ID_ORG_SAAS} // '') eq $id_matriz || ($_->{ID_ORG_SAAS} // '') eq $id_empresa)
+    } @$clis;
+
+    my $nombre_org    = ($org_actual && $org_actual->{nombre}) ? $org_actual->{nombre} : ($cli ? $cli->{NOMBRE_COMERCIAL} : "Organización #$id_empresa");
+    my $nombre_matriz = ($org_matriz && $org_matriz->{nombre}) ? $org_matriz->{nombre} : $nombre_org;
+
+    return {
+        id_org        => $id_empresa,
+        id_org_matriz => $id_matriz,
+        es_sucursal   => ($id_matriz ne $id_empresa) ? 1 : 0,
+        nombre_org    => $nombre_org,
+        nombre_matriz => $nombre_matriz,
+        id_cliente    => $cli ? $cli->{ID_CLIENTE} : "ORG-$id_matriz",
+        vinculado_crm => $cli ? 1 : 0,
+        id_ejecutivo  => $cli ? ($cli->{ID_EJECUTIVO} // '') : '',
+        correo_cli    => $cli ? ($cli->{CORREO} // '') : '',
+        cliente       => $cli,
+    };
+}
+
+sub contar_tickets_activos_tenant {
+    my ($id_empresa, $role, $id_usuario) = @_;
+    return 0 unless defined $id_empresa && $id_empresa ne '' && $id_empresa ne '0';
+    $role       //= '';
+    $id_usuario //= '';
+    return 0 if $role eq 'Paciente' || $role eq 'Administrador Global' || $role eq 'Ejecutivo Ventas';
+
+    my $ctx = resolver_cliente_por_tenant($id_empresa);
+    return 0 unless $ctx;
+
+    my $id_cli      = $ctx->{id_cliente};
+    my $es_admin_org = ($role =~ /Administrador Organizacion/i) ? 1 : 0;
+    my $tkts        = leer_crm_tabla_hashes('crm_tickets.dat');
+    my $activos     = 0;
+
+    for my $t (@$tkts) {
+        next unless ($t->{ID_CLIENTE} // '') eq $id_cli;
+        if (!$es_admin_org) {
+            next unless ($t->{REPORTADO_POR_ID} // '') ne '' && ($t->{REPORTADO_POR_ID} // '') eq $id_usuario;
+        }
+        my $est = lc($t->{ESTADO} // '');
+        $activos++ if $est ne '' && $est ne 'resuelto' && $est ne 'cerrado' && $est ne 'cancelado';
+    }
+    return $activos;
+}
+
+sub _tkt_clean_hdr {
+    my ($s) = @_;
+    $s //= '';
+    $s =~ s/[\r\n]+/ /g;
+    $s =~ s/^\s+|\s+$//g;
+    return $s;
+}
+
+sub _tkt_esc_html {
+    my ($s) = @_;
+    $s //= '';
+    $s =~ s/&/&amp;/g;
+    $s =~ s/</&lt;/g;
+    $s =~ s/>/&gt;/g;
+    $s =~ s/"/&quot;/g;
+    return $s;
+}
+
+sub _tkt_rfc2047 {
+    my ($s) = @_;
+    $s = _tkt_clean_hdr($s);
+    return $s if $s =~ /^[\x20-\x7E]*$/;
+    my $oct = utf8::is_utf8($s) ? encode_utf8($s) : $s;
+    my $b64 = encode_base64($oct, '');
+    return "=?UTF-8?B?$b64?=";
+}
+
+sub _tkt_es_correo {
+    my ($m) = @_;
+    return (defined $m && $m =~ /^[A-Za-z0-9._%+\-]+\@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}$/) ? 1 : 0;
+}
+
+sub _tkt_html_wrapper {
+    my ($asunto, $subtitulo, $cuerpo_html) = @_;
+    my $a_esc = _tkt_esc_html($asunto);
+    my $s_esc = _tkt_esc_html($subtitulo);
+    return qq{<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><title>$a_esc</title></head>
+<body style="margin:0;padding:24px;background:#F8FBFF;font-family:'Plus Jakarta Sans',Arial,sans-serif;color:#102A43;">
+  <div style="max-width:620px;margin:0 auto;background:#FFFFFF;border:1px solid #D9E2EC;border-radius:12px;overflow:hidden;">
+    <div style="background:#F8FBFF;border-bottom:2px solid #19B7A5;padding:18px 24px;">
+      <div style="font-size:18px;font-weight:700;color:#0A2A66;">OSpulso SaaS</div>
+      <div style="font-size:12px;color:#486581;">$s_esc</div>
+    </div>
+    <div style="padding:22px 24px;font-size:14px;line-height:1.6;color:#102A43;">
+      $cuerpo_html
+    </div>
+    <div style="background:#F8FBFF;border-top:1px solid #D9E2EC;padding:12px 24px;font-size:11px;color:#627D98;">
+      Notificaci&oacute;n autom&aacute;tica de Mesa de Soporte OSpulso &bull; Registro auditable en CRM SaaS.
+    </div>
+  </div>
+</body></html>};
+}
+
+sub _tkt_despachar_correo {
+    my ($para, $reply_to, $asunto, $html_full) = @_;
+    my $from = 'notificaciones@ospulso.com';
+    $para     = _tkt_clean_hdr($para);
+    $reply_to = _tkt_clean_hdr($reply_to);
+    $asunto   = _tkt_clean_hdr($asunto);
+
+    unless (_tkt_es_correo($para)) {
+        return { estado => 'Error', proveedor_id => '', error => "Correo destinatario inválido ($para)" };
+    }
+
+    my $has_ml = eval "use MIME::Lite; 1;";
+    unless ($has_ml) {
+        return { estado => 'Fallback Local', proveedor_id => 'LOCAL_NO_MIMELITE', error => 'MIME::Lite no disponible en entorno local' };
+    }
+
+    my $subj_hdr    = _tkt_rfc2047($asunto);
+    my $html_octets = utf8::is_utf8($html_full) ? encode_utf8($html_full) : $html_full;
+    my %hdrs = (
+        From    => $from,
+        To      => $para,
+        Subject => $subj_hdr,
+    );
+    $hdrs{'Reply-To'} = $reply_to if _tkt_es_correo($reply_to);
+
+    my $sent_ok = 0;
+    eval {
+        my $msg = MIME::Lite->new(
+            %hdrs,
+            Type     => 'text/html; charset=UTF-8',
+            Data     => $html_octets,
+            Encoding => 'quoted-printable',
+        );
+        my $ok1 = eval { $msg->send('sendmail', FromSender => $from); 1; };
+        if (!$ok1) {
+            $msg->send;
+        }
+        $sent_ok = 1;
+    };
+    my $err_msg = $@ ? "$@" : '';
+    $err_msg =~ s/[\r\n\|]+/ /g;
+
+    if ($sent_ok) {
+        return { estado => 'Enviado', proveedor_id => 'SENDMAIL_' . time(), error => '' };
+    }
+
+    my $es_win = ($^O =~ /MSWin32/i) ? 1 : 0;
+    return {
+        estado       => $es_win ? 'Fallback Local' : 'Error',
+        proveedor_id => $es_win ? 'LOCAL_WIN_FALLBACK' : '',
+        error        => $err_msg || 'Error de transporte sendmail/SMTP',
+    };
+}
+
+sub notificar_ticket_crm {
+    my (%args) = @_;
+    asegurar_repositorio_crm();
+
+    my $evento          = lc($args{evento} // 'nuevo_portal');
+    my $id_ticket       = $args{id_ticket} // '';
+    my $id_cliente      = $args{id_cliente} // '';
+    my $id_sub          = $args{id_suscripcion} // '';
+    my $nombre_cliente  = $args{nombre_cliente} || $id_cliente;
+    my $asunto_tkt      = $args{asunto} // 'Solicitud de soporte';
+    my $categoria       = $args{categoria} // 'Consulta general';
+    my $prioridad       = $args{prioridad} // 'Media';
+    my $estado          = $args{estado} // 'Abierto';
+    my $mensaje         = $args{mensaje} // '';
+    my $reporta_nombre  = $args{reporta_nombre} // 'Usuario';
+    my $reporta_correo  = $args{reporta_correo} // '';
+    my $id_ejecutivo    = $args{id_ejecutivo} // '';
+    my $usuario_proceso = $args{usuario_proceso} || $reporta_nombre || 'SYSTEM';
+    my $ahora           = _ahora_iso();
+
+    my @destinatarios = ();
+    my %visto_correo  = ();
+    my $add_dest = sub {
+        my ($correo, $nombre, $rol_dest) = @_;
+        $correo //= '';
+        $correo =~ s/^\s+|\s+$//g;
+        return unless _tkt_es_correo($correo);
+        my $lc_c = lc($correo);
+        return if $visto_correo{$lc_c};
+        $visto_correo{$lc_c} = 1;
+        push @destinatarios, { correo => $correo, nombre => ($nombre || $correo), rol => ($rol_dest || '') };
+    };
+
+    if ($evento eq 'nuevo_portal' || $evento eq 'respuesta_cliente') {
+        my $ufile = File::Spec->catfile(_root_dir(), 'dat', 'usuarios.dat');
+        my @all_ejec = ();
+        my $ejec_encontrado = 0;
+        if (-e $ufile && open(my $fh, '<:encoding(UTF-8)', $ufile)) {
+            while (my $ln = <$fh>) {
+                chomp($ln);
+                $ln =~ s/\r$//;
+                next if $ln =~ /^#|^\s*$/ || $ln =~ /^id!nombre!/i;
+                my @f = split(/!/, $ln, -1);
+                next if @f < 6;
+                my ($uid, $unom, $ucor, $uact, $urol) = ($f[0] // '', $f[1] // '', $f[2] // '', $f[4] // '1', $f[5] // '');
+                next if $uact eq '0' || lc($uact) eq 'inactivo';
+                if ($urol =~ /Administrador Global/i) {
+                    $add_dest->($ucor, $unom, 'Administrador Global');
+                }
+                if ($urol =~ /Ejecutivo Ventas/i) {
+                    push @all_ejec, { id => $uid, nombre => $unom, correo => $ucor };
+                    if ($id_ejecutivo ne '' && ($uid eq $id_ejecutivo || lc($unom) eq lc($id_ejecutivo))) {
+                        $add_dest->($ucor, $unom, 'Ejecutivo Ventas');
+                        $ejec_encontrado = 1;
+                    }
+                }
+            }
+            close($fh);
+        }
+        # Si el cliente no tiene ejecutivo asignado aún, notificar a todos los Ejecutivos de Ventas activos
+        if (!$ejec_encontrado) {
+            for my $ej (@all_ejec) {
+                $add_dest->($ej->{correo}, $ej->{nombre}, 'Ejecutivo Ventas');
+            }
+        }
+    } elsif ($evento eq 'respuesta_soporte') {
+        $add_dest->($reporta_correo, $reporta_nombre, 'Solicitante');
+        if (!@destinatarios && _tkt_es_correo($args{correo_cliente})) {
+            $add_dest->($args{correo_cliente}, $nombre_cliente, 'Cliente');
+        }
+    }
+
+    my ($clave_tpl, $asunto_mail, $subtitulo, $cuerpo_html, $reply_to);
+    my $t_esc   = _tkt_esc_html($id_ticket);
+    my $cli_esc = _tkt_esc_html($nombre_cliente);
+    my $asu_esc = _tkt_esc_html($asunto_tkt);
+    my $cat_esc = _tkt_esc_html($categoria);
+    my $pri_esc = _tkt_esc_html($prioridad);
+    my $est_esc = _tkt_esc_html($estado);
+    my $rep_esc = _tkt_esc_html($reporta_nombre);
+    my $rco_esc = _tkt_esc_html($reporta_correo);
+    my $msg_esc = _tkt_esc_html($mensaje);
+    $msg_esc =~ s/\r?\n/<br>/g;
+
+    if ($evento eq 'nuevo_portal') {
+        $clave_tpl   = 'TICKET_NUEVO_PORTAL';
+        $asunto_mail = "[OSpulso Soporte] Nuevo Ticket $id_ticket — $nombre_cliente ($prioridad)";
+        $subtitulo   = 'Alerta de Nuevo Ticket desde Portal de Organización';
+        $reply_to    = $reporta_correo;
+        $cuerpo_html = qq{
+            <p style="margin-top:0;">Se ha registrado un nuevo ticket de soporte desde el portal del cliente:</p>
+            <table style="width:100%;border-collapse:collapse;font-size:13px;margin:12px 0;">
+                <tr><td style="padding:6px 8px;background:#F8FBFF;border:1px solid #D9E2EC;width:34%;"><strong>Folio</strong></td><td style="padding:6px 8px;border:1px solid #D9E2EC;">$t_esc</td></tr>
+                <tr><td style="padding:6px 8px;background:#F8FBFF;border:1px solid #D9E2EC;"><strong>Organizaci&oacute;n</strong></td><td style="padding:6px 8px;border:1px solid #D9E2EC;">$cli_esc</td></tr>
+                <tr><td style="padding:6px 8px;background:#F8FBFF;border:1px solid #D9E2EC;"><strong>Reportado por</strong></td><td style="padding:6px 8px;border:1px solid #D9E2EC;">$rep_esc ($rco_esc)</td></tr>
+                <tr><td style="padding:6px 8px;background:#F8FBFF;border:1px solid #D9E2EC;"><strong>Categor&iacute;a / Prioridad</strong></td><td style="padding:6px 8px;border:1px solid #D9E2EC;">$cat_esc &bull; $pri_esc</td></tr>
+                <tr><td style="padding:6px 8px;background:#F8FBFF;border:1px solid #D9E2EC;"><strong>Asunto</strong></td><td style="padding:6px 8px;border:1px solid #D9E2EC;">$asu_esc</td></tr>
+            </table>
+            <div style="padding:12px 14px;background:#F8FBFF;border-left:3px solid #19B7A5;border-radius:6px;margin:12px 0;">$msg_esc</div>
+            <p style="font-size:12px;color:#486581;">Ingresa a <strong>Ventas &rarr; Atenci&oacute;n Clientes</strong> en OSpulso para atender y responder este ticket.</p>
+        };
+    } elsif ($evento eq 'respuesta_cliente') {
+        $clave_tpl   = 'TICKET_RESPUESTA_PORTAL';
+        $asunto_mail = "[OSpulso Soporte] Respuesta del cliente en $id_ticket — $nombre_cliente";
+        $subtitulo   = 'Actualización de Ticket desde Portal de Organización';
+        $reply_to    = $reporta_correo;
+        $cuerpo_html = qq{
+            <p style="margin-top:0;">El usuario <strong>$rep_esc</strong> ($cli_esc) agreg&oacute; una nueva respuesta al ticket <strong>$t_esc</strong> ($asu_esc):</p>
+            <div style="padding:12px 14px;background:#F8FBFF;border-left:3px solid #0A2A66;border-radius:6px;margin:12px 0;">$msg_esc</div>
+            <p style="font-size:12px;color:#486581;">Estado actual: <strong>$est_esc</strong>. Consulta el hilo completo en <strong>Ventas &rarr; Atenci&oacute;n Clientes</strong>.</p>
+        };
+    } else {
+        $clave_tpl   = 'TICKET_RESPUESTA_SOPORTE';
+        $asunto_mail = "[OSpulso Soporte] Respuesta a tu Ticket $id_ticket — $asunto_tkt";
+        $subtitulo   = 'Respuesta del Equipo de Soporte OSpulso';
+        $reply_to    = 'notificaciones@ospulso.com';
+        $cuerpo_html = qq{
+            <p style="margin-top:0;">Hola <strong>$rep_esc</strong>,</p>
+            <p>Nuestro equipo ha registrado una respuesta en tu ticket <strong>$t_esc</strong> (<em>$asu_esc</em>):</p>
+            <div style="padding:12px 14px;background:#F8FBFF;border-left:3px solid #19B7A5;border-radius:6px;margin:12px 0;">$msg_esc</div>
+            <p style="font-size:12px;color:#486581;">Estado actual del ticket: <strong>$est_esc</strong>. Puedes responder o consultar el historial completo entrando a <strong>Soporte / Tickets</strong> en tu panel de OSpulso.</p>
+        };
+    }
+
+    my $html_full = _tkt_html_wrapper($asunto_mail, $subtitulo, $cuerpo_html);
+    my @resultados = ();
+
+    for my $d (@destinatarios) {
+        my $res_env = _tkt_despachar_correo($d->{correo}, $reply_to, $asunto_mail, $html_full);
+        my $id_log  = siguiente_folio_crm('COM', 4);
+        guardar_crm_fila('crm_comunicaciones_log.dat', [
+            $id_log,
+            $id_cliente,
+            $id_sub,
+            $clave_tpl,
+            $d->{correo},
+            $asunto_mail,
+            'Correo',
+            $res_env->{estado},
+            $res_env->{proveedor_id},
+            $res_env->{error},
+            $usuario_proceso,
+            $ahora,
+        ]);
+        push @resultados, {
+            id_log  => $id_log,
+            correo  => $d->{correo},
+            nombre  => $d->{nombre},
+            rol     => $d->{rol},
+            estado  => $res_env->{estado},
+        };
+    }
+
+    return {
+        total_notificados => scalar(@resultados),
+        destinatarios     => \@resultados,
+    };
 }
 
 sub estado_repositorio_crm {

@@ -513,6 +513,18 @@ HTML
             }
         }
 
+        my $soporte_drawer_link = '';
+        if ($role ne 'Paciente' && $role ne 'Administrador Global' && $role ne 'Ejecutivo Ventas' && $id_empresa && $id_empresa ne '0') {
+            $soporte_drawer_link = qq{
+                <a href="../views/soporte_tickets.pl" class="sidebar-nav-link d-flex align-items-center justify-content-between mt-2">
+                    <div class="d-flex align-items-center gap-3">
+                        <i class="bi bi-life-preserver fs-5 text-teal"></i>
+                        <span>Soporte / Mis Tickets</span>
+                    </div>
+                    <i class="bi bi-chevron-right text-muted opacity-50" style="font-size: 0.85rem;"></i>
+                </a>};
+        }
+
         print <<HTML;
     <nav class="navbar sdm-navbar glass-navbar p-1 p-md-2 sticky-top flex-column align-items-stretch">
         <!-- 1. CONTENEDOR DESKTOP (d-none d-md-flex) -->
@@ -625,6 +637,7 @@ $role_switcher_drawer
                     </div>
                     <i class="bi bi-chevron-right text-muted opacity-50" style="font-size: 0.85rem;"></i>
                 </a>
+$soporte_drawer_link
             </div>
 
             <!-- Botón Cerrar Sesión con clase .btn-solicitar-cita-mobile de index.html -->

@@ -112,12 +112,23 @@
         bootstrap.Modal.getOrCreateInstance(document.getElementById('modalCrmTicket')).show();
     }
 
+    function syncFollowupNotifyToggle() {
+        var sel  = document.getElementById('fu_tipo');
+        var wrap = document.getElementById('fu_notificar_wrap');
+        var chk  = document.getElementById('fu_notificar_cli');
+        if (!sel || !wrap || !chk) return;
+        var esResp = sel.value === 'Respuesta';
+        wrap.classList.toggle('d-none', !esResp);
+        chk.checked = esResp;
+    }
+
     function openFollowupModal(tkt) {
         if (!CAN_UPDATE || !tkt) return;
         var form = document.getElementById('formTicketFollowup');
         form.reset();
         document.getElementById('fu_id_ticket').value = tkt.ID_TICKET;
         document.getElementById('fu_subtitle').textContent = tkt.ID_TICKET + ' • ' + tkt.ASUNTO;
+        syncFollowupNotifyToggle();
         bootstrap.Modal.getOrCreateInstance(document.getElementById('modalTicketFollowup')).show();
     }
 
@@ -245,15 +256,22 @@
 
                 var segHtml = (res.seguimientos && res.seguimientos.length)
                     ? '<div class="crm-timeline">' + res.seguimientos.map(function (s) {
+                        var esInt = String(s.TIPO || '').toLowerCase() === 'nota interna';
+                        var tagInt = esInt ? ' <span class="crm-rep-badge crm-rep-badge-warn">Interna</span>' : '';
                         return '<div class="crm-timeline-item">'
                             + '<div class="d-flex justify-content-between align-items-baseline gap-2 small">'
-                            + '  <span class="text-navy fw-medium">' + esc(s.TIPO) + '</span>'
+                            + '  <span class="text-navy fw-medium">' + esc(s.TIPO) + tagInt + '</span>'
                             + '  <span class="text-muted font-monospace">' + esc(s.FECHA_HORA) + '</span>'
                             + '</div>'
                             + '<div class="small text-secondary mt-1">' + esc(s.MENSAJE) + '</div>'
                             + '<div class="small text-muted mt-1">' + esc(s.USUARIO) + '</div></div>';
                     }).join('') + '</div>'
                     : '<div class="small text-muted">Sin seguimientos registrados.</div>';
+
+                var esPortal = String(t.ORIGEN || '') === 'PORTAL_CLIENTE';
+                var repInfo  = t.REPORTADO_POR_NOMBRE
+                    ? (esc(t.REPORTADO_POR_NOMBRE) + (t.REPORTADO_POR_CORREO ? ' (' + esc(t.REPORTADO_POR_CORREO) + ')' : ''))
+                    : '';
 
                 bodyEl.innerHTML = ''
                     + '<div class="crm-drawer-card">'
@@ -264,6 +282,8 @@
                     + '  <div class="crm-drawer-kv-list">'
                     + '    <div class="crm-drawer-kv"><span class="crm-drawer-kv-label">Asunto</span><span class="crm-drawer-kv-val">' + esc(t.ASUNTO) + '</span></div>'
                     + '    <div class="crm-drawer-kv"><span class="crm-drawer-kv-label">Categor&iacute;a</span><span class="crm-drawer-kv-val">' + esc(t.CATEGORIA) + '</span></div>'
+                    + '    <div class="crm-drawer-kv"><span class="crm-drawer-kv-label">Origen</span><span class="crm-drawer-kv-val">' + (esPortal ? 'Portal de Organizaci&oacute;n' : 'CRM Interno') + '</span></div>'
+                    + (repInfo ? '<div class="crm-drawer-kv"><span class="crm-drawer-kv-label">Reportado por</span><span class="crm-drawer-kv-val">' + repInfo + '</span></div>' : '')
                     + '    <div class="crm-drawer-kv"><span class="crm-drawer-kv-label">Responsable</span><span class="crm-drawer-kv-val">' + esc(t.RESPONSABLE) + '</span></div>'
                     + '    <div class="crm-drawer-kv"><span class="crm-drawer-kv-label">Apertura</span><span class="crm-drawer-kv-val font-monospace">' + esc(t.FECHA_APERTURA) + '</span></div>'
                     + (t.FECHA_CIERRE ? '<div class="crm-drawer-kv"><span class="crm-drawer-kv-label">Cierre</span><span class="crm-drawer-kv-val font-monospace">' + esc(t.FECHA_CIERRE) + '</span></div>' : '')
@@ -341,7 +361,11 @@
                     orderable: false,
                     createdCell: function (td) { td.setAttribute('data-label', 'Asunto / Categoría'); },
                     render: function (d, t, row) {
-                        return '<div class="crm-rep-stack"><span class="crm-rep-primary">' + esc(d) + '</span><span class="crm-rep-secondary">' + esc(row.CATEGORIA) + '</span></div>';
+                        var sub = esc(row.CATEGORIA);
+                        if (String(row.ORIGEN || '') === 'PORTAL_CLIENTE') {
+                            sub += ' &bull; Portal' + (row.REPORTADO_POR_NOMBRE ? ' (' + esc(row.REPORTADO_POR_NOMBRE) + ')' : '');
+                        }
+                        return '<div class="crm-rep-stack"><span class="crm-rep-primary">' + esc(d) + '</span><span class="crm-rep-secondary">' + sub + '</span></div>';
                     }
                 },
                 {
@@ -412,6 +436,7 @@
         });
 
         document.getElementById('tkt_cliente')?.addEventListener('change', function () { populateSubs(this.value, ''); });
+        document.getElementById('fu_tipo')?.addEventListener('change', syncFollowupNotifyToggle);
 
         document.getElementById('formCrmTicket')?.addEventListener('submit', function (ev) {
             ev.preventDefault();
@@ -432,6 +457,8 @@
         document.getElementById('formTicketFollowup')?.addEventListener('submit', function (ev) {
             ev.preventDefault();
             var fd = new FormData(this);
+            var chk = document.getElementById('fu_notificar_cli');
+            fd.set('notificar_cliente', (chk && chk.checked) ? '1' : '0');
             fetch(API_URL, { method: 'POST', body: fd, credentials: 'same-origin' })
                 .then(function (r) { return r.json(); })
                 .then(function (d) {

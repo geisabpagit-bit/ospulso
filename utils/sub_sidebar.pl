@@ -69,10 +69,12 @@ sub render_sidebar {
     }
 
     # --- CONTROL DINÁMICO DE CAPACIDADES SAAS Y ESPECIALIDAD PRINCIPAL ---
-    my $id_empresa = 0;
+    my $id_empresa   = 0;
+    my $id_usr_sess  = $id_medico || '';
     eval {
         my $sd = main::check_session();
-        $id_empresa = $sd->{id_empresa} || 0;
+        $id_empresa  = $sd->{id_empresa} || 0;
+        $id_usr_sess = $sd->{id_registro} || $sd->{id_medico} || $id_usr_sess;
     };
 
     my %capacidades = ();
@@ -942,6 +944,25 @@ HTML
         print qq{
             <a href="$href" $onclick class="sub-link $active_class w-100 text-start text-decoration-none d-flex align-items-center mb-1" data-sidebar-title="$m->{title}">
                 <span class="material-icons me-2" style="color: $style->{color}; font-size:1.2rem;">$style->{icon}</span> <span class="sidebar-text">$m->{title}</span>
+            </a>
+        };
+    }
+
+    # 8. Portal de Soporte y Tickets (Exclusivo personal de Organizaciones SaaS; oculto a Pacientes y Back-Office CRM)
+    if (!$mostrar_menu_paciente && $role ne 'Paciente' && $role ne 'Administrador Global' && $role ne 'Ejecutivo Ventas' && $id_empresa && $id_empresa ne '0') {
+        my $tkt_activos_org = 0;
+        eval {
+            require utils::crm_saas_core;
+            $tkt_activos_org = utils::crm_saas_core::contar_tickets_activos_tenant($id_empresa, $role, $id_usr_sess) || 0;
+        };
+        my $sop_badge = ($tkt_activos_org > 0)
+            ? qq{ <span class="badge rounded-pill bg-warning text-dark ms-auto" style="font-size:0.65rem;">$tkt_activos_org</span>}
+            : '';
+        my $sop_active = ($pagina_actual eq 'soporte_tickets') ? 'active' : '';
+        print qq{
+            <hr class="my-2 opacity-25 sidebar-separator">
+            <a href="../views/soporte_tickets.pl" class="sub-link $sop_active w-100 text-start text-decoration-none d-flex align-items-center mb-1" data-sidebar-title="Soporte / Tickets">
+                <i class="bi bi-life-preserver me-2" style="color: var(--md-teal-clinical); font-size:1.15rem;"></i> <span class="sidebar-text">Soporte / Tickets</span>$sop_badge
             </a>
         };
     }

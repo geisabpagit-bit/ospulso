@@ -335,9 +335,9 @@ print <<HTML;
                     <div class="col-6">
                         <label class="form-label-compact" for="fu_tipo">Tipo de Registro</label>
                         <select class="form-select form-control-compact" id="fu_tipo" name="tipo">
-                            <option value="Respuesta">Respuesta al cliente</option>
-                            <option value="Nota interna">Nota interna</option>
-                            <option value="Evidencia">Evidencia / Referencia</option>
+                            <option value="Respuesta">Respuesta al cliente (visible en Portal)</option>
+                            <option value="Nota interna">Nota interna (solo CRM, oculta al cliente)</option>
+                            <option value="Evidencia">Evidencia / Referencia (visible en Portal)</option>
                         </select>
                     </div>
                     <div class="col-6">
@@ -355,6 +355,10 @@ print <<HTML;
                 <div>
                     <label class="form-label-compact" for="fu_mensaje">Mensaje / Detalle *</label>
                     <textarea class="form-control" id="fu_mensaje" name="mensaje" rows="4" required minlength="3" placeholder="Describa la acci&oacute;n realizada o la respuesta al cliente..."></textarea>
+                </div>
+                <div id="fu_notificar_wrap" class="form-check form-switch mt-1">
+                    <input class="form-check-input" type="checkbox" id="fu_notificar_cli" name="notificar_cliente" value="1" checked>
+                    <label class="form-check-label small text-secondary" for="fu_notificar_cli">Notificar esta respuesta por correo al solicitante del ticket</label>
                 </div>
             </div>
             <div class="modal-footer">

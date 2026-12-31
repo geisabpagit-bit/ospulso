@@ -22,6 +22,7 @@ use utils::crm_saas_core qw(
     siguiente_folio_crm
     obtener_badge_estado_crm
     registrar_auditoria_crm
+    notificar_ticket_crm
 );
 
 my $sd = check_session();
@@ -255,7 +256,8 @@ if ($action eq 'save') {
     } else {
         my $nid = siguiente_folio_crm('TKT', 4);
         guardar_crm_fila('crm_tickets.dat', [
-            $nid, $id_cli, $id_sub, $cat, $prio, $resp, $est, $asunto, $desc, $ahora, $f_cierre, $ahora
+            $nid, $id_cli, $id_sub, $cat, $prio, $resp, $est, $asunto, $desc, $ahora, $f_cierre, $ahora,
+            'CRM_INTERNO', $id_usuario, $usuario, ''
         ]);
         # Entrada inicial automática en el hilo de seguimiento
         my $sid_seg = siguiente_folio_crm('SEG', 5);
@@ -275,10 +277,11 @@ if ($action eq 'save') {
 # 4. AGREGAR SEGUIMIENTO / COMENTARIO AL HILO
 # ==============================================================================
 if ($action eq 'add_followup') {
-    my $id_tkt = _p('id_ticket');
-    my $tipo   = _p('tipo', 'Respuesta');
-    my $msg    = _p('mensaje');
-    my $n_est  = _p('nuevo_estado', '');
+    my $id_tkt   = _p('id_ticket');
+    my $tipo     = _p('tipo', 'Respuesta');
+    my $msg      = _p('mensaje');
+    my $n_est    = _p('nuevo_estado', '');
+    my $notif_ok = _p('notificar_cliente', '1') eq '1' ? 1 : 0;
 
     _json_out({ status => 'error', message => 'Ticket y mensaje de seguimiento son obligatorios.' })
         unless $id_tkt ne '' && length($msg) >= 3;
@@ -286,16 +289,23 @@ if ($action eq 'add_followup') {
     my ($cli_map) = _clientes_scope();
     my $rows  = leer_crm_tabla('crm_tickets.dat');
     my $found = 0;
-    my $id_cli = '';
+    my ($id_cli, $id_sub, $asunto_t, $cat_t, $prio_t, $est_final, $rep_nom, $rep_cor) = ('', '', '', '', '', '', '', '');
     for my $r (@$rows) {
         if (($r->[0] // '') eq $id_tkt) {
-            $id_cli = $r->[1] // '';
+            $id_cli   = $r->[1] // '';
+            $id_sub   = $r->[2] // '';
+            $cat_t    = $r->[3] // '';
+            $prio_t   = $r->[4] // 'Media';
+            $asunto_t = $r->[7] // '';
+            $rep_nom  = $r->[14] // '';
+            $rep_cor  = $r->[15] // '';
             _json_out({ status => 'error', code => 403, message => 'Sin permiso sobre este ticket.' })
                 unless $is_global || exists $cli_map->{$id_cli};
             if ($n_est ne '' && grep { $_ eq $n_est } @ESTADOS) {
                 $r->[6]  = $n_est;
                 $r->[10] = ($n_est eq 'Cerrado' || $n_est eq 'Resuelto') ? $ahora : '';
             }
+            $est_final = $r->[6] // 'Abierto';
             $r->[11] = $ahora;
             $found   = 1;
             last;
@@ -309,12 +319,39 @@ if ($action eq 'add_followup') {
         $sid_seg, $id_tkt, $tipo, $msg, $usuario, $ahora
     ]);
 
+    my $notificados = 0;
+    if ($notif_ok && lc($tipo) ne 'nota interna' && $tipo eq 'Respuesta') {
+        my $cli = $cli_map->{$id_cli};
+        my $res_n = notificar_ticket_crm(
+            evento          => 'respuesta_soporte',
+            id_ticket       => $id_tkt,
+            id_cliente      => $id_cli,
+            id_suscripcion  => $id_sub,
+            nombre_cliente  => ($cli ? $cli->{NOMBRE_COMERCIAL} : $id_cli),
+            asunto          => $asunto_t,
+            categoria       => $cat_t,
+            prioridad       => $prio_t,
+            estado          => $est_final,
+            mensaje         => $msg,
+            reporta_nombre  => ($rep_nom || ($cli ? $cli->{CONTACTO_PRINCIPAL} : 'Cliente')),
+            reporta_correo  => $rep_cor,
+            correo_cliente  => ($cli ? $cli->{CORREO} : ''),
+            usuario_proceso => $usuario,
+        );
+        $notificados = $res_n->{total_notificados} // 0;
+    }
+
     registrar_auditoria_crm(
         usuario => $usuario, rol => $role, entidad => 'TICKET',
         id_entidad => $id_tkt, accion => 'ADD_FOLLOWUP', motivo => "[$tipo] Seguimiento registrado",
-        detalle => { id_seg => $sid_seg, id_cliente => $id_cli, nuevo_estado => $n_est }
+        detalle => { id_seg => $sid_seg, id_cliente => $id_cli, nuevo_estado => $n_est, notificados => $notificados }
     );
-    _json_out({ status => 'success', id_seg => $sid_seg, message => 'Seguimiento guardado en el hilo del ticket.' });
+    _json_out({
+        status      => 'success',
+        id_seg      => $sid_seg,
+        notificados => $notificados,
+        message     => ($notificados > 0 ? 'Seguimiento guardado y notificado al solicitante.' : 'Seguimiento guardado en el hilo del ticket.'),
+    });
 }
 
 # ==============================================================================
@@ -441,7 +478,8 @@ for my $t (reverse @$tkts) {
     if ($search ne '') {
         my $hay = lc(join(' ',
             $item->{ID_TICKET}, $item->{ID_CLIENTE}, $item->{CLIENTE_NOMBRE},
-            $item->{CATEGORIA}, $item->{PRIORIDAD}, $item->{ASUNTO}, $item->{RESPONSABLE}, $item->{ESTADO}
+            $item->{CATEGORIA}, $item->{PRIORIDAD}, $item->{ASUNTO}, $item->{RESPONSABLE}, $item->{ESTADO},
+            ($item->{ORIGEN} // ''), ($item->{REPORTADO_POR_NOMBRE} // '')
         ));
         next if index($hay, $search) == -1;
     }
