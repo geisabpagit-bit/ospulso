@@ -118,6 +118,8 @@ sub _parse_yaml_frontmatter {
 sub _inline_md {
     my ($txt) = @_;
     $txt = _esc_html($txt);
+    # Etiquetas de guía EC0366: `[Diagnóstico]`, `[Lectura/Video]`, `[Caso práctico]`, `[Evidencia]`, `[Tip en campo]`
+    $txt =~ s/`(\[(?:Diagn[oó]stico|Lectura\/Video|Caso pr[aá]ctico|Evidencia|Tip en campo)\])`/<span class="cap-tag">$1<\/span>/gi;
     # Inline code
     $txt =~ s/`([^`]+)`/<code>$1<\/code>/g;
     # Links [label](#anchor) o [label](url)
@@ -225,6 +227,19 @@ sub _markdown_a_html {
             }
             $ol .= '</ol>';
             push @html, $ol;
+            next;
+        }
+
+        # Listas de verificación / Checklists EC0366 (- [ ] o - [x])
+        if ($ln =~ /^\s*-\s+\[([ xX])\]\s+(.+)$/) {
+            my $cl = '<ul class="cap-checklist">';
+            while ($i < $n && $lines[$i] =~ /^\s*-\s+\[([ xX])\]\s+(.+)$/) {
+                my ($mark, $txt) = (lc($1) eq 'x' ? '&#9745;' : '&#9744;', $2);
+                $cl .= '<li><span class="cap-chk-box">' . $mark . '</span><span>' . _inline_md($txt) . '</span></li>';
+                $i++;
+            }
+            $cl .= '</ul>';
+            push @html, $cl;
             next;
         }
 
@@ -580,6 +595,42 @@ code {
     border-radius: 3px;
     font-family: Consolas, 'Courier New', monospace;
     font-size: 8.8pt;
+}
+.cap-tag {
+    display: inline-block;
+    background: #e0f2fe;
+    color: var(--cap-primary);
+    border: 1px solid #bae6fd;
+    border-radius: 999px;
+    padding: 1px 8px;
+    font-size: 8.3pt;
+    font-weight: 600;
+    letter-spacing: 0.2px;
+    vertical-align: baseline;
+}
+.cap-checklist {
+    list-style: none;
+    margin: 6px 0 12px 0;
+    padding: 10px 14px;
+    background: var(--cap-surface-light);
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    page-break-inside: avoid;
+    break-inside: avoid;
+}
+.cap-checklist li {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    margin-bottom: 5px;
+    text-align: left;
+}
+.cap-checklist li:last-child { margin-bottom: 0; }
+.cap-chk-box {
+    color: var(--cap-accent);
+    font-size: 11.5pt;
+    line-height: 1.25;
+    flex-shrink: 0;
 }
 a { color: var(--cap-accent); text-decoration: none; }
 a:hover { text-decoration: underline; }

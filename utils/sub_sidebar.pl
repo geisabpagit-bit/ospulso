@@ -837,6 +837,16 @@ HTML
                 </a>
             };
         }
+        my $cap_html = '';
+        if (($role eq 'Ejecutivo Ventas' || $role eq 'Administrador Global')
+            && utils::permisos_utils::tiene_permiso_modulo($id_empresa, $role, 'crm_capacitacion', 'R', $id_usuario_sesion)) {
+            my $cap_active = ($pagina_actual eq 'crm_capacitacion') ? 'active' : '';
+            $cap_html = qq{
+                <a href="../views/crm_capacitacion.pl" class="sub-link $cap_active w-100 text-start text-decoration-none d-flex align-items-center mb-1" data-sidebar-title="Capacitación">
+                    <i class="bi bi-mortarboard-fill me-2 text-teal" style="font-size:1.1rem;"></i> <span class="sidebar-text">Capacitaci&oacute;n</span>
+                </a>
+            };
+        }
         my $ejec_html = '';
         my $registros_html = '';
         if ($role eq 'Administrador Global') {
@@ -869,7 +879,6 @@ HTML
             { key => 'crm_comunicaciones', href => 'crm_comunicaciones.pl',            icon => 'bi-envelope-check-fill text-teal',   label => 'Comunicaciones',        badge => '' },
             { key => 'crm_tickets',        href => 'crm_tickets.pl',                     icon => 'bi-life-preserver text-primary',     label => 'Atenci&oacute;n Clientes', badge => $badge_tkts },
             { key => 'crm_reportes',       href => 'crm_reportes.pl',                    icon => 'bi-graph-up-arrow text-secondary',   label => 'Reportes Gerenciales',  badge => '' },
-            { key => 'crm_capacitacion',   href => 'crm_capacitacion.pl',                icon => 'bi-mortarboard-fill text-teal',      label => 'Capacitaci&oacute;n',   badge => '' },
             { key => 'crm_config',         href => 'crm_configuracion.pl',               icon => 'bi-sliders2 text-teal',              label => 'Config. &amp; Cron',    badge => '' },
         );
 
@@ -900,6 +909,7 @@ HTML
                         $registros_html
                         $crm_html
                         $deck_html
+                        $cap_html
                         $ejec_html
                         $crm_saas_html
                     </div>

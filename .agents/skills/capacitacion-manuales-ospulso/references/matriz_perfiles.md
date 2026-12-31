@@ -2,7 +2,7 @@
 
 | Folio | Archivo Base (`docs/capacitacion/`) | Perfil OSpulso | Alcance Principal | Estado |
 | :--- | :--- | :--- | :--- | :---: |
-| `CAP-2026-001` | `CAP-2026-001_Ejecutivo_Ventas` | **Ejecutivo Ventas** | Alta técnica en `crm_ventas.pl`, blindaje satélite `#723800`/`#965257`, `Sincronizar Tenants`, operación de cartera propia en los 7 módulos CRM SaaS, Deck Comercial, Tickets/Adjuntos y límites RBAC | **Activo (v1.0)** |
+| `CAP-2026-001` | `CAP-2026-001_Ejecutivo_Ventas` | **Ejecutivo Ventas** | Manual del Participante alineado a EC0366 (CONOCER) + Regla 70/30: alta técnica en `crm_ventas.pl`, blindaje satélite `#723800`/`#965257`, `Sincronizar Tenants`, operación de cartera propia en los 7 módulos CRM SaaS, Deck Comercial, Tickets/Adjuntos y límites RBAC | **Activo (v2.0 EC0366)** |
 | `CAP-2026-002` | `CAP-2026-002_Administrador_Global` | **Administrador Global** | Gobierno global multi-tenant, gestión de ejecutivos, Config. & Cron, Control de Acceso SaaS (`SYNC_ACCESO_NEGOCIOS`), Hard Delete seguro y auditoría integral | Planificado |
 | `CAP-2026-003` | `CAP-2026-003_Administrador_Organizacion` | **Administrador Organizacion** | Gestión de sucursales/usuarios, catálogos CLUE, finanzas clínicas (caja real vs CXC), reportes semanales y tickets de toda la organización | Planificado |
 | `CAP-2026-004` | `CAP-2026-004_Medico` | **Medico** | Agenda, flujo SOAP de 6 pasos, recetas, consentimientos NOM-004, bóveda de archivos del expediente, dictado por voz y soporte | Planificado |
